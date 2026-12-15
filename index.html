@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>365 퀴즈 · 주택 경매 권리분석</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>" />
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #181a1f;
+      --muted: #5c6370;
+      --primary: #1f5eff;
+      --primary-soft: #eef3ff;
+      --ok-bg: #eaf8f0;
+      --ok-text: #146c3e;
+      --bad-bg: #fdeeee;
+      --bad-text: #a61b1b;
+      --border: #e3e6ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 16px 14px 48px; }
+    header, .q-card, .wrong-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    header { margin-bottom: 14px; }
+    .q-card { margin-bottom: 12px; }
+    .wrong-box { margin-top: 18px; }
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .badge {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .meta {
+      margin-top: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sub-note { margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+    .day-controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    select, button {
+      font-family: inherit;
+      font-size: 0.92rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .q-num { font-size: 0.82rem; font-weight: 700; color: var(--primary); margin-bottom: 6px; }
+    .q-text { font-size: 1rem; font-weight: 600; margin-bottom: 12px; white-space: pre-line; }
+    .opts { display: flex; flex-direction: column; gap: 8px; }
+    .opt-btn {
+      text-align: left;
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fafbfd;
+      font-size: 0.93rem;
+      line-height: 1.45;
+    }
+    .opt-btn.correct { background: var(--ok-bg); border-color: #6fd19b; color: var(--ok-text); font-weight: 600; }
+    .opt-btn.wrong { background: var(--bad-bg); border-color: #f29b9b; color: var(--bad-text); font-weight: 600; }
+    .explain {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      background: #f4f6fa;
+      font-size: 0.88rem;
+      color: #2b2f38;
+      display: none;
+    }
+    .explain.show { display: block; }
+    .wrong-item { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; font-size: 0.88rem; }
+    .wrong-item:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="top-row">
+        <h1>365 퀴즈 · 주택 경매 권리분석</h1>
+        <span class="badge" id="dayBadge">Day 1 / 365</span>
+      </div>
+      <div class="meta">
+        <span id="dateLabel">연중 일차 기준 순환 (일 5문항)</span>
+        <span id="scoreLabel">정답: 0 / 5</span>
+      </div>
+      <div class="sub-note" id="sourceLabel">question.json 불러오는 중...</div>
+      <div class="day-controls">
+        <label for="daySelect">일차 선택:</label>
+        <select id="daySelect"></select>
+        <button id="todayBtn" type="button">오늘 일차로</button>
+        <button id="resetDayBtn" type="button">이 일차 초기화</button>
+      </div>
+    </header>
+    <main id="quizList"></main>
+    <section class="wrong-box">
+      <div class="top-row">
+        <strong>누적 오답 노트 (<span id="wrongCount">0</span>)</strong>
+        <button id="clearWrongBtn" type="button">오답 비우기</button>
+      </div>
+      <div id="wrongList" style="margin-top:10px;color:var(--muted);font-size:0.88rem;">아직 기록된 오답이 없습니다.</div>
+    </section>
+  </div>
+  <script>
+    const QUESTIONS_PER_DAY = 5;
+    const WRONG_KEY = "auction_365_wrong_daily5_v1";
+    const ANS_KEY = "auction_365_ans_daily5_v1";
+    const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
+    const SUBMIT_URL = "https://auction-quiz-api.unbone80.workers.dev/api/submit";
+
+    function getDay365(d) {
+      const start = new Date(d.getFullYear(), 0, 1);
+      const diff = Math.floor((d - start) / 86400000) + 1;
+      return ((diff - 1) % 365) + 1;
+    }
+
+    const now = new Date();
+    const todayDay = getDay365(now);
+    let activeDay = todayDay;
+    let bank = [];
+
+    const daySelect = document.getElementById("daySelect");
+    const dayBadge = document.getElementById("dayBadge");
+    const dateLabel = document.getElementById("dateLabel");
+    const scoreLabel = document.getElementById("scoreLabel");
+    const sourceLabel = document.getElementById("sourceLabel");
+    const quizList = document.getElementById("quizList");
+    const wrongList = document.getElementById("wrongList");
+    const wrongCount = document.getElementById("wrongCount");
+
+    function readStorage(k, fallback) {
+      try {
+        const v = localStorage.getItem(k);
+        return v ? JSON.parse(v) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function writeStorage(k, v) {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {}
+    }
+
+    function getOrCreateUserKey() {
+      try {
+        let key = localStorage.getItem(USER_KEY_STORAGE);
+        if (!key) {
+          key = "u_" + (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + "_" + Math.random().toString(36).slice(2, 10)));
+          localStorage.setItem(USER_KEY_STORAGE, key);
+        }
+        return key;
+      } catch (e) {
+        return "u_fallback";
+      }
+    }
+
+    function detectSource() {
+      const ua = navigator.userAgent || "";
+      if (/Android|wv/i.test(ua)) return "android";
+      return "web";
+    }
+
+    async function sendSubmission(payload) {
+      try {
+        const res = await fetch(SUBMIT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          console.warn("제출 API 응답 오류:", res.status);
+        }
+      } catch (err) {
+        console.warn("제출 API 전송 실패:", err);
+      }
+    }
+
+    let wrongNotes = readStorage(WRONG_KEY, []);
+    let answered = readStorage(ANS_KEY, {});
+
+    for (let i = 1; i <= 365; i++) {
+      const op = document.createElement("option");
+      op.value = String(i);
+      op.textContent = i === todayDay ? "Day " + i + " (오늘)" : "Day " + i;
+      daySelect.appendChild(op);
+    }
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function pickQuestionsForDay(day) {
+      if (!Array.isArray(bank) || bank.length === 0) return [];
+      const count = Math.min(QUESTIONS_PER_DAY, bank.length);
+      const startIdx = (day - 1) % bank.length;
+      const list = [];
+      for (let slot = 0; slot < count; slot++) {
+        const idx = (startIdx + slot) % bank.length;
+        list.push({
+          slot: slot,
+          idx: idx,
+          no: idx + 1,
+          total: bank.length,
+          item: bank[idx]
+        });
+      }
+      return list;
+    }
+
+    function renderWrong() {
+      wrongCount.textContent = String(wrongNotes.length);
+      if (!wrongNotes.length) {
+        wrongList.textContent = "아직 기록된 오답이 없습니다.";
+        return;
+      }
+      const html = wrongNotes.slice().reverse().map(function (w) {
+        return '<div class="wrong-item"><div><strong>[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</strong> ' + esc(w.q) + '</div><div style="color:var(--ok-text);margin-top:4px;">정답: ' + esc(w.ans) + '</div><div style="color:var(--muted);margin-top:2px;">' + esc(w.ex) + '</div></div>';
+      }).join("");
+      wrongList.innerHTML = html;
+    }
+
+    function renderScore(dayItems) {
+      if (!dayItems || dayItems.length === 0) {
+        scoreLabel.textContent = "정답: 0 / 0";
+        return;
+      }
+      let correctCnt = 0;
+      let answeredCnt = 0;
+      dayItems.forEach(function (entry) {
+        const key = activeDay + "_" + entry.idx;
+        const val = answered[key];
+        if (val !== undefined) {
+          answeredCnt += 1;
+          if (val === entry.item.answer) correctCnt += 1;
+        }
+      });
+      scoreLabel.textContent = "정답: " + correctCnt + " / " + dayItems.length + " (풀이 " + answeredCnt + ")";
+    }
+
+    function render() {
+      daySelect.value = String(activeDay);
+      dayBadge.textContent = "Day " + activeDay + " / 365";
+
+      const dayItems = pickQuestionsForDay(activeDay);
+      quizList.innerHTML = "";
+
+      if (dayItems.length === 0) {
+        dateLabel.textContent = "오늘(" + (now.getMonth() + 1) + "/" + now.getDate() + ") 기준 Day " + todayDay;
+        quizList.innerHTML = '<article class="q-card"><div class="q-text">question.json에서 문항을 불러오지 못했습니다.</div></article>';
+        renderScore([]);
+        return;
+      }
+
+      const firstNo = dayItems[0].no;
+      const lastNo = dayItems[dayItems.length - 1].no;
+      dateLabel.textContent =
+        "오늘(" + (now.getMonth() + 1) + "/" + now.getDate() + ") Day " + todayDay +
+        " · 오늘 " + dayItems.length + "문항 (#" + firstNo + "~#" + lastNo + " / 총 " + bank.length + "문항)";
+
+      dayItems.forEach(function (entry) {
+        const key = activeDay + "_" + entry.idx;
+        const chosen = answered[key];
+        const done = chosen !== undefined;
+        const item = entry.item;
+
+        const optsHtml = item.options.map(function (txt, i) {
+          let cls = "opt-btn";
+          if (done) {
+            if (i === item.answer) cls += " correct";
+            else if (i === chosen) cls += " wrong";
+          }
+          return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (done ? " disabled" : "") + '>' + esc(txt) + "</button>";
+        }).join("");
+
+        const tag = (item.level ? "복잡도 " + item.level : "권리분석") + (item.topic ? " · " + item.topic : "");
+        const card = document.createElement("article");
+        card.className = "q-card";
+        card.innerHTML =
+          '<div class="q-num">오늘 ' + (entry.slot + 1) + "/" + dayItems.length + " · [" + esc(tag) + "] · 은행 #" + entry.no + '</div>' +
+          '<div class="q-text">' + esc(item.q) + '</div>' +
+          '<div class="opts">' + optsHtml + '</div>' +
+          '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain) + "</div>";
+
+        card.querySelectorAll(".opt-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const picked = Number(btn.getAttribute("data-i"));
+            const isCorrect = picked === item.answer;
+            answered[key] = picked;
+            writeStorage(ANS_KEY, answered);
+
+            if (!isCorrect) {
+              const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
+              if (!dup) {
+                wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
+                writeStorage(WRONG_KEY, wrongNotes);
+              }
+            }
+
+            sendSubmission({
+              userKey: getOrCreateUserKey(),
+              questionId: String(item.id ?? ("q_" + entry.no)),
+              selectedOption: String(item.options[picked] ?? picked),
+              isCorrect: isCorrect,
+              source: detectSource(),
+            });
+
+            render();
+            renderWrong();
+          });
+        });
+
+        quizList.appendChild(card);
+      });
+
+      renderScore(dayItems);
+    }
+
+    async function loadBank() {
+      try {
+        const r = await fetch("./question.json", { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
+        if (arr && arr.length > 0) {
+          bank = arr;
+          sourceLabel.textContent = "데이터 소스: question.json (등록 문항 " + arr.length + "개 · 하루 " + QUESTIONS_PER_DAY + "문항씩 365일 순환)";
+        } else {
+          sourceLabel.textContent = "데이터 소스: question.json에 questions 배열이 없습니다.";
+        }
+      } catch (e) {
+        sourceLabel.textContent = "데이터 소스: question.json 로드 실패 (" + e.message + ")";
+      }
+      render();
+    }
+
+    daySelect.addEventListener("change", function (e) { activeDay = Number(e.target.value); render(); });
+    document.getElementById("todayBtn").addEventListener("click", function () { activeDay = todayDay; render(); });
+    document.getElementById("resetDayBtn").addEventListener("click", function () {
+      const dayItems = pickQuestionsForDay(activeDay);
+      dayItems.forEach(function (entry) {
+        delete answered[activeDay + "_" + entry.idx];
+      });
+      writeStorage(ANS_KEY, answered);
+      render();
+    });
+    document.getElementById("clearWrongBtn").addEventListener("click", function () {
+      wrongNotes = [];
+      writeStorage(WRONG_KEY, wrongNotes);
+      renderWrong();
+    });
+
+    renderWrong();
+    loadBank();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "365 퀴즈 · 주택 경매 권리분석",
+  "description": "일일 주택 경매 권리분석 퀴즈 문제은행",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
