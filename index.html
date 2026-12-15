@@ -143,7 +143,7 @@
     const ANS_KEY = "auction_365_ans_daily5_v1";
     const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
     const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
-    const QUESTIONS_URL = API_BASE + "/api/questions";
+    const QUESTIONS_URL = API_BASE + "/api/db/questions";
     const SUBMIT_URL = API_BASE + "/api/submit";
 
     function getDay365(d) {
@@ -367,12 +367,12 @@
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         if (arr && arr.length > 0) {
           bank = arr;
-          sourceLabel.textContent = "데이터 소스: API (auction-quiz-api · 등록 문항 " + arr.length + "개 · 하루 " + QUESTIONS_PER_DAY + "문항씩 365일 순환)";
+          sourceLabel.textContent = "데이터 소스: D1 DB API (auction-quiz-api · 등록 문항 " + arr.length + "개 · 하루 " + QUESTIONS_PER_DAY + "문항씩 365일 순환)";
         } else {
-          sourceLabel.textContent = "데이터 소스: API 응답에 questions 배열이 없습니다.";
+          sourceLabel.textContent = "데이터 소스: D1 DB에 등록된 문항이 없습니다.";
         }
       } catch (e) {
-        sourceLabel.textContent = "데이터 소스: API 로드 실패 (" + e.message + ")";
+        sourceLabel.textContent = "데이터 소스: D1 DB API 로드 실패 (" + e.message + ")";
       }
       render();
     }

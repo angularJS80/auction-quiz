@@ -10,22 +10,25 @@
 - **인터랙티브 API 문서**: `https://auction-quiz-api.unbone80.workers.dev/docs` (또는 `/`)
 - **API 저장소**: `https://github.com/angularJS80/auction-quiz-api`
 
-### 주요 엔드포인트 (v1.2.0 기준)
+### 주요 엔드포인트 (v1.8.0 기준)
 
 1. **`GET /health`** — 서비스 상태 확인
    - 응답 `200`: `{ "ok": true, "service": "auction-quiz-api" }`
 
-2. **`GET /api/questions`** — 퀴즈 문제은행 조회
+2. **`GET /api/db/questions`** — 퀴즈 문제은행 조회 (**D1 SQLite DB 기반, 현재 프론트엔드 사용**)
    - 선택 쿼리 파라미터:
      - `day` (`1`~`365`): 지정 시 해당 일차 순환 문항만 슬라이스 반환
      - `limit` (정수, 기본 `5`): 반환 문항 수 제한
    - 응답 `200`:
-     - `{ "ok": true, "title": "...", "mode": "365-day-cyclic-bank", "total": 60, "questions": [ { "id": "q_1", "no": 1, "level": "하", "topic": "...", "q": "...", "options": [...], "answer": 0, "explain": "..." } ] }`
+     - `{ "ok": true, "dataSource": "db", "title": "...", "mode": "365-day-cyclic-bank", "total": 60, "questions": [ { "id": "q_1", "no": 1, "level": "하", "topic": "...", "q": "...", "options": [...], "answer": 0, "explain": "..." } ] }`
 
-3. **`POST /api/submit`** — 퀴즈 답안 제출 저장 (Cloudflare D1 `submissions` 테이블)
+3. **`GET /api/questions`** — 퀴즈 문제은행 조회 (정적 JSON 파일 기반, `dataSource: "json"`)
+   - 응답 스키마 및 `?day`, `?limit` 파라미터는 `/api/db/questions`와 동일
+
+4. **`POST /api/submit`** — 퀴즈 답안 제출 저장 (Cloudflare D1 `submissions` 테이블)
    - 요청 형식 (`application/json`, `camelCase` 및 `snake_case` 모두 지원):
      - `userKey` (`user_key`, string, **필수**): 사용자 고유 식별 키 (공백 불가)
-     - `questionId` (`question_id`, string, **필수**): 퀴즈 문항 ID (`GET /api/questions`의 `id`, 예: `"q_1"`)
+     - `questionId` (`question_id`, string, **필수**): 퀴즈 문항 ID (`GET /api/db/questions`의 `id`, 예: `"q_1"`)
      - `selectedOption` (`selected_option`, string, **필수**): 선택한 보기 값 (공백 불가)
      - `isCorrect` (`is_correct`, boolean | integer | string, 선택, 기본값 `false`): `true`, `1`, `'1'`, `'true'`는 `1`(정답), 그 외는 `0`(오답)으로 저장
      - `source` (`"web"` | `"android"`, 선택, 기본값 `"android"`): `'web'`이면 `'web'`, 그 외는 `'android'`로 정규화
@@ -34,5 +37,12 @@
      - `400`: `{ "ok": false, "error": "userKey, questionId, selectedOption 값이 필요합니다." }`
      - `500`: `{ "ok": false, "error": "요청 처리 중 오류가 발생했습니다.", "detail": "..." }`
 
-4. **`GET /openapi.json`** — OpenAPI 3.1.0 JSON 명세서 조회
+5. **관리자용 엔드포인트 (`/api/admin/*`)**
+   - `GET /api/admin/schema-status`: D1 `questions` 테이블 상태 확인
+   - `POST /api/admin/init-questions`: 테이블 생성 및 선택적 초기 60문항 시드 적재 (`{ "seed": true }`)
+   - `POST /api/admin/questions`: 새 문항 추가
+   - `PATCH / PUT /api/admin/questions/{id}`: 기존 문항 부분/전체 수정
+   - `POST /api/admin/questions/reset`: DB 전체 문항 초기화 (`reseed: true` 복구 / `false` 비우기)
+
+6. **`GET /openapi.json`** — OpenAPI 3.1.0 JSON 명세서 조회
 
