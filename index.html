@@ -120,7 +120,7 @@
         <span id="dateLabel">연중 일차 기준 순환 (일 5문항)</span>
         <span id="scoreLabel">정답: 0 / 5</span>
       </div>
-      <div class="sub-note" id="sourceLabel">question.json 불러오는 중...</div>
+      <div class="sub-note" id="sourceLabel">API에서 문항 불러오는 중...</div>
       <div class="day-controls">
         <label for="daySelect">일차 선택:</label>
         <select id="daySelect"></select>
@@ -142,7 +142,9 @@
     const WRONG_KEY = "auction_365_wrong_daily5_v1";
     const ANS_KEY = "auction_365_ans_daily5_v1";
     const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
-    const SUBMIT_URL = "https://auction-quiz-api.unbone80.workers.dev/api/submit";
+    const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
+    const QUESTIONS_URL = API_BASE + "/api/questions";
+    const SUBMIT_URL = API_BASE + "/api/submit";
 
     function getDay365(d) {
       const start = new Date(d.getFullYear(), 0, 1);
@@ -241,7 +243,7 @@
         list.push({
           slot: slot,
           idx: idx,
-          no: idx + 1,
+          no: bank[idx].no ?? (idx + 1),
           total: bank.length,
           item: bank[idx]
         });
@@ -288,7 +290,7 @@
 
       if (dayItems.length === 0) {
         dateLabel.textContent = "오늘(" + (now.getMonth() + 1) + "/" + now.getDate() + ") 기준 Day " + todayDay;
-        quizList.innerHTML = '<article class="q-card"><div class="q-text">question.json에서 문항을 불러오지 못했습니다.</div></article>';
+        quizList.innerHTML = '<article class="q-card"><div class="q-text">API에서 문항을 불러오지 못했습니다.</div></article>';
         renderScore([]);
         return;
       }
@@ -359,18 +361,18 @@
 
     async function loadBank() {
       try {
-        const r = await fetch("./question.json", { cache: "no-store" });
+        const r = await fetch(QUESTIONS_URL, { cache: "no-store" });
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         if (arr && arr.length > 0) {
           bank = arr;
-          sourceLabel.textContent = "데이터 소스: question.json (등록 문항 " + arr.length + "개 · 하루 " + QUESTIONS_PER_DAY + "문항씩 365일 순환)";
+          sourceLabel.textContent = "데이터 소스: API (auction-quiz-api · 등록 문항 " + arr.length + "개 · 하루 " + QUESTIONS_PER_DAY + "문항씩 365일 순환)";
         } else {
-          sourceLabel.textContent = "데이터 소스: question.json에 questions 배열이 없습니다.";
+          sourceLabel.textContent = "데이터 소스: API 응답에 questions 배열이 없습니다.";
         }
       } catch (e) {
-        sourceLabel.textContent = "데이터 소스: question.json 로드 실패 (" + e.message + ")";
+        sourceLabel.textContent = "데이터 소스: API 로드 실패 (" + e.message + ")";
       }
       render();
     }

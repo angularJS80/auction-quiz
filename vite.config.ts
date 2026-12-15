@@ -25,11 +25,6 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          const rootQuestionJson = path.resolve(__dirname, 'question.json');
-          const distQuestionJson = path.resolve(distDir, 'question.json');
-          if (fs.existsSync(distDir) && fs.existsSync(rootQuestionJson)) {
-            fs.copyFileSync(rootQuestionJson, distQuestionJson);
-          }
         },
       },
     ],
