@@ -135,6 +135,23 @@
     @media (max-width: 540px) {
       .form-row { grid-template-columns: 1fr; }
     }
+    .auth-bar {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.86rem;
+    }
+    .auth-status { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+    .auth-status strong { color: var(--text); }
+    .auth-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 0.84rem; }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .btn-ghost:hover { color: var(--text); background: #f4f6fa; }
     .q-num {
       font-size: 0.82rem;
       font-weight: 600;
@@ -261,6 +278,17 @@
         </div>
       </div>
 
+      <div class="auth-bar">
+        <div class="auth-status" id="authStatusText">게스트 모드로 이용 중</div>
+        <div class="auth-actions" id="authGuestActions">
+          <button type="button" class="btn-sm" id="openLoginBtn">로그인</button>
+          <button type="button" class="btn-sm btn-primary" id="openSignupBtn">회원가입</button>
+        </div>
+        <div class="auth-actions hidden" id="authUserActions">
+          <button type="button" class="btn-sm" id="logoutBtn">로그아웃</button>
+        </div>
+      </div>
+
       <div id="quizHeaderArea">
         <div class="meta">
           <span id="dateLabel">연중 일차 기준 순환 (일 5문항)</span>
@@ -281,6 +309,11 @@
 
       <div id="createHeaderArea" class="hidden">
         <div class="sub-note">경매·임대차 공부를 하며 정리한 문제를 직접 등록하면 <strong>누구나 문제</strong>로 저장되어 모든 사용자가 함께 풀 수 있습니다.</div>
+        <div class="sub-note" id="createAuthorNote">작성자: 게스트</div>
+      </div>
+
+      <div id="authHeaderArea" class="hidden">
+        <div class="sub-note" id="authHeaderSub">이메일과 비밀번호로 로그인하거나 새 계정을 만들어 주세요.</div>
       </div>
 
       <div id="statsHeaderArea" class="hidden">
@@ -377,6 +410,64 @@
       </form>
     </div>
 
+    <div id="authView" class="hidden">
+      <div class="q-card form-stack">
+        <div class="top-row">
+          <div class="seg-group" role="tablist" aria-label="인증 방식">
+            <button type="button" class="seg-btn active" id="authTabLogin" role="tab" aria-selected="true">로그인</button>
+            <button type="button" class="seg-btn" id="authTabSignup" role="tab" aria-selected="false">회원가입</button>
+          </div>
+          <button type="button" class="btn-sm btn-ghost" id="authBackBtn">퀴즈로 돌아가기</button>
+        </div>
+
+        <form id="authForm" class="form-stack">
+          <div class="form-field">
+            <label class="form-label" for="authEmail">이메일</label>
+            <input type="email" id="authEmail" autocomplete="email" placeholder="example@email.com" required />
+          </div>
+          <div class="form-field hidden" id="authNicknameWrap">
+            <label class="form-label" for="authNickname">닉네임 (선택)</label>
+            <input type="text" id="authNickname" autocomplete="nickname" placeholder="퀴즈에서 표시할 이름" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="authPassword">비밀번호 (6자 이상)</label>
+            <input type="password" id="authPassword" minlength="6" autocomplete="current-password" placeholder="비밀번호를 입력해 주세요" required />
+          </div>
+          <div class="form-field hidden" id="authPasswordConfirmWrap">
+            <label class="form-label" for="authPasswordConfirm">비밀번호 확인</label>
+            <input type="password" id="authPasswordConfirm" minlength="6" autocomplete="new-password" placeholder="비밀번호를 다시 입력해 주세요" />
+          </div>
+          <div id="authFeedback" class="hidden"></div>
+          <div class="top-row">
+            <button type="submit" id="authSubmitBtn" class="btn-primary">로그인</button>
+            <button type="button" id="authForgotBtn" class="btn-sm btn-ghost">비밀번호 재설정 메일</button>
+          </div>
+        </form>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px;">
+          <button type="button" id="githubLoginBtn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; background: #24292e; color: #ffffff; border: none; min-height: 44px; border-radius: 10px; font-weight: 600; cursor: pointer;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+            GitHub 계정으로 로그인
+          </button>
+        </div>
+
+        <form id="recoveryForm" class="form-stack hidden">
+          <div class="form-field">
+            <label class="form-label" for="recoveryPassword">새 비밀번호 (6자 이상)</label>
+            <input type="password" id="recoveryPassword" minlength="6" autocomplete="new-password" placeholder="새 비밀번호 입력" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="recoveryPasswordConfirm">새 비밀번호 확인</label>
+            <input type="password" id="recoveryPasswordConfirm" minlength="6" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" required />
+          </div>
+          <div id="recoveryFeedback" class="hidden"></div>
+          <div class="top-row">
+            <button type="submit" id="recoverySubmitBtn" class="btn-primary">새 비밀번호 저장</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div id="statsView" class="hidden">
       <main id="statsList"></main>
     </div>
@@ -391,6 +482,8 @@
     const CREATE_ANYONE_URL = API_BASE + "/api/questions";
     const STATS_URL = API_BASE + "/api/admin/questions/stats";
     const SUBMIT_URL = API_BASE + "/api/submit";
+    const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
 
     function getDay365(d) {
       const start = new Date(d.getFullYear(), 0, 1);
@@ -427,7 +520,12 @@
       } catch (e) {}
     }
 
+    let authSession = null;
+
     function getOrCreateUserKey() {
+      if (authSession && authSession.user && authSession.user.id) {
+        return "sb_" + authSession.user.id;
+      }
       try {
         let key = localStorage.getItem(USER_KEY_STORAGE);
         if (!key) {
@@ -659,10 +757,38 @@
     const modeStatsBtn = document.getElementById("modeStatsBtn");
     const quizHeaderArea = document.getElementById("quizHeaderArea");
     const createHeaderArea = document.getElementById("createHeaderArea");
+    const authHeaderArea = document.getElementById("authHeaderArea");
     const statsHeaderArea = document.getElementById("statsHeaderArea");
     const quizView = document.getElementById("quizView");
     const createView = document.getElementById("createView");
+    const authView = document.getElementById("authView");
     const statsView = document.getElementById("statsView");
+    const authStatusText = document.getElementById("authStatusText");
+    const authGuestActions = document.getElementById("authGuestActions");
+    const authUserActions = document.getElementById("authUserActions");
+    const openLoginBtn = document.getElementById("openLoginBtn");
+    const openSignupBtn = document.getElementById("openSignupBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const createAuthorNote = document.getElementById("createAuthorNote");
+    const authTabLogin = document.getElementById("authTabLogin");
+    const authTabSignup = document.getElementById("authTabSignup");
+    const authBackBtn = document.getElementById("authBackBtn");
+    const authForm = document.getElementById("authForm");
+    const authEmail = document.getElementById("authEmail");
+    const authNicknameWrap = document.getElementById("authNicknameWrap");
+    const authNickname = document.getElementById("authNickname");
+    const authPassword = document.getElementById("authPassword");
+    const authPasswordConfirmWrap = document.getElementById("authPasswordConfirmWrap");
+    const authPasswordConfirm = document.getElementById("authPasswordConfirm");
+    const authFeedback = document.getElementById("authFeedback");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+    const authForgotBtn = document.getElementById("authForgotBtn");
+    const authHeaderSub = document.getElementById("authHeaderSub");
+    const recoveryForm = document.getElementById("recoveryForm");
+    const recoveryPassword = document.getElementById("recoveryPassword");
+    const recoveryPasswordConfirm = document.getElementById("recoveryPasswordConfirm");
+    const recoveryFeedback = document.getElementById("recoveryFeedback");
+    const recoverySubmitBtn = document.getElementById("recoverySubmitBtn");
     const statsList = document.getElementById("statsList");
     const statsStatusLabel = document.getElementById("statsStatusLabel");
     const sumSubmissions = document.getElementById("sumSubmissions");
@@ -685,14 +811,114 @@
     const goSolveAnyoneBtn = document.getElementById("goSolveAnyoneBtn");
 
     let activeMode = "quiz";
+    let authMode = "login";
     let statsSource = "all";
     let statsCategory = "all";
     let statsData = null;
+
+    function translateSupabaseError(raw) {
+      const msg = String(raw || "");
+      const low = msg.toLowerCase();
+      if (low.includes("invalid login credentials")) return "이메일 또는 비밀번호가 올바르지 않습니다.";
+      if (low.includes("email not confirmed")) return "이메일 인증이 완료되지 않았습니다. 받은 편지함의 인증 링크를 먼저 클릭해 주세요.";
+      if (low.includes("user already registered") || low.includes("already been registered")) return "이미 가입된 이메일 주소입니다.";
+      if (low.includes("at least 6 characters")) return "비밀번호는 6자 이상이어야 합니다.";
+      if (low.includes("invalid format") || low.includes("unable to validate email")) return "올바른 이메일 형식을 입력해 주세요.";
+      if (low.includes("rate limit")) return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+      if (low.includes("same password") || low.includes("different from the old password")) return "이전과 다른 새 비밀번호를 입력해 주세요.";
+      return msg || "인증 요청 중 오류가 발생했습니다.";
+    }
+
+    async function supabaseAuthRequest(path, options) {
+      const opts = options || {};
+      const headers = {
+        apikey: SUPABASE_KEY,
+        "Content-Type": "application/json",
+      };
+      if (opts.token) {
+        headers.Authorization = "Bearer " + opts.token;
+      }
+      const res = await fetch(SUPABASE_URL + "/auth/v1" + path, {
+        method: opts.method || "GET",
+        headers: headers,
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
+      const text = await res.text();
+      let data = {};
+      if (text) {
+        try { data = JSON.parse(text); } catch (e) { data = { msg: text }; }
+      }
+      if (!res.ok) {
+        const errMsg = data.msg || data.error_description || data.error || ("HTTP " + res.status);
+        throw new Error(translateSupabaseError(errMsg));
+      }
+      return data;
+    }
+
+    function updateAuthUI() {
+      const user = authSession && authSession.user ? authSession.user : null;
+      if (user) {
+        const nick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
+        const display = nick ? (nick + " (" + (user.email || "") + ")") : (user.email || "로그인 사용자");
+        authStatusText.textContent = "";
+        const strong = document.createElement("strong");
+        strong.textContent = display;
+        authStatusText.appendChild(strong);
+        authStatusText.appendChild(document.createTextNode(" 님 로그인됨"));
+        authGuestActions.classList.add("hidden");
+        authUserActions.classList.remove("hidden");
+        createAuthorNote.textContent = "작성자: " + display;
+      } else {
+        authStatusText.textContent = "게스트 모드로 이용 중";
+        authGuestActions.classList.remove("hidden");
+        authUserActions.classList.add("hidden");
+        createAuthorNote.textContent = "작성자: 게스트 (로그인 시 계정으로 기록됩니다)";
+      }
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const isLogin = mode === "login";
+      const isSignup = mode === "signup";
+      const isRecovery = mode === "recovery";
+
+      authTabLogin.classList.toggle("active", isLogin);
+      authTabSignup.classList.toggle("active", isSignup);
+      authTabLogin.setAttribute("aria-selected", String(isLogin));
+      authTabSignup.setAttribute("aria-selected", String(isSignup));
+
+      authForm.classList.toggle("hidden", isRecovery);
+      recoveryForm.classList.toggle("hidden", !isRecovery);
+      authNicknameWrap.classList.toggle("hidden", !isSignup);
+      authPasswordConfirmWrap.classList.toggle("hidden", !isSignup);
+      authPasswordConfirm.required = isSignup;
+      authForgotBtn.classList.toggle("hidden", !isLogin);
+      authPassword.setAttribute("autocomplete", isLogin ? "current-password" : "new-password");
+      authSubmitBtn.textContent = isLogin ? "로그인" : "회원가입";
+      authHeaderSub.textContent = isRecovery
+        ? "이메일 링크로 인증되었습니다. 새 비밀번호를 설정해 주세요."
+        : (isLogin
+          ? "가입한 이메일과 비밀번호로 로그인해 주세요."
+          : "새 계정을 만들면 인증 메일이 발송됩니다.");
+      authFeedback.className = "hidden";
+      recoveryFeedback.className = "hidden";
+    }
+
+    function showAuthFeedback(type, msg) {
+      authFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      authFeedback.textContent = msg;
+    }
+
+    function showRecoveryFeedback(type, msg) {
+      recoveryFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      recoveryFeedback.textContent = msg;
+    }
 
     function switchMode(mode) {
       activeMode = mode;
       const isQuiz = mode === "quiz";
       const isCreate = mode === "create";
+      const isAuth = mode === "auth";
       const isStats = mode === "stats";
 
       modeQuizBtn.classList.toggle("active", isQuiz);
@@ -706,6 +932,8 @@
       quizView.classList.toggle("hidden", !isQuiz);
       createHeaderArea.classList.toggle("hidden", !isCreate);
       createView.classList.toggle("hidden", !isCreate);
+      authHeaderArea.classList.toggle("hidden", !isAuth);
+      authView.classList.toggle("hidden", !isAuth);
       statsHeaderArea.classList.toggle("hidden", !isStats);
       statsView.classList.toggle("hidden", !isStats);
       dayBadge.classList.toggle("hidden", !isQuiz);
@@ -923,6 +1151,191 @@
     modeCreateBtn.addEventListener("click", function () { switchMode("create"); });
     modeStatsBtn.addEventListener("click", function () { switchMode("stats"); });
 
+    openLoginBtn.addEventListener("click", function () {
+      setAuthMode("login");
+      switchMode("auth");
+    });
+    openSignupBtn.addEventListener("click", function () {
+      setAuthMode("signup");
+      switchMode("auth");
+    });
+    authTabLogin.addEventListener("click", function () { setAuthMode("login"); });
+    authTabSignup.addEventListener("click", function () { setAuthMode("signup"); });
+    authBackBtn.addEventListener("click", function () { switchMode("quiz"); });
+
+    const githubLoginBtn = document.getElementById("githubLoginBtn");
+    if (githubLoginBtn) {
+      githubLoginBtn.addEventListener("click", function () {
+        const redirectTo = window.location.origin + window.location.pathname;
+        window.location.href = SUPABASE_URL + "/auth/v1/authorize?provider=github&redirect_to=" + encodeURIComponent(redirectTo);
+      });
+    }
+
+    authForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const email = authEmail.value.trim();
+      const password = authPassword.value;
+      const nickname = authNickname.value.trim();
+      if (!email || !password) {
+        showAuthFeedback("err", "이메일과 비밀번호를 입력해 주세요.");
+        return;
+      }
+      if (authMode === "signup" && password !== authPasswordConfirm.value) {
+        showAuthFeedback("err", "비밀번호 확인이 일치하지 않습니다.");
+        return;
+      }
+
+      authSubmitBtn.disabled = true;
+      authSubmitBtn.textContent = authMode === "login" ? "로그인 중..." : "가입 처리 중...";
+      authFeedback.className = "hidden";
+      try {
+        if (authMode === "login") {
+          const data = await supabaseAuthRequest("/token?grant_type=password", {
+            method: "POST",
+            body: { email: email, password: password },
+          });
+          authSession = {
+            access_token: data.access_token,
+            refresh_token: data.refresh_token || "",
+            user: data.user,
+          };
+          authForm.reset();
+          updateAuthUI();
+          switchMode("quiz");
+        } else {
+          const redirectTo = window.location.origin + window.location.pathname;
+          const signupBody = { email: email, password: password };
+          if (nickname) signupBody.data = { nickname: nickname };
+          const data = await supabaseAuthRequest("/signup?redirect_to=" + encodeURIComponent(redirectTo), {
+            method: "POST",
+            body: signupBody,
+          });
+          if (data.access_token && data.user) {
+            authSession = {
+              access_token: data.access_token,
+              refresh_token: data.refresh_token || "",
+              user: data.user,
+            };
+            authForm.reset();
+            updateAuthUI();
+            switchMode("quiz");
+          } else {
+            authForm.reset();
+            showAuthFeedback("ok", "회원가입이 완료되었습니다. 입력하신 이메일로 발송된 인증 링크를 클릭한 뒤 로그인해 주세요.");
+          }
+        }
+      } catch (err) {
+        showAuthFeedback("err", err.message);
+      } finally {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = authMode === "login" ? "로그인" : "회원가입";
+      }
+    });
+
+    authForgotBtn.addEventListener("click", async function () {
+      const email = authEmail.value.trim();
+      if (!email) {
+        showAuthFeedback("err", "비밀번호 재설정 메일을 받을 이메일 주소를 먼저 입력해 주세요.");
+        return;
+      }
+      authForgotBtn.disabled = true;
+      try {
+        const redirectTo = window.location.origin + window.location.pathname;
+        await supabaseAuthRequest("/recover?redirect_to=" + encodeURIComponent(redirectTo), {
+          method: "POST",
+          body: { email: email },
+        });
+        showAuthFeedback("ok", "비밀번호 재설정 안내 메일을 보냈습니다. 메일함을 확인해 주세요.");
+      } catch (err) {
+        showAuthFeedback("err", err.message);
+      } finally {
+        authForgotBtn.disabled = false;
+      }
+    });
+
+    recoveryForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!authSession || !authSession.access_token) {
+        showRecoveryFeedback("err", "인증 세션이 만료되었습니다. 다시 비밀번호 재설정을 요청해 주세요.");
+        return;
+      }
+      const nextPw = recoveryPassword.value;
+      if (nextPw.length < 6) {
+        showRecoveryFeedback("err", "비밀번호는 6자 이상이어야 합니다.");
+        return;
+      }
+      if (nextPw !== recoveryPasswordConfirm.value) {
+        showRecoveryFeedback("err", "새 비밀번호 확인이 일치하지 않습니다.");
+        return;
+      }
+      recoverySubmitBtn.disabled = true;
+      recoverySubmitBtn.textContent = "저장 중...";
+      try {
+        const updatedUser = await supabaseAuthRequest("/user", {
+          method: "PUT",
+          token: authSession.access_token,
+          body: { password: nextPw },
+        });
+        authSession.user = updatedUser;
+        recoveryForm.reset();
+        updateAuthUI();
+        showRecoveryFeedback("ok", "새 비밀번호가 저장되었습니다.");
+        setTimeout(function () { switchMode("quiz"); }, 800);
+      } catch (err) {
+        showRecoveryFeedback("err", err.message);
+      } finally {
+        recoverySubmitBtn.disabled = false;
+        recoverySubmitBtn.textContent = "새 비밀번호 저장";
+      }
+    });
+
+    logoutBtn.addEventListener("click", async function () {
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      authSession = null;
+      updateAuthUI();
+      if (token) {
+        try {
+          await supabaseAuthRequest("/logout", { method: "POST", token: token });
+        } catch (e) {}
+      }
+    });
+
+    async function handleAuthHashOnLoad() {
+      const rawHash = window.location.hash || "";
+      if (!rawHash || rawHash.length < 2) return;
+      const params = new URLSearchParams(rawHash.slice(1));
+      const accessToken = params.get("access_token");
+      const refreshToken = params.get("refresh_token") || "";
+      const hashType = params.get("type") || "";
+      const errDesc = params.get("error_description") || params.get("error");
+      if (!accessToken && !errDesc) return;
+
+      try {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch (e) {}
+
+      if (errDesc) {
+        setAuthMode("login");
+        switchMode("auth");
+        showAuthFeedback("err", translateSupabaseError(errDesc));
+        return;
+      }
+
+      try {
+        const user = await supabaseAuthRequest("/user", { method: "GET", token: accessToken });
+        authSession = { access_token: accessToken, refresh_token: refreshToken, user: user };
+        updateAuthUI();
+        if (hashType === "recovery") {
+          setAuthMode("recovery");
+          switchMode("auth");
+        }
+      } catch (err) {
+        setAuthMode("login");
+        switchMode("auth");
+        showAuthFeedback("err", translateSupabaseError(err.message));
+      }
+    }
+
     document.querySelectorAll("[data-qcat]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         selectQuizCategory(btn.getAttribute("data-qcat") || "all");
@@ -970,6 +1383,8 @@
       renderWrong();
     });
 
+    updateAuthUI();
+    handleAuthHashOnLoad();
     renderWrong();
     loadBank();
   </script>

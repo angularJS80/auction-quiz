@@ -1,6 +1,12 @@
 # auction-quiz
 일일 주택 경매 권리분석 퀴즈 프론트엔드
 
+## 사용자 인증 (`Supabase Auth`)
+
+- **Project URL**: `https://glbthfxfitadxwimmdat.supabase.co`
+- 이메일·비밀번호 기반 **로그인 / 회원가입 / 비밀번호 재설정 / 로그아웃**을 지원하며, 로그인 상태에서는 `userKey`(`sb_<user_id>`)로 퀴즈 답안 제출 및 누구나 문제 등록이 연결됩니다.
+- Supabase 프로젝트에서 이메일 인증(`Confirm email`)이 켜져 있는 경우, 가입 후 메일함의 인증 링크를 클릭하면 로그인할 수 있습니다. (배포 도메인 및 미리보기 URL을 Supabase Dashboard → Authentication → URL Configuration의 Redirect URLs에 등록해 두면 인증 후 해당 페이지로 바로 돌아옵니다.)
+
 ## 백엔드 API 명세서 참조 (`auction-quiz-api`)
 
 프론트엔드 작업 시 아래 공식 API 문서 및 명세서를 기준으로 연동 상태를 확인합니다.
