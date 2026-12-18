@@ -24,22 +24,49 @@
       --border-subtle: #2d3f60;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
+      height: 100%;
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      overflow: hidden;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     }
-    .wrap { max-width: 780px; margin: 0 auto; padding: 16px 14px 48px; }
-    header, .q-card, .wrong-box, .stats-panel {
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 520px;
+      margin: 0 auto;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      position: relative;
+    }
+    .app-header {
+      flex-shrink: 0;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    .app-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .q-card, .wrong-box, .stats-panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 18px;
       box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.3);
     }
-    header { margin-bottom: 14px; }
     .q-card { margin-bottom: 16px; transition: border-color 0.2s; }
     .q-card:hover { border-color: var(--border-subtle); }
     .wrong-box { margin-top: 18px; }
@@ -288,65 +315,136 @@
       color: var(--muted);
       font-size: 0.92rem;
     }
+    .quiz-progress-bar-wrap {
+      background: var(--border);
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .quiz-progress-bar-fill {
+      background: var(--primary);
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+    .quiz-nav-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .quiz-nav-btn {
+      flex: 1;
+      background: #182238;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 14px 20px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      min-height: 48px;
+    }
+    .quiz-nav-btn.btn-primary-action {
+      background: var(--primary);
+      color: #0b0f17;
+      border-color: var(--primary);
+    }
+    .quiz-nav-btn:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .quiz-nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .drawer-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(3px);
+      z-index: 200;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+    .drawer-overlay.open {
+      opacity: 1;
+      visibility: visible;
+    }
+    .drawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 85%;
+      max-width: 380px;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      transform: translateX(100%);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      overflow-y: auto;
+    }
+    .drawer-overlay.open .drawer {
+      transform: translateX(0);
+    }
+    .modal-section {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .modal-section-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
     @media (max-width: 540px) {
       .stats-summary { grid-template-columns: 1fr; gap: 8px; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="top-row">
-        <h1>365 퀴즈 · 주택 경매 권리분석 연습</h1>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="top-row" style="width:100%; justify-content:space-between; align-items:center;">
+        <h1>🏠 365 경매 퀴즈</h1>
         <div class="header-actions">
           <span class="day-text" id="dayBadge">Day 1 / 365</span>
-          <div class="seg-group" role="tablist" aria-label="화면 모드">
-            <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true">퀴즈 풀기</button>
-            <button type="button" class="seg-btn" id="modeCreateBtn" role="tab" aria-selected="false">문제 등록</button>
-            <button type="button" class="seg-btn" id="modeStatsBtn" role="tab" aria-selected="false">답변 통계</button>
-          </div>
+          <button type="button" class="seg-btn active" id="menuToggleBtn" style="background:var(--primary); color:#0b0f17; font-weight:700;">☰ 메뉴</button>
         </div>
       </div>
+    </header>
 
-      <div class="auth-bar">
-        <div class="auth-status" id="authStatusText">게스트 모드로 이용 중</div>
-        <div class="auth-actions" id="authGuestActions">
-          <button type="button" class="btn-sm" id="openLoginBtn">로그인</button>
-          <button type="button" class="btn-sm btn-primary" id="openSignupBtn">회원가입</button>
-        </div>
-        <div class="auth-actions hidden" id="authUserActions">
-          <button type="button" class="btn-sm" id="logoutBtn">로그아웃</button>
-        </div>
-      </div>
-
+    <div class="app-content">
       <div id="quizHeaderArea">
         <div class="meta">
           <span id="dateLabel">연중 일차 기준 순환 (일 5문항)</span>
           <span id="scoreLabel">정답: 0 / 5</span>
         </div>
-        <div class="sub-note" id="sourceLabel">API에서 문항 불러오는 중...</div>
-        <div class="day-controls">
-          <div class="seg-group" role="group" aria-label="문제 분류">
-            <button type="button" class="seg-btn active" data-qcat="all">전체</button>
-            <button type="button" class="seg-btn" data-qcat="essential">필수 문제</button>
-            <button type="button" class="seg-btn" data-qcat="anyone">누구나 문제</button>
-          </div>
-          <select id="daySelect" aria-label="일차 선택"></select>
-          <button id="todayBtn" type="button">오늘 일차로</button>
-          <button id="resetDayBtn" type="button">이 일차 초기화</button>
-        </div>
+        <div class="sub-note" id="sourceLabel" style="margin-bottom:12px;">API에서 문항 불러오는 중...</div>
       </div>
 
-      <div id="createHeaderArea" class="hidden">
+      <div id="createHeaderArea" class="hidden" style="margin-bottom:12px;">
         <div class="sub-note">경매·임대차 공부를 하며 정리한 문제를 직접 등록하면 <strong>누구나 문제</strong>로 저장되어 모든 사용자가 함께 풀 수 있습니다.</div>
         <div class="sub-note" id="createAuthorNote">작성자: 게스트</div>
       </div>
 
-      <div id="authHeaderArea" class="hidden">
+      <div id="authHeaderArea" class="hidden" style="margin-bottom:12px;">
         <div class="sub-note" id="authHeaderSub">이메일과 비밀번호로 로그인하거나 새 계정을 만들어 주세요.</div>
       </div>
 
-      <div id="statsHeaderArea" class="hidden">
+      <div id="statsHeaderArea" class="hidden" style="margin-bottom:12px;">
         <div class="sub-note" id="statsStatusLabel">문항별·보기별 답변 선택 통계를 불러오는 중...</div>
         <div class="stats-summary" id="statsSummary">
           <div>
@@ -386,18 +484,10 @@
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
       </div>
-    </header>
 
-    <div id="quizView">
-      <main id="quizList"></main>
-      <section class="wrong-box">
-        <div class="top-row">
-          <strong>누적 오답 노트 (<span id="wrongCount">0</span>)</strong>
-          <button id="clearWrongBtn" type="button">오답 비우기</button>
-        </div>
-        <div id="wrongList" style="margin-top:10px;color:var(--muted);font-size:0.88rem;">아직 기록된 오답이 없습니다.</div>
-      </section>
-    </div>
+      <div id="quizView">
+        <main id="quizList"></main>
+      </div>
 
     <div id="createView" class="hidden">
       <form id="createForm" class="q-card form-stack">
@@ -502,6 +592,55 @@
       <main id="statsList"></main>
     </div>
   </div>
+</div>
+
+<div id="menuModal" class="drawer-overlay" role="dialog" aria-modal="true" aria-label="메뉴 및 설정">
+  <div class="drawer">
+    <div class="top-row">
+      <strong>메뉴 및 설정</strong>
+      <button type="button" class="btn-sm" id="closeMenuBtn">✕ 닫기</button>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">계정 및 인증</div>
+      <div class="auth-bar" style="margin-top:0;">
+        <div class="auth-status" id="authStatusText">게스트 모드로 이용 중</div>
+        <div class="auth-actions" id="authGuestActions">
+          <button type="button" class="btn-sm" id="openLoginBtn">로그인</button>
+          <button type="button" class="btn-sm btn-primary" id="openSignupBtn">회원가입</button>
+        </div>
+        <div class="auth-actions hidden" id="authUserActions">
+          <button type="button" class="btn-sm" id="logoutBtn">로그아웃</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">화면 모드</div>
+      <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
+        <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
+        <button type="button" class="seg-btn" id="modeCreateBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 등록</button>
+        <button type="button" class="seg-btn" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">답변 통계</button>
+      </div>
+    </div>
+
+    <div class="modal-section" id="menuQuizControls">
+      <div class="modal-section-title">퀴즈 설정 (Day 및 분류)</div>
+      <div class="day-controls" style="flex-direction:column; align-items:stretch; margin-top:0;">
+        <div class="seg-group" role="group" aria-label="문제 분류" style="display:flex;">
+          <button type="button" class="seg-btn active" data-qcat="all" style="flex:1; justify-content:center;">전체</button>
+          <button type="button" class="seg-btn" data-qcat="essential" style="flex:1; justify-content:center;">필수 문제</button>
+          <button type="button" class="seg-btn" data-qcat="anyone" style="flex:1; justify-content:center;">누구나 문제</button>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+          <select id="daySelect" aria-label="일차 선택" style="flex:1; min-width:140px;"></select>
+          <button id="todayBtn" type="button">오늘 일차로</button>
+          <button id="resetDayBtn" type="button">초기화</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
   <script>
     const QUESTIONS_PER_DAY = 5;
     const WRONG_KEY = "auction_365_wrong_daily5_v1";
@@ -687,6 +826,8 @@
       scoreLabel.textContent = "정답: " + correctCnt + " / " + dayItems.length + " (풀이 " + answeredCnt + ")";
     }
 
+    let currentQuizIndex = 0;
+
     function render() {
       daySelect.value = String(activeDay);
       dayBadge.textContent = "Day " + activeDay + " / 365";
@@ -695,6 +836,7 @@
       quizList.innerHTML = "";
 
       if (dayItems.length === 0) {
+        currentQuizIndex = 0;
         dateLabel.textContent = "오늘(" + (now.getMonth() + 1) + "/" + now.getDate() + ") 기준 Day " + todayDay;
         if (quizCategory === "anyone") {
           quizList.innerHTML =
@@ -711,69 +853,112 @@
         return;
       }
 
+      if (currentQuizIndex >= dayItems.length) {
+        currentQuizIndex = dayItems.length - 1;
+      }
+      if (currentQuizIndex < 0) {
+        currentQuizIndex = 0;
+      }
+
       const firstNo = dayItems[0].no;
       const lastNo = dayItems[dayItems.length - 1].no;
       dateLabel.textContent =
         "오늘(" + (now.getMonth() + 1) + "/" + now.getDate() + ") Day " + todayDay +
         " · 오늘 " + dayItems.length + "문항 (#" + firstNo + "~#" + lastNo + " / 총 " + bank.length + "문항)";
 
-      dayItems.forEach(function (entry) {
-        const key = getAnswerStorageKey(entry);
-        const chosen = readAnsweredForEntry(entry);
-        const done = chosen !== undefined;
-        const item = entry.item;
+      const entry = dayItems[currentQuizIndex];
+      const key = getAnswerStorageKey(entry);
+      const chosen = readAnsweredForEntry(entry);
+      const done = chosen !== undefined;
+      const item = entry.item;
 
-        const optsHtml = item.options.map(function (txt, i) {
-          let cls = "opt-btn";
-          if (done) {
-            if (i === item.answer) cls += " correct";
-            else if (i === chosen) cls += " wrong";
-          }
-          return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (done ? " disabled" : "") + '>' + esc(txt) + "</button>";
-        }).join("");
+      const optsHtml = item.options.map(function (txt, i) {
+        let cls = "opt-btn";
+        if (done) {
+          if (i === item.answer) cls += " correct";
+          else if (i === chosen) cls += " wrong";
+        }
+        return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (done ? " disabled" : "") + '>' + esc(txt) + "</button>";
+      }).join("");
 
-        const catLabel = item.categoryLabel || (item.category === "anyone" ? "누구나 문제" : "필수 문제");
-        const tag = catLabel + " · " + (item.level ? "복잡도 " + item.level : "권리분석") + (item.topic ? " · " + item.topic : "");
-        const rightsBadgesHtml = renderRightsBadges(item.q + " " + item.topic);
-        const card = document.createElement("article");
-        card.className = "q-card";
-        card.innerHTML =
-          '<div class="q-num"><span><span class="q-num-accent">오늘 ' + (entry.slot + 1) + "/" + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span></div>' +
-          rightsBadgesHtml +
-          '<div class="q-text">' + esc(item.q) + '</div>' +
-          '<div class="opts">' + optsHtml + '</div>' +
-          '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + "</div>";
+      const catLabel = item.categoryLabel || (item.category === "anyone" ? "누구나 문제" : "필수 문제");
+      const tag = catLabel + " · " + (item.level ? "복잡도 " + item.level : "권리분석") + (item.topic ? " · " + item.topic : "");
+      const rightsBadgesHtml = renderRightsBadges(item.q + " " + item.topic);
+      const progressPct = ((currentQuizIndex + 1) / dayItems.length) * 100;
 
-        card.querySelectorAll(".opt-btn").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            const picked = Number(btn.getAttribute("data-i"));
-            const isCorrect = picked === item.answer;
-            answered[key] = picked;
-            writeStorage(ANS_KEY, answered);
+      const card = document.createElement("article");
+      card.className = "q-card";
+      card.innerHTML =
+        '<div class="quiz-progress-bar-wrap"><div class="quiz-progress-bar-fill" style="width:' + progressPct + '%"></div></div>' +
+        '<div class="q-num"><span><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span>진행률 ' + Math.round(progressPct) + '%</span></div>' +
+        rightsBadgesHtml +
+        '<div class="q-text">' + esc(item.q) + '</div>' +
+        '<div class="opts">' + optsHtml + '</div>' +
+        '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + "</div>";
 
-            if (!isCorrect) {
-              const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
-              if (!dup) {
-                wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
-                writeStorage(WRONG_KEY, wrongNotes);
-              }
+      card.querySelectorAll(".opt-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const picked = Number(btn.getAttribute("data-i"));
+          const isCorrect = picked === item.answer;
+          answered[key] = picked;
+          writeStorage(ANS_KEY, answered);
+
+          if (!isCorrect) {
+            const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
+            if (!dup) {
+              wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
+              writeStorage(WRONG_KEY, wrongNotes);
             }
+          }
 
-            sendSubmission({
-              userKey: getOrCreateUserKey(),
-              questionId: String(item.id ?? ("q_" + entry.no)),
-              selectedOption: String(item.options[picked] ?? picked),
-              isCorrect: isCorrect,
-              source: detectSource(),
-            });
-
-            render();
-            renderWrong();
+          sendSubmission({
+            userKey: getOrCreateUserKey(),
+            questionId: String(item.id ?? ("q_" + entry.no)),
+            selectedOption: String(item.options[picked] ?? picked),
+            isCorrect: isCorrect,
+            source: detectSource(),
           });
-        });
 
-        quizList.appendChild(card);
+          render();
+          renderWrong();
+        });
       });
+
+      quizList.appendChild(card);
+
+      const navBar = document.createElement("div");
+      navBar.className = "quiz-nav-bar";
+      const isLast = currentQuizIndex === dayItems.length - 1;
+      navBar.innerHTML =
+        '<button type="button" class="quiz-nav-btn" id="prevQuizBtn"' + (currentQuizIndex === 0 ? " disabled" : "") + '>◀ 이전 문제</button>' +
+        '<button type="button" class="quiz-nav-btn btn-primary-action" id="nextQuizBtn">' + (isLast ? "다음 Day로 이동 ➔" : "다음 문제 ➔") + '</button>';
+
+      navBar.querySelector("#prevQuizBtn").addEventListener("click", function () {
+        if (currentQuizIndex > 0) {
+          currentQuizIndex--;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+
+      navBar.querySelector("#nextQuizBtn").addEventListener("click", function () {
+        if (currentQuizIndex < dayItems.length - 1) {
+          currentQuizIndex++;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          if (activeDay < 365) {
+            activeDay++;
+          } else {
+            activeDay = 1;
+          }
+          currentQuizIndex = 0;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+
+      quizList.appendChild(navBar);
 
       renderScore(dayItems);
     }
@@ -963,6 +1148,26 @@
       recoveryFeedback.textContent = msg;
     }
 
+    const menuModal = document.getElementById("menuModal");
+    const menuToggleBtn = document.getElementById("menuToggleBtn");
+    const closeMenuBtn = document.getElementById("closeMenuBtn");
+
+    if (menuToggleBtn) {
+      menuToggleBtn.addEventListener("click", function () {
+        menuModal.classList.add("open");
+      });
+    }
+    if (closeMenuBtn) {
+      closeMenuBtn.addEventListener("click", function () {
+        menuModal.classList.remove("open");
+      });
+    }
+    if (menuModal) {
+      menuModal.addEventListener("click", function (e) {
+        if (e.target === menuModal) menuModal.classList.remove("open");
+      });
+    }
+
     function switchMode(mode) {
       activeMode = mode;
       const isQuiz = mode === "quiz";
@@ -987,6 +1192,8 @@
       statsView.classList.toggle("hidden", !isStats);
       dayBadge.classList.toggle("hidden", !isQuiz);
 
+      if (menuModal) menuModal.classList.remove("open");
+
       if (isStats) {
         loadStats();
       }
@@ -994,9 +1201,11 @@
 
     function selectQuizCategory(cat) {
       quizCategory = cat;
+      currentQuizIndex = 0;
       document.querySelectorAll("[data-qcat]").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute("data-qcat") === cat);
       });
+      if (menuModal) menuModal.classList.remove("open");
       loadBank();
     }
 
@@ -1415,8 +1624,8 @@
     statsSearchInput.addEventListener("input", renderStats);
     refreshStatsBtn.addEventListener("click", loadStats);
 
-    daySelect.addEventListener("change", function (e) { activeDay = Number(e.target.value); render(); });
-    document.getElementById("todayBtn").addEventListener("click", function () { activeDay = todayDay; render(); });
+    daySelect.addEventListener("change", function (e) { activeDay = Number(e.target.value); currentQuizIndex = 0; render(); });
+    document.getElementById("todayBtn").addEventListener("click", function () { activeDay = todayDay; currentQuizIndex = 0; render(); });
     document.getElementById("resetDayBtn").addEventListener("click", function () {
       const dayItems = pickQuestionsForDay(activeDay);
       dayItems.forEach(function (entry) {
