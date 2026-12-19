@@ -409,6 +409,37 @@
       margin-bottom: 8px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+    .header-auth-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #182238;
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      min-height: 36px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .header-auth-btn:hover {
+      background: #1e293b;
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .header-auth-btn.logged-in {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--ok-text);
+    }
+    .header-auth-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     @media (max-width: 540px) {
       .stats-summary { grid-template-columns: 1fr; gap: 8px; }
     }
@@ -419,8 +450,18 @@
     <header class="app-header">
       <div class="top-row" style="width:100%; justify-content:space-between; align-items:center;">
         <h1>🏠 365 경매 퀴즈</h1>
-        <div class="header-actions">
+        <div class="header-actions" style="flex-wrap: nowrap; gap: 8px;">
           <span class="day-text" id="dayBadge">Day 1 / 365</span>
+          <button type="button" class="header-auth-btn" id="headerAuthBtn" title="로그인" aria-label="로그인">
+            <span class="header-auth-icon" id="headerAuthIcon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+            </span>
+            <span class="header-auth-text" id="headerAuthText">로그인</span>
+          </button>
           <button type="button" class="seg-btn active" id="menuToggleBtn" style="background:var(--primary); color:#0b0f17; font-weight:700;">☰ 메뉴</button>
         </div>
       </div>
@@ -428,11 +469,23 @@
 
     <div class="app-content">
       <div id="quizHeaderArea">
-        <div class="meta">
+        <div class="meta" style="margin-bottom: 8px;">
           <span id="dateLabel">연중 일차 기준 순환 (일 5문항)</span>
           <span id="scoreLabel">정답: 0 / 5</span>
         </div>
-        <div class="sub-note" id="sourceLabel" style="margin-bottom:12px;">API에서 문항 불러오는 중...</div>
+        <div class="day-controls" style="margin-top:0; margin-bottom:12px; flex-direction:column; align-items:stretch;">
+          <div class="seg-group" role="group" aria-label="문제 분류" style="display:flex; width:100%;">
+            <button type="button" class="seg-btn active" data-qcat="all" style="flex:1; justify-content:center;">전체</button>
+            <button type="button" class="seg-btn" data-qcat="essential" style="flex:1; justify-content:center;">필수 문제</button>
+            <button type="button" class="seg-btn" data-qcat="anyone" style="flex:1; justify-content:center;">누구나 문제</button>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <select id="daySelect" aria-label="일차 선택" style="flex:1; min-width:110px; min-height:36px; padding:6px 10px; font-size:0.85rem;"></select>
+            <button id="todayBtn" type="button" style="min-height:36px; padding:6px 12px; font-size:0.83rem; white-space:nowrap;">오늘로</button>
+            <button id="resetDayBtn" type="button" style="min-height:36px; padding:6px 12px; font-size:0.83rem; white-space:nowrap;">초기화</button>
+          </div>
+        </div>
+        <div id="sourceLabel" class="hidden"></div>
       </div>
 
       <div id="createHeaderArea" class="hidden" style="margin-bottom:12px;">
@@ -532,12 +585,13 @@
 
     <div id="authView" class="hidden">
       <div class="q-card form-stack">
-        <div class="top-row">
-          <div class="seg-group" role="tablist" aria-label="인증 방식">
-            <button type="button" class="seg-btn active" id="authTabLogin" role="tab" aria-selected="true">로그인</button>
-            <button type="button" class="seg-btn" id="authTabSignup" role="tab" aria-selected="false">회원가입</button>
+        <div class="top-row" style="align-items:center;">
+          <strong id="authCardTitle" style="font-size:1.1rem; font-weight:700;">로그인</strong>
+          <button type="button" class="hidden" id="authTabLogin" role="tab" aria-selected="true" style="display:none;"></button>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="btn-sm" id="authTabSignup" role="tab" aria-selected="false" style="font-size:0.84rem; padding:6px 12px; background:var(--card-hover); border:1px solid var(--border); border-radius:8px; color:var(--text); cursor:pointer;">회원가입</button>
+            <button type="button" class="btn-sm btn-ghost" id="authBackBtn">퀴즈로 돌아가기</button>
           </div>
-          <button type="button" class="btn-sm btn-ghost" id="authBackBtn">퀴즈로 돌아가기</button>
         </div>
 
         <form id="authForm" class="form-stack">
@@ -571,6 +625,11 @@
           </button>
         </div>
 
+        <div style="text-align:center; margin-top:12px; font-size:0.84rem; color:var(--muted);">
+          <span id="authBottomSwitchText">계정이 아직 없으신가요? </span>
+          <button type="button" id="authBottomSignupBtn" style="background:none; border:none; color:var(--primary); font-weight:600; cursor:pointer; text-decoration:underline; font-size:0.84rem; padding:0;">회원가입</button>
+        </div>
+
         <form id="recoveryForm" class="form-stack hidden">
           <div class="form-field">
             <label class="form-label" for="recoveryPassword">새 비밀번호 (6자 이상)</label>
@@ -601,21 +660,7 @@
       <button type="button" class="btn-sm" id="closeMenuBtn">✕ 닫기</button>
     </div>
 
-    <div class="modal-section">
-      <div class="modal-section-title">계정 및 인증</div>
-      <div class="auth-bar" style="margin-top:0;">
-        <div class="auth-status" id="authStatusText">게스트 모드로 이용 중</div>
-        <div class="auth-actions" id="authGuestActions">
-          <button type="button" class="btn-sm" id="openLoginBtn">로그인</button>
-          <button type="button" class="btn-sm btn-primary" id="openSignupBtn">회원가입</button>
-        </div>
-        <div class="auth-actions hidden" id="authUserActions">
-          <button type="button" class="btn-sm" id="logoutBtn">로그아웃</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="modal-section">
+    <div class="modal-section" style="margin-top:10px; border-top:none; padding-top:0;">
       <div class="modal-section-title">화면 모드</div>
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
@@ -624,20 +669,12 @@
       </div>
     </div>
 
-    <div class="modal-section" id="menuQuizControls">
-      <div class="modal-section-title">퀴즈 설정 (Day 및 분류)</div>
-      <div class="day-controls" style="flex-direction:column; align-items:stretch; margin-top:0;">
-        <div class="seg-group" role="group" aria-label="문제 분류" style="display:flex;">
-          <button type="button" class="seg-btn active" data-qcat="all" style="flex:1; justify-content:center;">전체</button>
-          <button type="button" class="seg-btn" data-qcat="essential" style="flex:1; justify-content:center;">필수 문제</button>
-          <button type="button" class="seg-btn" data-qcat="anyone" style="flex:1; justify-content:center;">누구나 문제</button>
-        </div>
-        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-          <select id="daySelect" aria-label="일차 선택" style="flex:1; min-width:140px;"></select>
-          <button id="todayBtn" type="button">오늘 일차로</button>
-          <button id="resetDayBtn" type="button">초기화</button>
-        </div>
+    <div class="modal-section" id="menuWrongSection">
+      <div class="top-row">
+        <div class="modal-section-title" style="margin-bottom:0;">오답 노트 (<span id="wrongCount">0</span>)</div>
+        <button id="clearWrongBtn" type="button" class="btn-sm" style="font-size:0.75rem; padding:4px 8px; min-height:28px;">오답 비우기</button>
       </div>
+      <div id="wrongList" style="margin-top:8px; max-height:160px; overflow-y:auto; color:var(--muted); font-size:0.82rem; line-height:1.4;">아직 기록된 오답이 없습니다.</div>
     </div>
   </div>
 </div>
@@ -765,13 +802,14 @@
     }
 
     function renderWrong() {
-      wrongCount.textContent = String(wrongNotes.length);
+      if (wrongCount) wrongCount.textContent = String(wrongNotes.length);
+      if (!wrongList) return;
       if (!wrongNotes.length) {
         wrongList.textContent = "아직 기록된 오답이 없습니다.";
         return;
       }
       const html = wrongNotes.slice().reverse().map(function (w) {
-        return '<div class="wrong-item"><div><strong>[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</strong> ' + esc(w.q) + '</div><div style="color:var(--ok-text);margin-top:4px;">정답: ' + esc(w.ans) + '</div><div style="color:var(--muted);margin-top:2px;">' + esc(w.ex) + '</div></div>';
+        return '<div class="wrong-item" style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);"><div><strong>[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</strong> ' + esc(w.q) + '</div><div style="color:var(--ok-text);margin-top:2px;">정답: ' + esc(w.ans) + '</div><div style="color:var(--muted);margin-top:2px;font-size:0.78rem;">' + esc(w.ex) + '</div></div>';
       }).join("");
       wrongList.innerHTML = html;
     }
@@ -847,7 +885,7 @@
           const goBtn = document.getElementById("emptyGoCreateBtn");
           if (goBtn) goBtn.addEventListener("click", function () { switchMode("create"); });
         } else {
-          quizList.innerHTML = '<article class="q-card"><div class="q-text">API에서 문항을 불러오지 못했습니다.</div></article>';
+          quizList.innerHTML = '<article class="q-card"><div class="q-text">문항을 불러오지 못했습니다.</div></article>';
         }
         renderScore([]);
         return;
@@ -965,7 +1003,7 @@
 
     async function loadBank() {
       const catNames = { all: "전체", essential: "필수 문제", anyone: "누구나 문제" };
-      sourceLabel.textContent = "D1 DB에서 " + (catNames[quizCategory] || "전체") + " 문항을 불러오는 중...";
+      if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " 문항을 불러오는 중...";
       try {
         const url = QUESTIONS_URL + "?category=" + encodeURIComponent(quizCategory);
         const r = await fetch(url, { cache: "no-store" });
@@ -974,14 +1012,14 @@
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         if (arr && arr.length > 0) {
           bank = arr;
-          sourceLabel.textContent = "데이터 소스: D1 DB (" + (catNames[quizCategory] || "전체") + " " + arr.length + "문항 · 하루 최대 " + QUESTIONS_PER_DAY + "문항 순환)";
+          if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " " + arr.length + "문항";
         } else {
           bank = [];
-          sourceLabel.textContent = "데이터 소스: " + (catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.";
+          if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.";
         }
       } catch (e) {
         bank = [];
-        sourceLabel.textContent = "데이터 소스: D1 DB API 로드 실패 (" + e.message + ")";
+        if (sourceLabel) sourceLabel.textContent = "문항 로드 실패 (" + e.message + ")";
       }
       render();
     }
@@ -997,6 +1035,9 @@
     const createView = document.getElementById("createView");
     const authView = document.getElementById("authView");
     const statsView = document.getElementById("statsView");
+    const headerAuthBtn = document.getElementById("headerAuthBtn");
+    const headerAuthIcon = document.getElementById("headerAuthIcon");
+    const headerAuthText = document.getElementById("headerAuthText");
     const authStatusText = document.getElementById("authStatusText");
     const authGuestActions = document.getElementById("authGuestActions");
     const authUserActions = document.getElementById("authUserActions");
@@ -1093,20 +1134,49 @@
       const user = authSession && authSession.user ? authSession.user : null;
       if (user) {
         const nick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
+        const emailPrefix = user.email ? user.email.split("@")[0] : "";
+        const shortName = nick || emailPrefix || "내 계정";
         const display = nick ? (nick + " (" + (user.email || "") + ")") : (user.email || "로그인 사용자");
-        authStatusText.textContent = "";
-        const strong = document.createElement("strong");
-        strong.textContent = display;
-        authStatusText.appendChild(strong);
-        authStatusText.appendChild(document.createTextNode(" 님 로그인됨"));
-        authGuestActions.classList.add("hidden");
-        authUserActions.classList.remove("hidden");
-        createAuthorNote.textContent = "작성자: " + display;
+
+        if (headerAuthBtn) {
+          headerAuthBtn.classList.add("logged-in");
+          headerAuthBtn.title = display + " (클릭 시 로그아웃)";
+          headerAuthBtn.setAttribute("aria-label", display + " 로그아웃");
+        }
+        if (headerAuthIcon) {
+          headerAuthIcon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
+        }
+        if (headerAuthText) {
+          headerAuthText.textContent = shortName;
+        }
+
+        if (authStatusText) {
+          authStatusText.textContent = "";
+          const strong = document.createElement("strong");
+          strong.textContent = display;
+          authStatusText.appendChild(strong);
+          authStatusText.appendChild(document.createTextNode(" 님 로그인됨"));
+        }
+        if (authGuestActions) authGuestActions.classList.add("hidden");
+        if (authUserActions) authUserActions.classList.remove("hidden");
+        if (createAuthorNote) createAuthorNote.textContent = "작성자: " + display;
       } else {
-        authStatusText.textContent = "게스트 모드로 이용 중";
-        authGuestActions.classList.remove("hidden");
-        authUserActions.classList.add("hidden");
-        createAuthorNote.textContent = "작성자: 게스트 (로그인 시 계정으로 기록됩니다)";
+        if (headerAuthBtn) {
+          headerAuthBtn.classList.remove("logged-in");
+          headerAuthBtn.title = "로그인";
+          headerAuthBtn.setAttribute("aria-label", "로그인");
+        }
+        if (headerAuthIcon) {
+          headerAuthIcon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>';
+        }
+        if (headerAuthText) {
+          headerAuthText.textContent = "로그인";
+        }
+
+        if (authStatusText) authStatusText.textContent = "게스트 모드로 이용 중";
+        if (authGuestActions) authGuestActions.classList.remove("hidden");
+        if (authUserActions) authUserActions.classList.add("hidden");
+        if (createAuthorNote) createAuthorNote.textContent = "작성자: 게스트 (로그인 시 계정으로 기록됩니다)";
       }
     }
 
@@ -1116,10 +1186,28 @@
       const isSignup = mode === "signup";
       const isRecovery = mode === "recovery";
 
-      authTabLogin.classList.toggle("active", isLogin);
-      authTabSignup.classList.toggle("active", isSignup);
-      authTabLogin.setAttribute("aria-selected", String(isLogin));
-      authTabSignup.setAttribute("aria-selected", String(isSignup));
+      if (authTabLogin) {
+        authTabLogin.classList.toggle("active", isLogin);
+        authTabLogin.setAttribute("aria-selected", String(isLogin));
+      }
+      if (authTabSignup) {
+        authTabSignup.classList.toggle("active", isSignup);
+        authTabSignup.setAttribute("aria-selected", String(isSignup));
+        authTabSignup.textContent = isSignup ? "로그인하기" : "회원가입";
+      }
+
+      const authCardTitle = document.getElementById("authCardTitle");
+      if (authCardTitle) {
+        authCardTitle.textContent = isLogin ? "로그인" : (isSignup ? "회원가입" : "비밀번호 재설정");
+      }
+      const authBottomSwitchText = document.getElementById("authBottomSwitchText");
+      if (authBottomSwitchText) {
+        authBottomSwitchText.textContent = isSignup ? "이미 계정이 있으신가요? " : "계정이 아직 없으신가요? ";
+      }
+      const authBottomSignupBtn = document.getElementById("authBottomSignupBtn");
+      if (authBottomSignupBtn) {
+        authBottomSignupBtn.textContent = isSignup ? "로그인하기" : "회원가입";
+      }
 
       authForm.classList.toggle("hidden", isRecovery);
       recoveryForm.classList.toggle("hidden", !isRecovery);
@@ -1384,7 +1472,7 @@
     }
 
     async function loadStats() {
-      statsStatusLabel.textContent = "D1 DB에서 답변 통계를 불러오는 중...";
+      statsStatusLabel.textContent = "답변 통계를 불러오는 중...";
       refreshStatsBtn.disabled = true;
       try {
         const url = STATS_URL +
@@ -1409,17 +1497,49 @@
     modeCreateBtn.addEventListener("click", function () { switchMode("create"); });
     modeStatsBtn.addEventListener("click", function () { switchMode("stats"); });
 
-    openLoginBtn.addEventListener("click", function () {
-      setAuthMode("login");
-      switchMode("auth");
-    });
-    openSignupBtn.addEventListener("click", function () {
-      setAuthMode("signup");
-      switchMode("auth");
-    });
-    authTabLogin.addEventListener("click", function () { setAuthMode("login"); });
-    authTabSignup.addEventListener("click", function () { setAuthMode("signup"); });
-    authBackBtn.addEventListener("click", function () { switchMode("quiz"); });
+    if (headerAuthBtn) {
+      headerAuthBtn.addEventListener("click", function () {
+        if (authSession && authSession.user) {
+          const userDisplay = (authSession.user.user_metadata && authSession.user.user_metadata.nickname) || authSession.user.email || "사용자";
+          if (confirm(userDisplay + "님, 로그아웃 하시겠습니까?")) {
+            logout();
+          }
+        } else {
+          setAuthMode("login");
+          switchMode("auth");
+        }
+      });
+    }
+
+    if (openLoginBtn) {
+      openLoginBtn.addEventListener("click", function () {
+        setAuthMode("login");
+        switchMode("auth");
+      });
+    }
+    if (openSignupBtn) {
+      openSignupBtn.addEventListener("click", function () {
+        setAuthMode("signup");
+        switchMode("auth");
+      });
+    }
+    if (authTabLogin) {
+      authTabLogin.addEventListener("click", function () { setAuthMode("login"); });
+    }
+    if (authTabSignup) {
+      authTabSignup.addEventListener("click", function () {
+        setAuthMode(authMode === "signup" ? "login" : "signup");
+      });
+    }
+    const authBottomSignupBtn = document.getElementById("authBottomSignupBtn");
+    if (authBottomSignupBtn) {
+      authBottomSignupBtn.addEventListener("click", function () {
+        setAuthMode(authMode === "signup" ? "login" : "signup");
+      });
+    }
+    if (authBackBtn) {
+      authBackBtn.addEventListener("click", function () { switchMode("quiz"); });
+    }
 
     const githubLoginBtn = document.getElementById("githubLoginBtn");
     if (githubLoginBtn) {
@@ -1547,7 +1667,7 @@
       }
     });
 
-    logoutBtn.addEventListener("click", async function () {
+    async function logout() {
       const token = authSession && authSession.access_token ? authSession.access_token : "";
       authSession = null;
       updateAuthUI();
@@ -1556,7 +1676,11 @@
           await supabaseAuthRequest("/logout", { method: "POST", token: token });
         } catch (e) {}
       }
-    });
+    }
+
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", logout);
+    }
 
     async function handleAuthHashOnLoad() {
       const rawHash = window.location.hash || "";
@@ -1624,22 +1748,33 @@
     statsSearchInput.addEventListener("input", renderStats);
     refreshStatsBtn.addEventListener("click", loadStats);
 
-    daySelect.addEventListener("change", function (e) { activeDay = Number(e.target.value); currentQuizIndex = 0; render(); });
-    document.getElementById("todayBtn").addEventListener("click", function () { activeDay = todayDay; currentQuizIndex = 0; render(); });
-    document.getElementById("resetDayBtn").addEventListener("click", function () {
-      const dayItems = pickQuestionsForDay(activeDay);
-      dayItems.forEach(function (entry) {
-        delete answered[getAnswerStorageKey(entry)];
-        delete answered[activeDay + "_" + entry.idx];
+    if (daySelect) {
+      daySelect.addEventListener("change", function (e) { activeDay = Number(e.target.value); currentQuizIndex = 0; render(); });
+    }
+    const todayBtn = document.getElementById("todayBtn");
+    if (todayBtn) {
+      todayBtn.addEventListener("click", function () { activeDay = todayDay; currentQuizIndex = 0; render(); });
+    }
+    const resetDayBtn = document.getElementById("resetDayBtn");
+    if (resetDayBtn) {
+      resetDayBtn.addEventListener("click", function () {
+        const dayItems = pickQuestionsForDay(activeDay);
+        dayItems.forEach(function (entry) {
+          delete answered[getAnswerStorageKey(entry)];
+          delete answered[activeDay + "_" + entry.idx];
+        });
+        writeStorage(ANS_KEY, answered);
+        render();
       });
-      writeStorage(ANS_KEY, answered);
-      render();
-    });
-    document.getElementById("clearWrongBtn").addEventListener("click", function () {
-      wrongNotes = [];
-      writeStorage(WRONG_KEY, wrongNotes);
-      renderWrong();
-    });
+    }
+    const clearWrongBtn = document.getElementById("clearWrongBtn");
+    if (clearWrongBtn) {
+      clearWrongBtn.addEventListener("click", function () {
+        wrongNotes = [];
+        writeStorage(WRONG_KEY, wrongNotes);
+        renderWrong();
+      });
+    }
 
     updateAuthUI();
     handleAuthHashOnLoad();
