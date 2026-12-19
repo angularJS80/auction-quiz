@@ -701,7 +701,7 @@
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
         <button type="button" class="seg-btn" id="modeCreateBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 등록</button>
-        <button type="button" class="seg-btn" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">답변 통계</button>
+        <button type="button" class="seg-btn hidden" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">답변 통계</button>
       </div>
     </div>
 
@@ -783,6 +783,31 @@
       const ua = navigator.userAgent || "";
       if (/Android|wv/i.test(ua)) return "android";
       return "web";
+    }
+
+    const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
+
+    function parseJwtPayload(token) {
+      if (!token || typeof token !== "string") return null;
+      const parts = token.split(".");
+      if (parts.length < 2) return null;
+      try {
+        let base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        while (base64.length % 4) base64 += "=";
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const json = new TextDecoder().decode(bytes);
+        return JSON.parse(json);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function isAdminUser() {
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      const payload = parseJwtPayload(token);
+      return Boolean(payload && payload.sub === ADMIN_SUB);
     }
 
     function getAuthHeaders(extra) {
@@ -1230,6 +1255,14 @@
         if (authUserActions) authUserActions.classList.add("hidden");
         if (createAuthorNote) createAuthorNote.textContent = "작성자: 게스트 (로그인 시 계정으로 기록됩니다)";
       }
+
+      const admin = isAdminUser();
+      if (modeStatsBtn) {
+        modeStatsBtn.classList.toggle("hidden", !admin);
+      }
+      if (!admin && activeMode === "stats") {
+        switchMode("quiz");
+      }
     }
 
     function setAuthMode(mode) {
@@ -1309,6 +1342,9 @@
     }
 
     function switchMode(mode) {
+      if (mode === "stats" && !isAdminUser()) {
+        mode = "quiz";
+      }
       activeMode = mode;
       const isQuiz = mode === "quiz";
       const isCreate = mode === "create";
@@ -1526,6 +1562,7 @@
     }
 
     async function loadStats() {
+      if (!isAdminUser()) return;
       statsStatusLabel.textContent = "답변 통계를 불러오는 중...";
       refreshStatsBtn.disabled = true;
       try {
