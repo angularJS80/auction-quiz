@@ -1086,6 +1086,7 @@
     const QUESTIONS_PER_DAY = 5;
     const WRONG_KEY = "auction_365_wrong_daily5_v1";
     const ANS_KEY = "auction_365_ans_daily5_v1";
+    const SUBMITTED_KEY = "auction_365_submitted_daily5_v1";
     const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
     const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
     const QUESTIONS_URL = API_BASE + "/api/db/questions";
@@ -1186,12 +1187,13 @@
       return headers;
     }
 
-    async function sendSubmission(payload) {
+    async function sendSubmission(payload, opts) {
       try {
         const res = await fetch(SUBMIT_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload),
+          keepalive: Boolean(opts && opts.keepalive),
         });
         if (!res.ok) {
           console.warn("제출 API 응답 오류:", res.status);
@@ -1203,6 +1205,7 @@
 
     let wrongNotes = readStorage(WRONG_KEY, []);
     let answered = readStorage(ANS_KEY, {});
+    let submittedAnswers = readStorage(SUBMITTED_KEY, {});
 
     for (let i = 1; i <= 365; i++) {
       const op = document.createElement("option");
@@ -1309,6 +1312,44 @@
 
     let currentQuizIndex = 0;
 
+    function commitCurrentAnswer(opts) {
+      const dayItems = pickQuestionsForDay(activeDay);
+      if (!dayItems.length || currentQuizIndex < 0 || currentQuizIndex >= dayItems.length) return;
+      const entry = dayItems[currentQuizIndex];
+      const key = getAnswerStorageKey(entry);
+      const chosen = readAnsweredForEntry(entry);
+      if (chosen === undefined) return;
+      if (submittedAnswers[key] === chosen) return;
+
+      const item = entry.item;
+      const isCorrect = chosen === item.answer;
+      submittedAnswers[key] = chosen;
+      writeStorage(SUBMITTED_KEY, submittedAnswers);
+
+      if (!isCorrect) {
+        const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
+        if (!dup) {
+          wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
+          writeStorage(WRONG_KEY, wrongNotes);
+        }
+      } else {
+        const beforeLen = wrongNotes.length;
+        wrongNotes = wrongNotes.filter(function (w) { return !(w.day === activeDay && w.no === entry.no); });
+        if (wrongNotes.length !== beforeLen) {
+          writeStorage(WRONG_KEY, wrongNotes);
+        }
+      }
+      renderWrong();
+
+      sendSubmission({
+        userKey: getOrCreateUserKey(),
+        questionId: String(item.id ?? ("q_" + entry.no)),
+        selectedOption: String(item.options[chosen] ?? chosen),
+        isCorrect: isCorrect,
+        source: detectSource(),
+      }, opts);
+    }
+
     function render() {
       const scoreWrongGroup = document.getElementById("scoreWrongGroup");
       if (quizMetaVault) {
@@ -1351,6 +1392,7 @@
       const key = getAnswerStorageKey(entry);
       const chosen = readAnsweredForEntry(entry);
       const done = chosen !== undefined;
+      const isCommitted = done && submittedAnswers[key] === chosen;
       const item = entry.item;
 
       const optsHtml = item.options.map(function (txt, i) {
@@ -1359,13 +1401,21 @@
           if (i === item.answer) cls += " correct";
           else if (i === chosen) cls += " wrong";
         }
-        return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (done ? " disabled" : "") + '>' + esc(txt) + "</button>";
+        return '<button type="button" class="' + cls + '" data-i="' + i + '">' + esc(txt) + "</button>";
       }).join("");
 
       const catLabel = item.categoryLabel || (item.category === "anyone" ? "누구나 문제" : "필수 문제");
       const tag = catLabel + " · " + (item.level ? "복잡도 " + item.level : "권리분석") + (item.topic ? " · " + item.topic : "");
       const rightsBadgesHtml = renderRightsBadges(item.q + " " + item.topic);
       const progressPct = ((currentQuizIndex + 1) / dayItems.length) * 100;
+      const explainStatusHtml = done
+        ? ('<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:0.76rem; color:' +
+            (isCommitted ? 'var(--ok-text)' : 'var(--muted)') + ';">' +
+            (isCommitted
+              ? '✓ 이 답안 기록이 저장되었습니다. (다른 보기를 눌러 다시 선택 가능)'
+              : '다른 보기를 눌러 다시 선택할 수 있으며, 다음 문제로 이동할 때 기록이 저장됩니다.') +
+          '</div>')
+        : '';
 
       const card = document.createElement("article");
       card.className = "q-card";
@@ -1376,7 +1426,7 @@
         rightsBadgesHtml +
         '<div class="q-text">' + esc(item.q) + '</div>' +
         '<div class="opts">' + optsHtml + '</div>' +
-        '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + "</div>";
+        '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + explainStatusHtml + "</div>";
 
       const cardMetaRow = card.querySelector("#cardMetaRow");
       if (cardMetaRow) {
@@ -1387,28 +1437,9 @@
       card.querySelectorAll(".opt-btn").forEach(function (btn) {
         btn.addEventListener("click", function () {
           const picked = Number(btn.getAttribute("data-i"));
-          const isCorrect = picked === item.answer;
           answered[key] = picked;
           writeStorage(ANS_KEY, answered);
-
-          if (!isCorrect) {
-            const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
-            if (!dup) {
-              wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
-              writeStorage(WRONG_KEY, wrongNotes);
-            }
-          }
-
-          sendSubmission({
-            userKey: getOrCreateUserKey(),
-            questionId: String(item.id ?? ("q_" + entry.no)),
-            selectedOption: String(item.options[picked] ?? picked),
-            isCorrect: isCorrect,
-            source: detectSource(),
-          });
-
           render();
-          renderWrong();
         });
       });
 
@@ -1427,6 +1458,7 @@
       }
 
       navBar.querySelector("#prevQuizBtn").addEventListener("click", function () {
+        commitCurrentAnswer();
         if (currentQuizIndex > 0) {
           currentQuizIndex--;
           render();
@@ -1435,6 +1467,7 @@
       });
 
       navBar.querySelector("#nextQuizBtn").addEventListener("click", function () {
+        commitCurrentAnswer();
         if (currentQuizIndex < dayItems.length - 1) {
           currentQuizIndex++;
           render();
@@ -1738,6 +1771,9 @@
     }
 
     function switchMode(mode) {
+      if (activeMode === "quiz" && mode !== "quiz") {
+        commitCurrentAnswer();
+      }
       if (mode === "stats" && !isAdminUser()) {
         mode = "quiz";
       }
@@ -1771,6 +1807,7 @@
     }
 
     function selectQuizCategory(cat) {
+      commitCurrentAnswer();
       quizCategory = cat;
       currentQuizIndex = 0;
       document.querySelectorAll("[data-qcat]").forEach(function (b) {
@@ -2713,6 +2750,7 @@
 
     if (daySelect) {
       daySelect.addEventListener("change", function (e) {
+        commitCurrentAnswer();
         activeDay = Number(e.target.value);
         currentQuizIndex = 0;
         render();
@@ -2723,10 +2761,14 @@
       resetDayBtn.addEventListener("click", function () {
         const dayItems = pickQuestionsForDay(activeDay);
         dayItems.forEach(function (entry) {
-          delete answered[getAnswerStorageKey(entry)];
+          const k = getAnswerStorageKey(entry);
+          delete answered[k];
           delete answered[activeDay + "_" + entry.idx];
+          delete submittedAnswers[k];
+          delete submittedAnswers[activeDay + "_" + entry.idx];
         });
         writeStorage(ANS_KEY, answered);
+        writeStorage(SUBMITTED_KEY, submittedAnswers);
         currentQuizIndex = 0;
         render();
       });
@@ -2737,9 +2779,19 @@
 
     function openWrongModal() {
       if (!wrongNoteModal) return;
+      commitCurrentAnswer();
       renderWrong();
       wrongNoteModal.classList.add("open");
     }
+
+    window.addEventListener("pagehide", function () {
+      if (activeMode === "quiz") commitCurrentAnswer({ keepalive: true });
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden" && activeMode === "quiz") {
+        commitCurrentAnswer({ keepalive: true });
+      }
+    });
 
     function closeWrongModal() {
       if (!wrongNoteModal) return;
