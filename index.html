@@ -489,14 +489,133 @@
       line-height: 1.42;
       color: var(--text);
       transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
     .opt-btn:hover:not(:disabled) {
       background: var(--surface-hover);
       border-color: var(--border-subtle);
       transform: translateY(-1px);
     }
+    .opt-btn:disabled {
+      cursor: default;
+    }
+    .opt-btn.selected {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--text-strong);
+      font-weight: 600;
+    }
     .opt-btn.correct { background: var(--ok-bg); border-color: var(--emerald); color: var(--ok-text); font-weight: 600; }
     .opt-btn.wrong { background: var(--bad-bg); border-color: #ef4444; color: var(--bad-text); font-weight: 600; }
+    .opt-state-mark {
+      flex-shrink: 0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      opacity: 0.9;
+    }
+    .grade-summary-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      box-shadow: var(--card-shadow);
+    }
+    .grade-summary-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .grade-summary-score {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .grade-summary-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .grade-strip {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .grade-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 30px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .grade-chip.is-ok {
+      background: var(--ok-bg);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--ok-text);
+    }
+    .grade-chip.is-bad {
+      background: var(--bad-bg);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: var(--bad-text);
+    }
+    .grade-chip.current {
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+    .unanswered-hint-row {
+      margin-top: 12px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .unanswered-jump-btn {
+      min-height: 26px;
+      padding: 2px 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .unanswered-jump-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .grade-inline-warn {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bad-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--bad-text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+    }
     .explain {
       margin-top: 14px;
       padding: 14px;
@@ -1659,12 +1778,14 @@
     const WRONG_KEY = "auction_365_wrong_daily5_v1";
     const ANS_KEY = "auction_365_ans_daily5_v1";
     const SUBMITTED_KEY = "auction_365_submitted_daily5_v1";
+    const GRADED_KEY = "auction_365_graded_daily5_v1";
     const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
     const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
     const QUESTIONS_URL = API_BASE + "/api/db/questions";
     const CREATE_ANYONE_URL = API_BASE + "/api/questions";
     const STATS_URL = API_BASE + "/api/admin/questions/stats";
     const SUBMIT_URL = API_BASE + "/api/submit";
+    const GRADE_URL = API_BASE + "/api/grade";
     const FAVORITES_URL = API_BASE + "/api/favorites";
     const QUESTION_FAVORITE_BASE_URL = API_BASE + "/api/questions";
     const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
@@ -1780,6 +1901,7 @@
     let wrongNotes = readStorage(WRONG_KEY, []);
     let answered = readStorage(ANS_KEY, {});
     let submittedAnswers = readStorage(SUBMITTED_KEY, {});
+    let gradedQuestions = readStorage(GRADED_KEY, {});
 
     for (let i = 1; i <= 365; i++) {
       const op = document.createElement("option");
@@ -1838,9 +1960,11 @@
         return;
       }
       const html = wrongNotes.slice().reverse().map(function (w) {
+        const dayPrefix = w.day === "관심" ? "관심" : ("Day " + esc(w.day));
         return '<div class="wrong-item" style="padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">' +
-          '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
-          '<div style="color:var(--ok-text); margin-top:6px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
+          '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[' + dayPrefix + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
+          (w.picked ? '<div style="color:var(--bad-text); margin-top:6px; font-weight:600; font-size:0.82rem;">내 선택: ' + esc(w.picked) + '</div>' : '') +
+          '<div style="color:var(--ok-text); margin-top:4px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
           (w.ex ? '<div style="color:var(--muted); margin-top:4px; font-size:0.8rem; line-height:1.45;">' + esc(w.ex) + '</div>' : '') +
         '</div>';
       }).join("");
@@ -2082,9 +2206,34 @@
       return undefined;
     }
 
+    function isEntryGraded(entry) {
+      if (!entry) return false;
+      const idKey = getAnswerStorageKey(entry);
+      if (gradedQuestions[idKey]) return true;
+      if (quizCategory === "essential") {
+        const legacyKey = activeDay + "_" + entry.idx;
+        if (gradedQuestions[legacyKey]) return true;
+      }
+      return false;
+    }
+
+    function isSetGraded(dayItems) {
+      return Array.isArray(dayItems) && dayItems.length > 0 && dayItems.every(isEntryGraded);
+    }
+
     function renderScore(dayItems) {
       if (!dayItems || dayItems.length === 0) {
-        scoreLabel.textContent = "정답 0/0";
+        scoreLabel.textContent = "선택 0/0";
+        return;
+      }
+      if (!isSetGraded(dayItems)) {
+        let answeredCnt = 0;
+        dayItems.forEach(function (entry) {
+          if (readAnsweredForEntry(entry) !== undefined) {
+            answeredCnt += 1;
+          }
+        });
+        scoreLabel.textContent = "선택 " + answeredCnt + "/" + dayItems.length;
         return;
       }
       let correctCnt = 0;
@@ -2098,43 +2247,118 @@
     }
 
     let currentQuizIndex = 0;
+    let gradeWarningMsg = "";
 
-    function commitCurrentAnswer(opts) {
-      const dayItems = pickQuestionsForDay(activeDay);
-      if (!dayItems.length || currentQuizIndex < 0 || currentQuizIndex >= dayItems.length) return;
-      const entry = dayItems[currentQuizIndex];
-      const key = getAnswerStorageKey(entry);
-      const chosen = readAnsweredForEntry(entry);
-      if (chosen === undefined) return;
-      if (submittedAnswers[key] === chosen) return;
-
-      const item = entry.item;
-      const isCorrect = chosen === item.answer;
-      submittedAnswers[key] = chosen;
-      writeStorage(SUBMITTED_KEY, submittedAnswers);
-
-      if (!isCorrect) {
-        const dup = wrongNotes.some(function (w) { return w.day === activeDay && w.no === entry.no; });
-        if (!dup) {
-          wrongNotes.push({ day: activeDay, no: entry.no, q: item.q, ans: item.options[item.answer], ex: item.explain });
-          writeStorage(WRONG_KEY, wrongNotes);
+    async function submitGradeBatch(payload, fallbackPayloads) {
+      if (!payload || !Array.isArray(payload.answers) || payload.answers.length === 0) return;
+      try {
+        const res = await fetch(GRADE_URL, {
+          method: "POST",
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          throw new Error("HTTP " + res.status);
         }
-      } else {
-        const beforeLen = wrongNotes.length;
-        wrongNotes = wrongNotes.filter(function (w) { return !(w.day === activeDay && w.no === entry.no); });
-        if (wrongNotes.length !== beforeLen) {
-          writeStorage(WRONG_KEY, wrongNotes);
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          throw new Error((data && data.error) || "일괄 채점 응답 오류");
         }
+      } catch (err) {
+        console.warn("일괄 채점 API 대기 중, 단건 제출 API로 폴백:", err);
+        (fallbackPayloads || []).forEach(function (itemPayload) {
+          sendSubmission(itemPayload);
+        });
       }
-      renderWrong();
+    }
 
-      sendSubmission({
-        userKey: getOrCreateUserKey(),
-        questionId: String(item.id ?? ("q_" + entry.no)),
-        selectedOption: String(item.options[chosen] ?? chosen),
-        isCorrect: isCorrect,
-        source: detectSource(),
-      }, opts);
+    function gradeCurrentSet(dayItems) {
+      if (!Array.isArray(dayItems) || dayItems.length === 0) return false;
+      const answeredCount = dayItems.filter(function (entry) {
+        return readAnsweredForEntry(entry) !== undefined;
+      }).length;
+      if (answeredCount === 0) {
+        gradeWarningMsg = "최소 1개 이상 보기를 선택한 뒤 채점해 주세요.";
+        render();
+        return false;
+      }
+
+      gradeWarningMsg = "";
+      const noteDay = quizCategory === "favorites" ? "관심" : activeDay;
+      const userKey = getOrCreateUserKey();
+      const source = detectSource();
+      const batchAnswers = [];
+      const fallbackPayloads = [];
+
+      dayItems.forEach(function (entry) {
+        const key = getAnswerStorageKey(entry);
+        gradedQuestions[key] = true;
+        const chosen = readAnsweredForEntry(entry);
+        if (chosen === undefined) return;
+
+        const item = entry.item;
+        const isCorrect = chosen === item.answer;
+        const questionId = String(item.id ?? ("q_" + entry.no));
+        const selectedOption = String(item.options[chosen] ?? chosen);
+
+        if (!isCorrect) {
+          const pickedText = item.options && item.options[chosen] !== undefined ? String(item.options[chosen]) : "";
+          const existingIdx = wrongNotes.findIndex(function (w) { return w.day === noteDay && w.no === entry.no; });
+          const noteRecord = {
+            day: noteDay,
+            no: entry.no,
+            q: item.q,
+            picked: pickedText,
+            ans: item.options[item.answer],
+            ex: item.explain
+          };
+          if (existingIdx === -1) {
+            wrongNotes.push(noteRecord);
+          } else {
+            wrongNotes[existingIdx] = noteRecord;
+          }
+          writeStorage(WRONG_KEY, wrongNotes);
+        } else {
+          const beforeLen = wrongNotes.length;
+          wrongNotes = wrongNotes.filter(function (w) { return !(w.day === noteDay && w.no === entry.no); });
+          if (wrongNotes.length !== beforeLen) {
+            writeStorage(WRONG_KEY, wrongNotes);
+          }
+        }
+
+        if (submittedAnswers[key] !== chosen) {
+          submittedAnswers[key] = chosen;
+          batchAnswers.push({
+            questionId: questionId,
+            selectedIndex: chosen,
+            selectedOption: selectedOption,
+            isCorrect: isCorrect,
+          });
+          fallbackPayloads.push({
+            userKey: userKey,
+            questionId: questionId,
+            selectedOption: selectedOption,
+            isCorrect: isCorrect,
+            source: source,
+          });
+        }
+      });
+
+      writeStorage(GRADED_KEY, gradedQuestions);
+      writeStorage(SUBMITTED_KEY, submittedAnswers);
+      renderWrong();
+      render();
+
+      if (batchAnswers.length > 0) {
+        submitGradeBatch({
+          userKey: userKey,
+          day: quizCategory === "favorites" ? null : activeDay,
+          category: quizCategory,
+          source: source,
+          answers: batchAnswers,
+        }, fallbackPayloads);
+      }
+      return true;
     }
 
     function render() {
@@ -2193,16 +2417,27 @@
       const key = getAnswerStorageKey(entry);
       const chosen = readAnsweredForEntry(entry);
       const done = chosen !== undefined;
-      const isCommitted = done && submittedAnswers[key] === chosen;
+      const setGraded = isSetGraded(dayItems);
+      const entryGraded = isEntryGraded(entry);
+      const showAnswerReveal = setGraded || entryGraded;
       const item = entry.item;
 
       const optsHtml = item.options.map(function (txt, i) {
         let cls = "opt-btn";
-        if (done) {
-          if (i === item.answer) cls += " correct";
-          else if (i === chosen) cls += " wrong";
+        let stateMark = "";
+        if (showAnswerReveal) {
+          if (i === item.answer) {
+            cls += " correct";
+            stateMark = '<span class="opt-state-mark">정답 ✓</span>';
+          } else if (i === chosen) {
+            cls += " wrong";
+            stateMark = '<span class="opt-state-mark">오답 ✕</span>';
+          }
+        } else if (done && i === chosen) {
+          cls += " selected";
+          stateMark = '<span class="opt-state-mark">선택 ✓</span>';
         }
-        return '<button type="button" class="' + cls + '" data-i="' + i + '">' + esc(txt) + "</button>";
+        return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (showAnswerReveal ? ' disabled' : '') + '><span>' + esc(txt) + '</span>' + stateMark + '</button>';
       }).join("");
 
       const catLabel = item.categoryLabel || (item.category === "anyone" ? "누구나 문제" : "필수 문제");
@@ -2229,12 +2464,70 @@
           });
         }
       }
-      const explainStatusHtml = done
-        ? ('<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:0.76rem; color:' +
-            (isCommitted ? 'var(--ok-text)' : 'var(--muted)') + ';">' +
-            (isCommitted
-              ? '✓ 이 답안 기록이 저장되었습니다. (다른 보기를 눌러 다시 선택 가능)'
-              : '다른 보기를 눌러 다시 선택할 수 있으며, 다음 문제로 이동할 때 기록이 저장됩니다.') +
+
+      if (setGraded) {
+        let correctTotal = 0;
+        let wrongAttempted = 0;
+        const stripHtml = dayItems.map(function (it, qIdx) {
+          const val = readAnsweredForEntry(it);
+          const ok = val !== undefined && val === it.item.answer;
+          const wrong = val !== undefined && val !== it.item.answer;
+          if (ok) correctTotal++;
+          if (wrong) wrongAttempted++;
+          const chipCls = "grade-chip" + (ok ? " is-ok" : (wrong ? " is-bad" : "")) + (qIdx === currentQuizIndex ? " current" : "");
+          const mark = ok ? "O" : (wrong ? "X" : "–");
+          return '<button type="button" class="' + chipCls + '" data-jump-idx="' + qIdx + '">' + (qIdx + 1) + " " + mark + "</button>";
+        }).join("");
+        const ratePct = Math.round((correctTotal / dayItems.length) * 100);
+        const subText = wrongAttempted > 0
+          ? ("오답 " + wrongAttempted + "문항이 오답노트에 저장되었습니다. 번호를 눌러 해설을 확인해 보세요.")
+          : (correctTotal === dayItems.length
+            ? "모든 문제를 맞혔습니다! 번호를 눌러 해설을 복습할 수 있습니다."
+            : "채점이 완료되었습니다. 번호를 눌러 정답과 해설을 확인해 보세요.");
+        const summaryCard = document.createElement("div");
+        summaryCard.className = "grade-summary-card";
+        summaryCard.innerHTML =
+          '<div class="grade-summary-top">' +
+            '<span class="grade-summary-score">채점 완료 · 정답 <span style="color:var(--primary);">' + correctTotal + ' / ' + dayItems.length + '</span> (' + ratePct + '%)</span>' +
+            (wrongAttempted > 0 ? '<button type="button" class="wrong-note-trigger-btn has-items" id="summaryOpenWrongBtn">📝 오답노트 보기</button>' : '') +
+          '</div>' +
+          '<div class="grade-summary-sub">' + subText + '</div>' +
+          '<div class="grade-strip">' + stripHtml + '</div>';
+        summaryCard.querySelectorAll("[data-jump-idx]").forEach(function (chipBtn) {
+          chipBtn.addEventListener("click", function () {
+            currentQuizIndex = Number(chipBtn.getAttribute("data-jump-idx"));
+            render();
+          });
+        });
+        const summaryWrongBtn = summaryCard.querySelector("#summaryOpenWrongBtn");
+        if (summaryWrongBtn) {
+          summaryWrongBtn.addEventListener("click", openWrongModal);
+        }
+        quizList.appendChild(summaryCard);
+      }
+
+      const explainStatusHtml = showAnswerReveal
+        ? ('<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:0.76rem; color:var(--ok-text);">' +
+            (done
+              ? '✓ 채점이 완료되었습니다. 다시 풀려면 상단의 \'다시풀기\'를 눌러 주세요.'
+              : '미응답 문항입니다. 정답과 해설을 확인한 뒤 다음 문제로 넘어가세요.') +
+          '</div>')
+        : '';
+
+      const isLast = currentQuizIndex === dayItems.length - 1;
+      const unansweredItems = [];
+      if (!setGraded && isLast) {
+        dayItems.forEach(function (it, qIdx) {
+          if (readAnsweredForEntry(it) === undefined) {
+            unansweredItems.push(qIdx);
+          }
+        });
+      }
+      const unansweredHtml = (!setGraded && isLast && unansweredItems.length > 0)
+        ? ('<div class="unanswered-hint-row"><span>미선택 문항:</span>' +
+            unansweredItems.map(function (qIdx) {
+              return '<button type="button" class="unanswered-jump-btn" data-jump-idx="' + qIdx + '">' + (qIdx + 1) + '번</button>';
+            }).join("") +
           '</div>')
         : '';
 
@@ -2247,7 +2540,8 @@
         rightsBadgesHtml +
         '<div class="q-text">' + esc(item.q) + '</div>' +
         '<div class="opts">' + optsHtml + '</div>' +
-        '<div class="explain' + (done ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + explainStatusHtml + "</div>";
+        unansweredHtml +
+        '<div class="explain' + (showAnswerReveal ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + explainStatusHtml + "</div>";
 
       const cardMetaRow = card.querySelector("#cardMetaRow");
       if (cardMetaRow) {
@@ -2256,25 +2550,49 @@
         if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
       }
 
-      card.querySelectorAll(".opt-btn").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const picked = Number(btn.getAttribute("data-i"));
-          answered[key] = picked;
-          writeStorage(ANS_KEY, answered);
+      if (!showAnswerReveal) {
+        card.querySelectorAll(".opt-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const picked = Number(btn.getAttribute("data-i"));
+            answered[key] = picked;
+            gradeWarningMsg = "";
+            writeStorage(ANS_KEY, answered);
+            render();
+          });
+        });
+      }
+
+      card.querySelectorAll("[data-jump-idx]").forEach(function (jumpBtn) {
+        jumpBtn.addEventListener("click", function () {
+          currentQuizIndex = Number(jumpBtn.getAttribute("data-jump-idx"));
           render();
         });
       });
 
       quizList.appendChild(card);
 
+      if (gradeWarningMsg && !setGraded && isLast) {
+        const warnBox = document.createElement("div");
+        warnBox.className = "grade-inline-warn";
+        warnBox.textContent = gradeWarningMsg;
+        quizList.appendChild(warnBox);
+      }
+
       const navBar = document.createElement("div");
       navBar.className = "quiz-nav-bar";
-      const isLast = currentQuizIndex === dayItems.length - 1;
       const isFavMode = quizCategory === "favorites";
-      const nextBtnText = isLast
-        ? (isFavMode ? (dayItems.length > 1 ? "처음으로 ↺" : "마지막 문제") : "다음 Day로 이동 ➔")
-        : "다음 문제 ➔";
-      const nextBtnDisabled = isLast && isFavMode && dayItems.length <= 1;
+      let nextBtnText = "다음 문제 ➔";
+      let nextBtnDisabled = false;
+      if (isLast) {
+        if (!setGraded) {
+          nextBtnText = "채점하기 ✓";
+        } else if (isFavMode) {
+          nextBtnText = dayItems.length > 1 ? "처음으로 ↺" : "마지막 문제";
+          nextBtnDisabled = dayItems.length <= 1;
+        } else {
+          nextBtnText = "다음 Day로 이동 ➔";
+        }
+      }
       navBar.innerHTML =
         '<button type="button" class="quiz-nav-btn" id="prevQuizBtn"' + (currentQuizIndex === 0 ? " disabled" : "") + '>◀ 이전 문제</button>' +
         '<button type="button" class="quiz-nav-btn btn-primary-action" id="nextQuizBtn"' + (nextBtnDisabled ? " disabled" : "") + '>' + nextBtnText + '</button>';
@@ -2285,7 +2603,7 @@
       }
 
       navBar.querySelector("#prevQuizBtn").addEventListener("click", function () {
-        commitCurrentAnswer();
+        gradeWarningMsg = "";
         if (currentQuizIndex > 0) {
           currentQuizIndex--;
           render();
@@ -2294,12 +2612,20 @@
       });
 
       navBar.querySelector("#nextQuizBtn").addEventListener("click", function () {
-        commitCurrentAnswer();
-        if (currentQuizIndex < dayItems.length - 1) {
+        if (!isLast) {
+          gradeWarningMsg = "";
           currentQuizIndex++;
           render();
           scrollQuizTop();
-        } else if (isFavMode) {
+          return;
+        }
+        if (!setGraded) {
+          if (gradeCurrentSet(dayItems)) {
+            scrollQuizTop();
+          }
+          return;
+        }
+        if (isFavMode) {
           currentQuizIndex = 0;
           render();
           scrollQuizTop();
@@ -2680,9 +3006,6 @@
     }
 
     function switchMode(mode) {
-      if (activeMode === "quiz" && mode !== "quiz") {
-        commitCurrentAnswer();
-      }
       if (mode === "stats" && !isAdminUser()) {
         mode = "quiz";
       }
@@ -2714,7 +3037,7 @@
     }
 
     function selectQuizCategory(cat) {
-      commitCurrentAnswer();
+      gradeWarningMsg = "";
       quizCategory = cat;
       currentQuizIndex = 0;
       document.querySelectorAll("[data-qcat]").forEach(function (b) {
@@ -3979,7 +4302,7 @@
 
     if (daySelect) {
       daySelect.addEventListener("change", function (e) {
-        commitCurrentAnswer();
+        gradeWarningMsg = "";
         activeDay = Number(e.target.value);
         currentQuizIndex = 0;
         render();
@@ -3988,18 +4311,22 @@
     const resetDayBtn = document.getElementById("resetDayBtn");
     if (resetDayBtn) {
       resetDayBtn.addEventListener("click", function () {
+        gradeWarningMsg = "";
         const dayItems = pickQuestionsForDay(activeDay);
         dayItems.forEach(function (entry) {
           const k = getAnswerStorageKey(entry);
           delete answered[k];
           delete submittedAnswers[k];
+          delete gradedQuestions[k];
           if (quizCategory === "essential") {
             delete answered[activeDay + "_" + entry.idx];
             delete submittedAnswers[activeDay + "_" + entry.idx];
+            delete gradedQuestions[activeDay + "_" + entry.idx];
           }
         });
         writeStorage(ANS_KEY, answered);
         writeStorage(SUBMITTED_KEY, submittedAnswers);
+        writeStorage(GRADED_KEY, gradedQuestions);
         currentQuizIndex = 0;
         render();
       });
@@ -4010,19 +4337,9 @@
 
     function openWrongModal() {
       if (!wrongNoteModal) return;
-      commitCurrentAnswer();
       renderWrong();
       wrongNoteModal.classList.add("open");
     }
-
-    window.addEventListener("pagehide", function () {
-      if (activeMode === "quiz") commitCurrentAnswer({ keepalive: true });
-    });
-    document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState === "hidden" && activeMode === "quiz") {
-        commitCurrentAnswer({ keepalive: true });
-      }
-    });
 
     function closeWrongModal() {
       if (!wrongNoteModal) return;
