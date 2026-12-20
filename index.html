@@ -733,6 +733,7 @@
           </select>
           <input type="search" id="statsSearchInput" placeholder="문항·주제 검색" aria-label="문항 또는 주제 검색" />
           <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
+          <button type="button" id="openShuffleModalBtn" style="background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16,185,129,0.35); font-weight:600;">🔀 정답 섞기</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
       </div>
@@ -998,6 +999,41 @@
       <div class="top-row" style="justify-content:flex-end; margin-top:4px;">
         <button type="button" class="btn-ghost" id="cancelAiModalBtn">취소</button>
         <button type="submit" class="btn-primary" id="submitAiGenBtn">AI 문제 생성 및 등록</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="shuffleAnswersModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="보기 순서 섞기 및 정답 번호 재배치">
+  <div class="center-modal">
+    <div class="top-row" style="margin-bottom:12px;">
+      <strong>🔀 보기 섞기 · 정답 번호 재배치</strong>
+      <button type="button" class="btn-sm" id="closeShuffleModalBtn">✕ 닫기</button>
+    </div>
+    <div class="sub-note" style="margin-bottom:12px;">정답이 1번에 몰려 있는 문제들의 보기 순서를 섞어 정답 번호(2~4번 또는 1~4번 전체)를 고르게 재배치합니다.</div>
+    <form id="shuffleAnswersForm" class="form-stack">
+      <div class="form-field">
+        <label class="form-label" for="shuffleOnlyZero">재배치 대상 범위</label>
+        <select id="shuffleOnlyZero">
+          <option value="true" selected>정답이 1번인 문항만 섞기 (onlyAnswerZero: true)</option>
+          <option value="false">전체 문항 모두 섞기 (onlyAnswerZero: false)</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="shuffleExcludeZero">새 정답 배치 기준</label>
+        <select id="shuffleExcludeZero">
+          <option value="true" selected>2~4번 보기에만 배치 (excludeZero: true)</option>
+          <option value="false">1~4번 전체에 고르게 분산 (excludeZero: false)</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="shuffleMaxNo">최대 문항 번호 제한 (선택)</label>
+        <input type="number" id="shuffleMaxNo" min="1" placeholder="비워두면 전체 문항 대상 (예: 63)" />
+      </div>
+      <div id="shuffleFeedback" class="hidden"></div>
+      <div class="top-row" style="justify-content:flex-end; margin-top:4px;">
+        <button type="button" class="btn-ghost" id="cancelShuffleModalBtn">취소</button>
+        <button type="submit" class="btn-primary" id="submitShuffleBtn">정답 번호 섞기 실행</button>
       </div>
     </form>
   </div>
@@ -2521,6 +2557,98 @@
         } finally {
           submitAiGenBtn.disabled = false;
           submitAiGenBtn.textContent = "AI 문제 생성 및 등록";
+        }
+      });
+    }
+
+    const shuffleAnswersModal = document.getElementById("shuffleAnswersModal");
+    const openShuffleModalBtn = document.getElementById("openShuffleModalBtn");
+    const closeShuffleModalBtn = document.getElementById("closeShuffleModalBtn");
+    const cancelShuffleModalBtn = document.getElementById("cancelShuffleModalBtn");
+    const shuffleAnswersForm = document.getElementById("shuffleAnswersForm");
+    const shuffleOnlyZero = document.getElementById("shuffleOnlyZero");
+    const shuffleExcludeZero = document.getElementById("shuffleExcludeZero");
+    const shuffleMaxNo = document.getElementById("shuffleMaxNo");
+    const shuffleFeedback = document.getElementById("shuffleFeedback");
+    const submitShuffleBtn = document.getElementById("submitShuffleBtn");
+
+    function openShuffleModal() {
+      if (!shuffleAnswersModal) return;
+      if (shuffleFeedback) shuffleFeedback.className = "hidden";
+      if (shuffleOnlyZero) shuffleOnlyZero.value = "true";
+      if (shuffleExcludeZero) shuffleExcludeZero.value = "true";
+      if (shuffleMaxNo) shuffleMaxNo.value = "";
+      shuffleAnswersModal.classList.add("open");
+    }
+
+    function closeShuffleModal() {
+      if (!shuffleAnswersModal) return;
+      shuffleAnswersModal.classList.remove("open");
+    }
+
+    if (openShuffleModalBtn) openShuffleModalBtn.addEventListener("click", openShuffleModal);
+    if (closeShuffleModalBtn) closeShuffleModalBtn.addEventListener("click", closeShuffleModal);
+    if (cancelShuffleModalBtn) cancelShuffleModalBtn.addEventListener("click", closeShuffleModal);
+    if (shuffleAnswersModal) {
+      shuffleAnswersModal.addEventListener("click", function (e) {
+        if (e.target === shuffleAnswersModal) closeShuffleModal();
+      });
+    }
+
+    if (shuffleAnswersForm) {
+      shuffleAnswersForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const onlyAnswerZero = shuffleOnlyZero.value === "true";
+        const excludeZero = shuffleExcludeZero.value === "true";
+        const maxNoRaw = shuffleMaxNo.value.trim();
+
+        submitShuffleBtn.disabled = true;
+        submitShuffleBtn.textContent = "재배치 처리 중...";
+        if (shuffleFeedback) shuffleFeedback.className = "hidden";
+
+        try {
+          const body = {
+            onlyAnswerZero: onlyAnswerZero,
+            excludeZero: excludeZero,
+          };
+          if (maxNoRaw) {
+            const parsedMax = Number(maxNoRaw);
+            if (!Number.isInteger(parsedMax) || parsedMax < 1) {
+              throw new Error("최대 문항 번호는 1 이상의 정수로 입력해 주세요.");
+            }
+            body.maxNo = parsedMax;
+          }
+
+          const res = await fetch(ADMIN_QUESTION_URL + "/shuffle-answers", {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(body),
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || ("HTTP " + res.status));
+          }
+
+          const after = data.distributionAfter || {};
+          const distSummary = [0, 1, 2, 3]
+            .map(function (idx) { return (idx + 1) + "번:" + (after[idx] || 0); })
+            .join(" · ");
+
+          closeShuffleModal();
+          showManageFeedback(
+            "ok",
+            "🔀 " + (data.updatedCount ?? 0) + "개 문항의 보기/정답을 재배치했습니다. (분포 → " + distSummary + ")"
+          );
+          await loadStats();
+          loadBank();
+        } catch (err) {
+          if (shuffleFeedback) {
+            shuffleFeedback.className = "form-msg err";
+            shuffleFeedback.textContent = "정답 섞기 실패: " + err.message;
+          }
+        } finally {
+          submitShuffleBtn.disabled = false;
+          submitShuffleBtn.textContent = "정답 번호 섞기 실행";
         }
       });
     }
