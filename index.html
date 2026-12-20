@@ -5,14 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>365 퀴즈 · 주택 경매 권리분석 연습</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("auction_365_theme_v1");
+        if (t && ["default", "light", "sepia", "forest"].indexOf(t) !== -1) {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root {
+    :root,
+    :root[data-theme="default"] {
       --bg: #0b0f17;
       --card: #131b2e;
       --card-hover: #1a243d;
+      --surface: #0d1424;
+      --surface-elevated: #182238;
+      --surface-hover: #1e293b;
       --text: #f1f5f9;
+      --text-strong: #ffffff;
+      --text-soft: #cbd5e1;
       --muted: #94a3b8;
       --primary: #f59e0b;
+      --on-primary: #0b0f17;
       --primary-soft: rgba(245, 158, 11, 0.15);
       --emerald: #10b981;
       --emerald-soft: rgba(16, 185, 129, 0.15);
@@ -22,6 +39,115 @@
       --bad-text: #f87171;
       --border: #22304a;
       --border-subtle: #2d3f60;
+      --badge-info-bg: rgba(59, 130, 246, 0.12);
+      --badge-info-text: #60a5fa;
+      --badge-info-border: rgba(59, 130, 246, 0.25);
+      --fav-accent: #fbbf24;
+      --fav-active-text: #fef3c7;
+      --fav-active-bg: rgba(245, 158, 11, 0.22);
+      --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.3);
+      --modal-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      --drawer-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+      --overlay-bg: rgba(11, 15, 23, 0.72);
+    }
+    :root[data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-hover: #f8fafc;
+      --surface: #f8fafc;
+      --surface-elevated: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --text: #0f172a;
+      --text-strong: #020617;
+      --text-soft: #334155;
+      --muted: #475569;
+      --primary: #d97706;
+      --on-primary: #ffffff;
+      --primary-soft: rgba(217, 119, 6, 0.12);
+      --emerald: #059669;
+      --emerald-soft: rgba(5, 150, 105, 0.12);
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-text: #047857;
+      --bad-bg: rgba(239, 68, 68, 0.12);
+      --bad-text: #b91c1c;
+      --border: #cbd5e1;
+      --border-subtle: #94a3b8;
+      --badge-info-bg: rgba(37, 99, 235, 0.1);
+      --badge-info-text: #1d4ed8;
+      --badge-info-border: rgba(37, 99, 235, 0.25);
+      --fav-accent: #d97706;
+      --fav-active-text: #92400e;
+      --fav-active-bg: rgba(245, 158, 11, 0.18);
+      --card-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.08);
+      --modal-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+      --drawer-shadow: -10px 0 30px rgba(15, 23, 42, 0.16);
+      --overlay-bg: rgba(15, 23, 42, 0.45);
+    }
+    :root[data-theme="sepia"] {
+      --bg: #efe7da;
+      --card: #faf6ee;
+      --card-hover: #f5efe4;
+      --surface: #f3ece0;
+      --surface-elevated: #ebe2d3;
+      --surface-hover: #e2d7c4;
+      --text: #29221a;
+      --text-strong: #1a140e;
+      --text-soft: #43382c;
+      --muted: #6b5d4d;
+      --primary: #b45309;
+      --on-primary: #ffffff;
+      --primary-soft: rgba(180, 83, 9, 0.12);
+      --emerald: #047857;
+      --emerald-soft: rgba(4, 120, 87, 0.12);
+      --ok-bg: rgba(4, 120, 87, 0.13);
+      --ok-text: #065f46;
+      --bad-bg: rgba(185, 28, 28, 0.11);
+      --bad-text: #991b1b;
+      --border: #d6c9b4;
+      --border-subtle: #bba98e;
+      --badge-info-bg: rgba(30, 64, 175, 0.09);
+      --badge-info-text: #1e40af;
+      --badge-info-border: rgba(30, 64, 175, 0.22);
+      --fav-accent: #b45309;
+      --fav-active-text: #78350f;
+      --fav-active-bg: rgba(217, 119, 6, 0.18);
+      --card-shadow: 0 2px 12px -2px rgba(41, 34, 26, 0.09);
+      --modal-shadow: 0 20px 50px rgba(41, 34, 26, 0.24);
+      --drawer-shadow: -10px 0 30px rgba(41, 34, 26, 0.18);
+      --overlay-bg: rgba(41, 34, 26, 0.45);
+    }
+    :root[data-theme="forest"] {
+      --bg: #071410;
+      --card: #0e201a;
+      --card-hover: #132a22;
+      --surface: #0a1813;
+      --surface-elevated: #142b23;
+      --surface-hover: #1b382e;
+      --text: #ecfdf5;
+      --text-strong: #ffffff;
+      --text-soft: #cce7dc;
+      --muted: #86b3a1;
+      --primary: #34d399;
+      --on-primary: #052e16;
+      --primary-soft: rgba(52, 211, 153, 0.15);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.18);
+      --ok-bg: rgba(16, 185, 129, 0.18);
+      --ok-text: #6ee7b7;
+      --bad-bg: rgba(239, 68, 68, 0.16);
+      --bad-text: #fca5a5;
+      --border: #1e3d31;
+      --border-subtle: #2a5444;
+      --badge-info-bg: rgba(56, 189, 248, 0.12);
+      --badge-info-text: #7dd3fc;
+      --badge-info-border: rgba(56, 189, 248, 0.25);
+      --fav-accent: #fbbf24;
+      --fav-active-text: #fef3c7;
+      --fav-active-bg: rgba(245, 158, 11, 0.22);
+      --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+      --modal-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      --drawer-shadow: -10px 0 30px rgba(0, 0, 0, 0.55);
+      --overlay-bg: rgba(7, 20, 16, 0.74);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -69,7 +195,7 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 14px;
-      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.3);
+      box-shadow: var(--card-shadow);
     }
     .q-card { margin-bottom: 12px; transition: border-color 0.2s; }
     #quizList .q-card { margin-bottom: 0; }
@@ -82,7 +208,7 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; color: #fff; margin: 0; }
+    h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-strong); margin: 0; }
     .app-header h1 {
       font-size: 1rem;
       white-space: nowrap;
@@ -99,7 +225,7 @@
     }
     .seg-group {
       display: inline-flex;
-      background: #0d1424;
+      background: var(--surface);
       border: 1px solid var(--border);
       padding: 3px;
       border-radius: 10px;
@@ -120,7 +246,7 @@
     }
     .seg-btn.active {
       background: var(--primary);
-      color: #0b0f17;
+      color: var(--on-primary);
       font-weight: 700;
     }
     .compact-strip {
@@ -163,7 +289,7 @@
       border: 1px solid var(--border);
       padding: 8px 12px;
       min-height: 40px;
-      background: #0d1424;
+      background: var(--surface);
       color: var(--text);
     }
     select:focus, input:focus, textarea:focus {
@@ -186,9 +312,9 @@
       font-weight: 600;
       padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(59, 130, 246, 0.12);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.25);
+      background: var(--badge-info-bg);
+      color: var(--badge-info-text);
+      border: 1px solid var(--badge-info-border);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .rights-badge.key {
@@ -197,8 +323,8 @@
       border-color: rgba(245, 158, 11, 0.3);
     }
     .rights-badge.danger {
-      background: rgba(239, 68, 68, 0.12);
-      color: #f87171;
+      background: var(--bad-bg);
+      color: var(--bad-text);
       border-color: rgba(239, 68, 68, 0.25);
     }
     .rights-badge.success {
@@ -247,7 +373,7 @@
       font-weight: 600;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--muted);
       white-space: nowrap;
       cursor: pointer;
@@ -285,7 +411,7 @@
     }
     .anyone-create-trigger-btn:hover {
       background: var(--primary);
-      color: #0b0f17;
+      color: var(--on-primary);
     }
     .fav-toggle-btn {
       display: inline-flex;
@@ -297,21 +423,21 @@
       font-weight: 700;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--text);
       white-space: nowrap;
       cursor: pointer;
       transition: all 0.15s ease;
     }
     .fav-toggle-btn:hover {
-      border-color: rgba(251, 191, 36, 0.6);
-      color: #fef3c7;
-      background: rgba(245, 158, 11, 0.16);
+      border-color: var(--fav-accent);
+      color: var(--fav-active-text);
+      background: var(--fav-active-bg);
     }
     .fav-toggle-btn.active {
-      border-color: rgba(251, 191, 36, 0.7);
-      background: rgba(245, 158, 11, 0.22);
-      color: #fef3c7;
+      border-color: var(--fav-accent);
+      background: var(--fav-active-bg);
+      color: var(--fav-active-text);
     }
     .fav-count-badge {
       display: inline-flex;
@@ -323,16 +449,16 @@
       font-weight: 600;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #141c2f;
+      background: var(--surface);
       color: var(--muted);
       white-space: nowrap;
     }
     .fav-count-badge.has-count {
-      color: #fde68a;
-      border-color: rgba(251, 191, 36, 0.45);
+      color: var(--fav-active-text);
+      border-color: var(--fav-accent);
     }
     .fav-count-num {
-      color: #fbbf24;
+      color: var(--fav-accent);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
@@ -349,7 +475,7 @@
       font-variant-numeric: tabular-nums;
     }
     .q-num-accent { color: var(--primary); font-weight: 700; }
-    .q-text { font-size: 1rem; font-weight: 600; line-height: 1.48; margin-bottom: 10px; white-space: pre-line; color: #fff; letter-spacing: -0.01em; }
+    .q-text { font-size: 1rem; font-weight: 600; line-height: 1.48; margin-bottom: 10px; white-space: pre-line; color: var(--text-strong); letter-spacing: -0.01em; }
     .opts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
     .opt-btn {
       text-align: left;
@@ -358,14 +484,14 @@
       min-height: 38px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: #182238;
+      background: var(--surface-elevated);
       font-size: 0.9rem;
       line-height: 1.42;
-      color: #e2e8f0;
+      color: var(--text);
       transition: all 0.15s ease;
     }
     .opt-btn:hover:not(:disabled) {
-      background: #1e293b;
+      background: var(--surface-hover);
       border-color: var(--border-subtle);
       transform: translateY(-1px);
     }
@@ -375,10 +501,10 @@
       margin-top: 14px;
       padding: 14px;
       border-radius: 12px;
-      background: #0d1424;
+      background: var(--surface);
       border: 1px solid var(--border);
       font-size: 0.89rem;
-      color: #cbd5e1;
+      color: var(--text-soft);
       display: none;
       line-height: 1.6;
     }
@@ -411,7 +537,7 @@
       border-radius: 10px;
       padding: 10px 12px;
       overflow: hidden;
-      background: #0d1424;
+      background: var(--surface);
     }
     .stat-opt.is-correct { border-color: rgba(16, 185, 129, 0.45); }
     .stat-bar {
@@ -473,11 +599,11 @@
       gap: 10px;
       margin-top: 12px;
       padding: 10px 0 4px;
-      background: linear-gradient(to bottom, rgba(11, 15, 23, 0), var(--bg) 28%);
+      background: linear-gradient(to bottom, transparent, var(--bg) 28%);
     }
     .quiz-nav-btn {
       flex: 1;
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--text);
       border: 1px solid var(--border);
       padding: 8px 14px;
@@ -491,11 +617,11 @@
     }
     .quiz-nav-btn.btn-primary-action {
       background: var(--primary);
-      color: #0b0f17;
+      color: var(--on-primary);
       border-color: var(--primary);
     }
     .quiz-nav-btn:hover:not(:disabled) {
-      background: #1e293b;
+      background: var(--surface-hover);
       border-color: var(--primary);
       transform: translateY(-1px);
     }
@@ -507,7 +633,7 @@
     .drawer-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.65);
+      background: var(--overlay-bg);
       backdrop-filter: blur(3px);
       z-index: 200;
       opacity: 0;
@@ -527,7 +653,7 @@
       max-width: 380px;
       background: var(--card);
       border-left: 1px solid var(--border);
-      box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+      box-shadow: var(--drawer-shadow);
       display: flex;
       flex-direction: column;
       padding: 24px;
@@ -554,8 +680,8 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: #182238;
-      color: #e2e8f0;
+      background: var(--surface-elevated);
+      color: var(--text);
       border: 1px solid var(--border);
       padding: 4px 8px;
       border-radius: 8px;
@@ -567,7 +693,7 @@
       white-space: nowrap;
     }
     .header-auth-btn:hover {
-      background: #1e293b;
+      background: var(--surface-hover);
       border-color: var(--primary);
       color: var(--primary);
     }
@@ -656,7 +782,7 @@
     }
     .btn-primary {
       background: var(--primary);
-      color: #0b0f17;
+      color: var(--on-primary);
       border-color: var(--primary);
       font-weight: 700;
     }
@@ -710,7 +836,7 @@
       padding: 0;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--muted);
       cursor: pointer;
       transition: all 0.15s ease;
@@ -728,7 +854,7 @@
     .center-modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: var(--overlay-bg);
       backdrop-filter: blur(3px);
       z-index: 250;
       display: flex;
@@ -752,10 +878,10 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 18px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      box-shadow: var(--modal-shadow);
     }
     .auto-status-box {
-      background: #0d1424;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
@@ -777,7 +903,7 @@
       justify-content: space-between;
       gap: 12px;
       padding: 10px 12px;
-      background: #0d1424;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       cursor: pointer;
@@ -797,7 +923,7 @@
     .toggle-slider {
       position: absolute;
       inset: 0;
-      background: #22304a;
+      background: var(--border);
       border-radius: 999px;
       transition: background 0.2s ease;
       cursor: pointer;
@@ -831,7 +957,7 @@
       font-size: 0.76rem;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--muted);
       cursor: pointer;
     }
@@ -847,7 +973,7 @@
       position: fixed;
       inset: 0;
       z-index: 200;
-      background: rgba(11, 15, 23, 0.72);
+      background: var(--overlay-bg);
       backdrop-filter: blur(4px);
       display: none;
       align-items: center;
@@ -868,7 +994,7 @@
       gap: 12px;
       min-width: 220px;
       max-width: 90vw;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      box-shadow: var(--modal-shadow);
       text-align: center;
     }
     .auth-spinner {
@@ -891,16 +1017,87 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: #182238;
+      background: var(--surface-elevated);
       color: var(--muted);
       border: 1px solid var(--border);
       cursor: pointer;
       transition: all 0.15s ease;
     }
     .icon-close-btn:hover {
-      background: rgba(239, 68, 68, 0.16);
+      background: var(--bad-bg);
       border-color: rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
+      color: var(--bad-text);
+    }
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .theme-option-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .theme-option-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-subtle);
+    }
+    .theme-option-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--text-strong);
+      font-weight: 700;
+    }
+    .theme-swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      display: inline-block;
+    }
+    .theme-swatch-accent {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 9px;
+      height: 9px;
+      border-top-left-radius: 4px;
+    }
+    .theme-option-label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .theme-option-check {
+      color: var(--primary);
+      font-size: 0.84rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      opacity: 0;
+    }
+    .theme-option-btn.active .theme-option-check {
+      opacity: 1;
+    }
+    #menuModeSection.hidden + #menuThemeSection {
+      margin-top: 10px;
+      border-top: none;
+      padding-top: 0;
     }
   </style>
 </head>
@@ -920,7 +1117,7 @@
             </span>
             <span class="header-auth-text hidden" id="headerAuthText"></span>
           </button>
-          <button type="button" class="seg-btn active" id="menuToggleBtn" title="메뉴" aria-label="메뉴" style="background:var(--primary); color:#0b0f17; font-weight:700; min-height:32px; min-width:34px; padding:4px 8px; display:inline-flex; align-items:center; justify-content:center;">
+          <button type="button" class="seg-btn active" id="menuToggleBtn" title="메뉴" aria-label="메뉴" style="background:var(--primary); color:var(--on-primary); font-weight:700; min-height:32px; min-width:34px; padding:4px 8px; display:inline-flex; align-items:center; justify-content:center;">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
         </div>
@@ -951,7 +1148,7 @@
 
       <div id="createHeaderArea" class="hidden" style="margin-bottom:12px;">
         <div class="top-row" style="justify-content:space-between; align-items:center; gap:8px;">
-          <strong style="font-size:0.95rem; color:#fff;">누구나 문제 등록</strong>
+          <strong style="font-size:0.95rem; color:var(--text-strong);">누구나 문제 등록</strong>
           <button type="button" id="createBackBtn" class="btn-sm btn-ghost">← 돌아가기</button>
         </div>
         <div class="sub-note">경매·임대차 공부를 하며 정리한 문제를 직접 등록하면 <strong>누구나 문제</strong>로 저장되어 모든 사용자가 함께 풀 수 있습니다.</div>
@@ -1008,7 +1205,7 @@
           </select>
           <input type="search" id="statsSearchInput" placeholder="문항·주제 검색" aria-label="문항 또는 주제 검색" />
           <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
-          <button type="button" id="openAiAutoConfigModalBtn" style="background:#182238; color:var(--muted); border:1px solid var(--border); font-weight:600;">⏰ 자동등록 설정</button>
+          <button type="button" id="openAiAutoConfigModalBtn" style="background:var(--surface-elevated); color:var(--muted); border:1px solid var(--border); font-weight:600;">⏰ 자동등록 설정</button>
           <button type="button" id="openShuffleModalBtn" style="background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16,185,129,0.35); font-weight:600;">🔀 정답 섞기</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
@@ -1155,6 +1352,32 @@
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
         <button type="button" class="seg-btn hidden" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 관리</button>
+      </div>
+    </div>
+
+    <div class="modal-section" id="menuThemeSection">
+      <div class="modal-section-title">테마</div>
+      <div class="theme-grid" id="themeOptionsGrid" role="group" aria-label="테마 선택">
+        <button type="button" class="theme-option-btn active" data-theme-id="default" aria-pressed="true">
+          <span class="theme-swatch" style="background:#0b0f17;"><span class="theme-swatch-accent" style="background:#f59e0b;"></span></span>
+          <span class="theme-option-label">기본 다크</span>
+          <span class="theme-option-check" aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="theme-option-btn" data-theme-id="light" aria-pressed="false">
+          <span class="theme-swatch" style="background:#ffffff;"><span class="theme-swatch-accent" style="background:#d97706;"></span></span>
+          <span class="theme-option-label">클린 라이트</span>
+          <span class="theme-option-check" aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="theme-option-btn" data-theme-id="sepia" aria-pressed="false">
+          <span class="theme-swatch" style="background:#f3ece0;"><span class="theme-swatch-accent" style="background:#b45309;"></span></span>
+          <span class="theme-option-label">웜 페이퍼</span>
+          <span class="theme-option-check" aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="theme-option-btn" data-theme-id="forest" aria-pressed="false">
+          <span class="theme-swatch" style="background:#0a1813;"><span class="theme-swatch-accent" style="background:#34d399;"></span></span>
+          <span class="theme-option-label">딥 포레스트</span>
+          <span class="theme-option-check" aria-hidden="true">✓</span>
+        </button>
       </div>
     </div>
 
@@ -1615,7 +1838,7 @@
         return;
       }
       const html = wrongNotes.slice().reverse().map(function (w) {
-        return '<div class="wrong-item" style="padding:10px 12px; margin-bottom:8px; border-radius:10px; background:#0d1424; border:1px solid var(--border);">' +
+        return '<div class="wrong-item" style="padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">' +
           '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
           '<div style="color:var(--ok-text); margin-top:6px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
           (w.ex ? '<div style="color:var(--muted); margin-top:4px; font-size:0.8rem; line-height:1.45;">' + esc(w.ex) + '</div>' : '') +
@@ -1991,7 +2214,7 @@
       const isFav = isLoggedIn && favoriteIds.includes(qFavId);
       const favCount = getQuestionInterestCount(item, isFav);
       const starIconSvg = function (filled) {
-        return '<svg width="14" height="14" viewBox="0 0 24 24" fill="' + (filled ? '#fbbf24' : 'none') + '" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+        return '<svg width="14" height="14" viewBox="0 0 24 24" fill="' + (filled ? 'var(--fav-accent)' : 'none') + '" stroke="var(--fav-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
       };
       const favBtnHtml = isLoggedIn
         ? ('<button type="button" class="fav-toggle-btn' + (isFav ? ' active' : '') + '" id="toggleFavBtn" aria-pressed="' + String(isFav) + '" title="' + (isFav ? '관심 문제 해제' : '관심 문제 체크') + '">' + starIconSvg(isFav) + '<span>관심</span><span class="fav-count-num">' + favCount + '</span></button>')
@@ -2311,11 +2534,6 @@
       if (menuModeSection) {
         menuModeSection.classList.toggle("hidden", !admin);
       }
-      if (menuAccountSection) {
-        menuAccountSection.style.marginTop = admin ? "" : "10px";
-        menuAccountSection.style.borderTop = admin ? "" : "none";
-        menuAccountSection.style.paddingTop = admin ? "" : "0";
-      }
       if (modeStatsBtn) {
         modeStatsBtn.classList.toggle("hidden", !admin);
       }
@@ -2411,6 +2629,39 @@
     const menuModal = document.getElementById("menuModal");
     const menuToggleBtn = document.getElementById("menuToggleBtn");
     const closeMenuBtn = document.getElementById("closeMenuBtn");
+
+    const THEME_STORAGE_KEY = "auction_365_theme_v1";
+    const ALLOWED_THEMES = ["default", "light", "sepia", "forest"];
+
+    function getSavedTheme() {
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        return ALLOWED_THEMES.includes(saved) ? saved : "default";
+      } catch (e) {
+        return "default";
+      }
+    }
+
+    function applyTheme(themeId, persist) {
+      const next = ALLOWED_THEMES.includes(themeId) ? themeId : "default";
+      document.documentElement.setAttribute("data-theme", next);
+      if (persist) {
+        try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+      }
+      document.querySelectorAll("#themeOptionsGrid .theme-option-btn").forEach(function (btn) {
+        const isMatch = btn.getAttribute("data-theme-id") === next;
+        btn.classList.toggle("active", isMatch);
+        btn.setAttribute("aria-pressed", String(isMatch));
+      });
+    }
+
+    document.querySelectorAll("#themeOptionsGrid .theme-option-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyTheme(btn.getAttribute("data-theme-id"), true);
+      });
+    });
+
+    applyTheme(getSavedTheme(), false);
 
     if (menuToggleBtn) {
       menuToggleBtn.addEventListener("click", function () {
@@ -3519,7 +3770,7 @@
           openAiAutoConfigModalBtn.style.borderColor = "rgba(16,185,129,0.4)";
         } else {
           openAiAutoConfigModalBtn.textContent = "⏰ 자동등록 OFF";
-          openAiAutoConfigModalBtn.style.background = "#182238";
+          openAiAutoConfigModalBtn.style.background = "var(--surface-elevated)";
           openAiAutoConfigModalBtn.style.color = "var(--muted)";
           openAiAutoConfigModalBtn.style.borderColor = "var(--border)";
         }
