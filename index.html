@@ -1703,7 +1703,7 @@
       <label class="toggle-row" for="autoCfgEnabled">
         <div>
           <div style="font-size:0.88rem; font-weight:700; color:var(--text);">자동 등록 모드 활성화</div>
-          <div style="font-size:0.76rem; color:var(--muted); margin-top:2px;">설정한 시간 주기마다 Gemini AI가 새 문제를 자동 출제합니다.</div>
+          <div style="font-size:0.76rem; color:var(--muted); margin-top:2px;">설정한 분 주기마다 Gemini AI가 새 문제를 자동 출제합니다.</div>
         </div>
         <span class="toggle-switch">
           <input type="checkbox" id="autoCfgEnabled" />
@@ -1712,14 +1712,15 @@
       </label>
 
       <div class="form-field">
-        <label class="form-label" for="autoCfgIntervalHours">실행 주기 (시간 단위, 1~168시간)</label>
-        <input type="number" id="autoCfgIntervalHours" min="1" max="168" value="6" required />
+        <label class="form-label" for="autoCfgIntervalMinutes">실행 주기 (분 단위, 1~10080분)</label>
+        <input type="number" id="autoCfgIntervalMinutes" min="1" max="10080" value="60" required />
         <div class="preset-chip-group" id="autoCfgPresets">
-          <button type="button" class="preset-chip" data-hours="1">1시간</button>
-          <button type="button" class="preset-chip" data-hours="6">6시간</button>
-          <button type="button" class="preset-chip" data-hours="12">12시간</button>
-          <button type="button" class="preset-chip" data-hours="24">24시간(매일)</button>
-          <button type="button" class="preset-chip" data-hours="72">72시간(3일)</button>
+          <button type="button" class="preset-chip" data-minutes="5">5분</button>
+          <button type="button" class="preset-chip" data-minutes="10">10분</button>
+          <button type="button" class="preset-chip" data-minutes="30">30분</button>
+          <button type="button" class="preset-chip" data-minutes="60">60분(1시간)</button>
+          <button type="button" class="preset-chip" data-minutes="360">360분(6시간)</button>
+          <button type="button" class="preset-chip" data-minutes="1440">1440분(매일)</button>
         </div>
       </div>
 
@@ -4046,7 +4047,7 @@
     const cancelAutoConfigModalBtn = document.getElementById("cancelAutoConfigModalBtn");
     const aiAutoConfigForm = document.getElementById("aiAutoConfigForm");
     const autoCfgEnabled = document.getElementById("autoCfgEnabled");
-    const autoCfgIntervalHours = document.getElementById("autoCfgIntervalHours");
+    const autoCfgIntervalMinutes = document.getElementById("autoCfgIntervalMinutes");
     const autoCfgCount = document.getElementById("autoCfgCount");
     const autoCfgCategory = document.getElementById("autoCfgCategory");
     const autoCfgLevel = document.getElementById("autoCfgLevel");
@@ -4074,20 +4075,20 @@
     }
 
     function syncPresetChips() {
-      const val = String(autoCfgIntervalHours ? autoCfgIntervalHours.value : "");
+      const val = String(autoCfgIntervalMinutes ? autoCfgIntervalMinutes.value : "");
       document.querySelectorAll("#autoCfgPresets .preset-chip").forEach(function (chip) {
-        chip.classList.toggle("active", chip.getAttribute("data-hours") === val);
+        chip.classList.toggle("active", chip.getAttribute("data-minutes") === val);
       });
     }
 
     function applyAutoConfigData(data) {
       const cfg = (data && data.config) || {};
       const enabled = Boolean(cfg.enabled);
-      const hours = Number(cfg.intervalHours) || 6;
+      const minutes = Number(cfg.intervalMinutes) || (Number(cfg.intervalHours) ? Number(cfg.intervalHours) * 60 : 60);
 
       if (openAiAutoConfigModalBtn) {
         if (enabled) {
-          openAiAutoConfigModalBtn.textContent = "⏰ 자동등록 ON (" + hours + "h)";
+          openAiAutoConfigModalBtn.textContent = "⏰ 자동등록 ON (" + minutes + "분)";
           openAiAutoConfigModalBtn.style.background = "var(--emerald-soft)";
           openAiAutoConfigModalBtn.style.color = "var(--emerald)";
           openAiAutoConfigModalBtn.style.borderColor = "rgba(16,185,129,0.4)";
@@ -4100,7 +4101,7 @@
       }
 
       if (autoCfgStatusBadge) {
-        autoCfgStatusBadge.textContent = enabled ? ("ON (" + hours + "시간마다 " + (cfg.count || 5) + "문항)") : "OFF (중지됨)";
+        autoCfgStatusBadge.textContent = enabled ? ("ON (" + minutes + "분마다 " + (cfg.count || 5) + "문항)") : "OFF (중지됨)";
         autoCfgStatusBadge.style.color = enabled ? "var(--ok-text)" : "var(--muted)";
       }
       if (autoCfgCronText) {
@@ -4125,7 +4126,7 @@
       }
 
       if (autoCfgEnabled) autoCfgEnabled.checked = enabled;
-      if (autoCfgIntervalHours) autoCfgIntervalHours.value = String(hours);
+      if (autoCfgIntervalMinutes) autoCfgIntervalMinutes.value = String(minutes);
       if (autoCfgCount) autoCfgCount.value = String(Number(cfg.count) || 5);
       if (autoCfgCategory) autoCfgCategory.value = cfg.category === "anyone" ? "anyone" : "essential";
       if (autoCfgLevel) autoCfgLevel.value = ["하", "중", "상"].includes(cfg.level) ? cfg.level : "";
@@ -4173,30 +4174,30 @@
       });
     }
 
-    if (autoCfgIntervalHours) {
-      autoCfgIntervalHours.addEventListener("input", syncPresetChips);
+    if (autoCfgIntervalMinutes) {
+      autoCfgIntervalMinutes.addEventListener("input", syncPresetChips);
     }
     document.querySelectorAll("#autoCfgPresets .preset-chip").forEach(function (chip) {
       chip.addEventListener("click", function () {
-        if (autoCfgIntervalHours) {
-          autoCfgIntervalHours.value = chip.getAttribute("data-hours") || "6";
+        if (autoCfgIntervalMinutes) {
+          autoCfgIntervalMinutes.value = chip.getAttribute("data-minutes") || "60";
           syncPresetChips();
         }
       });
     });
 
     function readAutoConfigPayload() {
-      const intervalHours = Number(autoCfgIntervalHours.value);
+      const intervalMinutes = Number(autoCfgIntervalMinutes.value);
       const count = Number(autoCfgCount.value);
-      if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 168) {
-        throw new Error("실행 주기는 1~168시간 사이의 정수로 입력해 주세요.");
+      if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 10080) {
+        throw new Error("실행 주기는 1~10080분 사이의 정수로 입력해 주세요.");
       }
       if (!Number.isInteger(count) || count < 1 || count > 10) {
         throw new Error("회당 생성 수는 1~10 사이의 정수로 입력해 주세요.");
       }
       return {
         enabled: Boolean(autoCfgEnabled && autoCfgEnabled.checked),
-        intervalHours: intervalHours,
+        intervalMinutes: intervalMinutes,
         count: count,
         category: autoCfgCategory.value === "anyone" ? "anyone" : "essential",
         level: autoCfgLevel.value || "",
@@ -4230,11 +4231,11 @@
           if (autoCfgFeedback) {
             autoCfgFeedback.className = "form-msg ok";
             autoCfgFeedback.textContent = payload.enabled
-              ? ("✓ 자동 등록 설정 저장 완료 (" + payload.intervalHours + "시간마다 " + payload.count + "문항 생성)")
+              ? ("✓ 자동 등록 설정 저장 완료 (" + payload.intervalMinutes + "분마다 " + payload.count + "문항 생성)")
               : "✓ 자동 등록 모드가 비활성화(OFF)로 저장되었습니다.";
           }
           showManageFeedback("ok", payload.enabled
-            ? ("⏰ AI 자동 등록이 " + payload.intervalHours + "시간 주기로 활성화되었습니다.")
+            ? ("⏰ AI 자동 등록이 " + payload.intervalMinutes + "분 주기로 활성화되었습니다.")
             : "⏰ AI 자동 등록이 비활성화(OFF)되었습니다.");
         } catch (err) {
           if (autoCfgFeedback) {
