@@ -1403,6 +1403,351 @@
       border-top: none;
       padding-top: 0;
     }
+    .header-rank-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 32px;
+      padding: 3px 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+    .header-rank-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .header-rank-btn:active {
+      transform: scale(0.97);
+    }
+    .header-rank-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 0;
+      flex-shrink: 0;
+    }
+    .header-rank-pts {
+      color: var(--muted);
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 420px) {
+      .header-rank-pts { display: none; }
+      .header-rank-btn { padding: 3px 7px; gap: 3px; }
+    }
+    .menu-rank-card {
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .menu-rank-card:hover {
+      border-color: var(--primary);
+      background: var(--surface-elevated);
+    }
+    .menu-rank-emblem {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .menu-rank-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .menu-rank-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .menu-rank-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .rank-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--primary);
+      transition: width 0.3s ease;
+    }
+    .rank-modal-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+    .rank-modal-tabs .seg-btn {
+      font-size: 0.8rem;
+      min-height: 32px;
+      padding: 4px 6px;
+      white-space: nowrap;
+    }
+    .rank-scroll-body {
+      flex: 1;
+      min-height: 180px;
+      max-height: 60vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 2px;
+    }
+    .rank-hero-card {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rank-hero-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .rank-hero-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .rank-hero-tier-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .rank-level-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-hero-title {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--text-strong);
+      letter-spacing: -0.01em;
+    }
+    .rank-hero-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-hero-pts {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .rank-progress-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+      gap: 8px;
+    }
+    .rank-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .rank-stat-tile {
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .rank-stat-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .rank-stat-value {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--text-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-today-card {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .rank-today-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .rank-today-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .rank-today-chip {
+      font-size: 0.73rem;
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-lb-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .rank-lb-row.is-me {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .rank-lb-pos {
+      width: 24px;
+      text-align: center;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .rank-lb-pos.top-1 { color: #f5b82e; }
+    .rank-lb-pos.top-2 { color: #94a3b8; }
+    .rank-lb-pos.top-3 { color: #cd7f32; }
+    .rank-lb-main {
+      flex: 1;
+      min-width: 0;
+    }
+    .rank-lb-name {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rank-lb-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .rank-lb-pts {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .rank-tier-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .rank-tier-row.is-current {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .rank-tier-name {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .rank-tier-range {
+      margin-left: auto;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .rank-rules-box {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rank-rule-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text);
+    }
+    .rank-rule-pts {
+      font-weight: 700;
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -1411,6 +1756,11 @@
       <div class="top-row" style="width:100%; justify-content:space-between; align-items:center; flex-wrap:nowrap; gap:6px;">
         <h1>🏠 365 경매 퀴즈</h1>
         <div class="header-actions">
+          <button type="button" class="header-rank-btn" id="headerRankBtn" title="내 랭크 및 레벨 보기" aria-label="내 랭크 보기">
+            <span class="header-rank-icon" id="headerRankIcon"></span>
+            <span id="headerRankLabel">브론즈</span>
+            <span class="header-rank-pts" id="headerRankPts">0P</span>
+          </button>
           <button type="button" class="header-auth-btn" id="headerAuthBtn" title="로그인" aria-label="로그인" style="min-width:34px; justify-content:center;">
             <span class="header-auth-icon" id="headerAuthIcon">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1703,6 +2053,18 @@
         <button type="button" id="menuLoginBtn" class="btn-sm" style="white-space:nowrap;">로그인</button>
         <button type="button" id="menuLogoutBtn" class="btn-sm hidden" style="white-space:nowrap;">로그아웃</button>
       </div>
+      <button type="button" id="menuRankCard" class="menu-rank-card" aria-label="내 랭크 상세 보기">
+        <span class="menu-rank-emblem" id="menuRankEmblem"></span>
+        <div class="menu-rank-body">
+          <div class="menu-rank-top">
+            <span id="menuRankTitle">Lv.1 브론즈</span>
+            <span id="menuRankPts" style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-variant-numeric:tabular-nums; font-size:0.8rem;">0P</span>
+          </div>
+          <div class="menu-rank-meta" id="menuRankMeta">순위 집계 전 · 연속 0일</div>
+          <div class="rank-progress-track"><div class="rank-progress-fill" id="menuRankProgressFill" style="width:0%;"></div></div>
+        </div>
+        <span style="color:var(--muted); font-size:0.9rem; flex-shrink:0;" aria-hidden="true">›</span>
+      </button>
     </div>
   </div>
 </div>
@@ -1869,6 +2231,28 @@
   </div>
 </div>
 
+<div id="rankModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="랭크 및 레벨">
+  <div class="center-modal" style="display:flex; flex-direction:column; max-height:86vh;">
+    <div class="top-row" style="margin-bottom:10px; flex-shrink:0; flex-wrap:nowrap;">
+      <div style="min-width:0; display:flex; align-items:baseline; gap:6px;">
+        <strong style="white-space:nowrap;">랭크 · 레벨</strong>
+        <span id="rankModalSubtitle" style="font-size:0.76rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+      </div>
+      <button type="button" class="icon-close-btn" id="closeRankModalBtn" title="닫기" aria-label="랭크 창 닫기">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="seg-group rank-modal-tabs" role="tablist" aria-label="랭크 탭">
+      <button type="button" class="seg-btn active" data-rank-tab="me" role="tab" aria-selected="true">내 랭크</button>
+      <button type="button" class="seg-btn" data-rank-tab="leaderboard" role="tab" aria-selected="false">랭킹</button>
+      <button type="button" class="seg-btn" data-rank-tab="tiers" role="tab" aria-selected="false">티어·규칙</button>
+    </div>
+    <div id="rankModalBody" class="rank-scroll-body">
+      <div class="stats-empty" style="padding:28px 14px;">랭크 정보를 불러오는 중...</div>
+    </div>
+  </div>
+</div>
+
 <div id="commentsModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="질문 및 의견">
   <div class="center-modal" style="display:flex; flex-direction:column; max-height:86vh;">
     <div class="top-row" style="margin-bottom:12px; flex-shrink:0; flex-wrap:nowrap;">
@@ -2006,6 +2390,9 @@
     const GRADE_URL = API_BASE + "/api/grade";
     const FAVORITES_URL = API_BASE + "/api/favorites";
     const QUESTION_FAVORITE_BASE_URL = API_BASE + "/api/questions";
+    const RANK_ME_URL = API_BASE + "/api/rank/me";
+    const RANK_TIERS_URL = API_BASE + "/api/rank/tiers";
+    const RANK_LEADERBOARD_URL = API_BASE + "/api/rank/leaderboard";
     const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
     const SUPABASE_KEY = "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
 
@@ -2461,11 +2848,19 @@
         if (!data || data.ok === false) {
           throw new Error((data && data.error) || "일괄 채점 응답 오류");
         }
+        if (typeof applyRankPayload === "function" && data.rank) {
+          applyRankPayload(data.rank);
+        } else if (typeof fetchMyRank === "function") {
+          fetchMyRank(true);
+        }
       } catch (err) {
         console.warn("일괄 채점 API 대기 중, 단건 제출 API로 폴백:", err);
         (fallbackPayloads || []).forEach(function (itemPayload) {
           sendSubmission(itemPayload);
         });
+        if (typeof fetchMyRank === "function") {
+          setTimeout(function () { fetchMyRank(true); }, 800);
+        }
       }
     }
 
@@ -3063,6 +3458,9 @@
       syncFavoritesFromAuthSession();
       if (typeof syncCommentComposerAuth === "function") {
         syncCommentComposerAuth();
+      }
+      if (typeof syncRankAuthChange === "function") {
+        syncRankAuthChange();
       }
       if (!user && quizCategory === "favorites") {
         selectQuizCategory("essential");
@@ -4977,7 +5375,20 @@
           if (commentContentInput) commentContentInput.value = "";
           setReplyTarget(null, "");
           await fetchQuestionComments(activeCommentQid, true);
-          showCommentFeedback("ok", "의견이 등록되었습니다.");
+          let rewardSuffix = "";
+          if (data && data.rank && typeof applyRankPayload === "function") {
+            const earned = Number(data.rank.earnedPoints ?? data.rank.awardedPoints ?? data.rank.rewardedPoints ?? data.rank.pointsEarned ?? 0);
+            applyRankPayload(data.rank);
+            if (earned > 0) rewardSuffix = " (+" + earned + "P)";
+          } else if (typeof fetchMyRank === "function") {
+            const prevPts = (myRankState.rank && typeof myRankState.rank.totalPoints === "number") ? myRankState.rank.totalPoints : null;
+            await fetchMyRank(true);
+            const nextPts = (myRankState.rank && typeof myRankState.rank.totalPoints === "number") ? myRankState.rank.totalPoints : null;
+            if (prevPts !== null && nextPts !== null && nextPts > prevPts) {
+              rewardSuffix = " (+" + (nextPts - prevPts) + "P)";
+            }
+          }
+          showCommentFeedback("ok", "의견이 등록되었습니다." + rewardSuffix);
         } catch (err) {
           showCommentFeedback("err", "등록 실패: " + (err && err.message ? err.message : "오류"));
         } finally {
@@ -4989,10 +5400,542 @@
       });
     }
 
+    const DEFAULT_RANK_TIERS = [
+      { key: "bronze", label: "브론즈", minPoints: 0, maxPoints: 1499 },
+      { key: "silver", label: "실버", minPoints: 1500, maxPoints: 4999 },
+      { key: "gold", label: "골드", minPoints: 5000, maxPoints: 11999 },
+      { key: "platinum", label: "플래티넘", minPoints: 12000, maxPoints: 23999 },
+      { key: "diamond", label: "다이아몬드", minPoints: 24000, maxPoints: 44999 },
+      { key: "master", label: "마스터", minPoints: 45000, maxPoints: 74999 },
+      { key: "grandmaster", label: "그랜드 마스터", minPoints: 75000, maxPoints: null },
+    ];
+    const DEFAULT_RANK_RULES = {
+      dailyGoalCount: 5,
+      correctPoints: 20,
+      wrongPoints: 5,
+      dailyGoalBonus: 30,
+      streakBonusPerDay: 10,
+      maxStreakBonus: 100,
+      commentPoints: 10,
+      maxDailyCommentRewardCount: 5,
+      timezone: "Asia/Seoul",
+    };
+
+    const TIER_VISUALS = {
+      bronze: { color: "#cd7f32", accent: "#f0b27a", dark: "#784212" },
+      silver: { color: "#94a3b8", accent: "#e2e8f0", dark: "#475569" },
+      gold: { color: "#f5b82e", accent: "#fde68a", dark: "#92400e" },
+      platinum: { color: "#2dd4bf", accent: "#99f6e4", dark: "#115e59" },
+      diamond: { color: "#3b82f6", accent: "#bfdbfe", dark: "#1e3a8a" },
+      master: { color: "#a855f7", accent: "#e9d5ff", dark: "#581c87" },
+      grandmaster: { color: "#f43f5e", accent: "#fde047", dark: "#881337" },
+    };
+
+    const headerRankBtn = document.getElementById("headerRankBtn");
+    const headerRankIcon = document.getElementById("headerRankIcon");
+    const headerRankLabel = document.getElementById("headerRankLabel");
+    const headerRankPts = document.getElementById("headerRankPts");
+    const menuRankCard = document.getElementById("menuRankCard");
+    const menuRankEmblem = document.getElementById("menuRankEmblem");
+    const menuRankTitle = document.getElementById("menuRankTitle");
+    const menuRankPts = document.getElementById("menuRankPts");
+    const menuRankMeta = document.getElementById("menuRankMeta");
+    const menuRankProgressFill = document.getElementById("menuRankProgressFill");
+    const rankModal = document.getElementById("rankModal");
+    const closeRankModalBtn = document.getElementById("closeRankModalBtn");
+    const rankModalSubtitle = document.getElementById("rankModalSubtitle");
+    const rankModalBody = document.getElementById("rankModalBody");
+
+    const myRankState = {
+      loaded: false,
+      loading: false,
+      error: "",
+      ownerKey: "",
+      rank: null,
+      tiers: DEFAULT_RANK_TIERS.slice(),
+      rules: Object.assign({}, DEFAULT_RANK_RULES),
+    };
+    const leaderboardState = {
+      loaded: false,
+      loading: false,
+      error: "",
+      totalUsers: 0,
+      items: [],
+      myRank: null,
+    };
+    let activeRankTab = "me";
+
+    function getCurrentRankOwnerKey() {
+      const sub = getCurrentUserSub();
+      if (sub) return "jwt:" + sub;
+      return "guest:" + getOrCreateUserKey();
+    }
+
+    function getTierVisual(tierKey) {
+      return TIER_VISUALS[String(tierKey || "bronze").toLowerCase()] || TIER_VISUALS.bronze;
+    }
+
+    function getTierLevelNumber(tierKey) {
+      const k = String(tierKey || "bronze").toLowerCase();
+      const tiers = Array.isArray(myRankState.tiers) && myRankState.tiers.length > 0 ? myRankState.tiers : DEFAULT_RANK_TIERS;
+      const idx = tiers.findIndex(function (t) { return String(t.key).toLowerCase() === k; });
+      return idx >= 0 ? idx + 1 : 1;
+    }
+
+    function renderTierEmblemSvg(tierKey, size) {
+      const k = String(tierKey || "bronze").toLowerCase();
+      const s = Number(size) || 20;
+      const v = getTierVisual(k);
+      if (k === "diamond") {
+        return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<polygon points="6,3 18,3 22,9 12,21 2,9" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<polygon points="6,3 12,9 2,9" fill="' + v.accent + '" fill-opacity="0.7"/>' +
+          '<polygon points="18,3 12,9 22,9" fill="' + v.accent + '" fill-opacity="0.45"/>' +
+          '<polygon points="12,9 18,3 6,3" fill="' + v.accent + '" fill-opacity="0.9"/>' +
+        '</svg>';
+      }
+      if (k === "master") {
+        return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M12 2L19 5.5V11.5C19 16.5 15.8 20.4 12 22C8.2 20.4 5 16.5 5 11.5V5.5L12 2Z" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<path d="M7.5 13.5L9 8.5L12 11L15 8.5L16.5 13.5H7.5Z" fill="' + v.accent + '" stroke="' + v.dark + '" stroke-width="0.9" stroke-linejoin="round"/>' +
+        '</svg>';
+      }
+      if (k === "grandmaster") {
+        return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M12 1.8L20 5.3V11.6C20 16.8 16.4 20.7 12 22.4C7.6 20.7 4 16.8 4 11.6V5.3L12 1.8Z" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<path d="M6.8 14L8.2 8.2L12 10.9L15.8 8.2L17.2 14L12 16.6L6.8 14Z" fill="' + v.accent + '" stroke="' + v.dark + '" stroke-width="0.9" stroke-linejoin="round"/>' +
+          '<circle cx="12" cy="6.2" r="1.3" fill="' + v.accent + '"/>' +
+        '</svg>';
+      }
+      if (k === "platinum") {
+        return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M12 2L19 5.5V11.5C19 16.5 15.8 20.4 12 22C8.2 20.4 5 16.5 5 11.5V5.5L12 2Z" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<polygon points="12,6.8 13.5,10 17,10.4 14.4,12.7 15.1,16.1 12,14.3 8.9,16.1 9.6,12.7 7,10.4 10.5,10" fill="' + v.accent + '"/>' +
+        '</svg>';
+      }
+      if (k === "gold") {
+        return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M12 2L19 5.5V11.5C19 16.5 15.8 20.4 12 22C8.2 20.4 5 16.5 5 11.5V5.5L12 2Z" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<path d="M12 6.5L14.2 10.2L12 16.5L9.8 10.2L12 6.5Z" fill="' + v.accent + '"/>' +
+        '</svg>';
+      }
+      return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+        '<path d="M12 2.2L19 5.6V11.5C19 16.3 15.8 20.2 12 21.8C8.2 20.2 5 16.3 5 11.5V5.6L12 2.2Z" fill="' + v.color + '" stroke="' + v.dark + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '<path d="M8.5 11L12 13.8L15.5 11" stroke="' + v.accent + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    }
+
+    function formatPointsNum(val) {
+      const n = Number(val);
+      return isFinite(n) ? n.toLocaleString("ko-KR") : "0";
+    }
+
+    function renderRankSummaryChips() {
+      const r = myRankState.rank;
+      const tier = (r && r.tier) ? r.tier : { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: { label: "실버", pointsNeeded: 1500 } };
+      const tierKey = String(tier.key || "bronze").toLowerCase();
+      const tierLabel = tier.label || "브론즈";
+      const lv = getTierLevelNumber(tierKey);
+      const pts = r ? Number(r.totalPoints || 0) : 0;
+      const streak = r ? Number(r.currentStreak || 0) : 0;
+      const pct = Math.max(0, Math.min(100, Number(tier.progressPercent || 0)));
+      const visual = getTierVisual(tierKey);
+
+      if (headerRankBtn) {
+        headerRankBtn.style.borderColor = visual.color;
+        headerRankBtn.title = "Lv." + lv + " " + tierLabel + " · " + formatPointsNum(pts) + "P (클릭해 랭크 보기)";
+        headerRankBtn.setAttribute("aria-label", "내 랭크 Lv." + lv + " " + tierLabel + " " + formatPointsNum(pts) + "포인트");
+      }
+      if (headerRankIcon) {
+        headerRankIcon.innerHTML = renderTierEmblemSvg(tierKey, 16);
+      }
+      if (headerRankLabel) {
+        headerRankLabel.textContent = "Lv." + lv + " " + tierLabel;
+      }
+      if (headerRankPts) {
+        headerRankPts.textContent = formatPointsNum(pts) + "P";
+      }
+
+      if (menuRankEmblem) {
+        menuRankEmblem.innerHTML = renderTierEmblemSvg(tierKey, 34);
+      }
+      if (menuRankTitle) {
+        menuRankTitle.textContent = "Lv." + lv + " " + tierLabel;
+      }
+      if (menuRankPts) {
+        menuRankPts.textContent = formatPointsNum(pts) + "P";
+      }
+      if (menuRankMeta) {
+        const posText = (r && r.position !== null && r.position !== undefined)
+          ? (r.position + "위" + (r.totalUsers ? " / " + r.totalUsers + "명" : ""))
+          : "순위 집계 전";
+        menuRankMeta.textContent = posText + " · 연속 " + streak + "일";
+      }
+      if (menuRankProgressFill) {
+        menuRankProgressFill.style.width = pct + "%";
+        menuRankProgressFill.style.background = visual.color;
+      }
+    }
+
+    function applyRankPayload(rankPayload) {
+      if (!rankPayload || typeof rankPayload !== "object") return;
+      if (rankPayload.tier && typeof rankPayload.totalPoints === "number") {
+        myRankState.rank = rankPayload;
+        myRankState.loaded = true;
+        myRankState.error = "";
+        myRankState.ownerKey = getCurrentRankOwnerKey();
+        renderRankSummaryChips();
+        if (rankModal && rankModal.classList.contains("open") && activeRankTab === "me") {
+          renderRankModalBody();
+        }
+      } else {
+        fetchMyRank(true);
+      }
+    }
+
+    async function fetchMyRank(force) {
+      const ownerKey = getCurrentRankOwnerKey();
+      if (!force && myRankState.loading && myRankState.ownerKey === ownerKey) return;
+      if (!force && myRankState.loaded && myRankState.ownerKey === ownerKey) return;
+      myRankState.loading = true;
+      myRankState.ownerKey = ownerKey;
+      myRankState.error = "";
+      try {
+        const hasToken = Boolean(authSession && authSession.access_token);
+        const url = hasToken ? RANK_ME_URL : (RANK_ME_URL + "?userKey=" + encodeURIComponent(getOrCreateUserKey()));
+        const res = await fetch(url, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        myRankState.rank = data.rank || null;
+        if (Array.isArray(data.tiers) && data.tiers.length > 0) myRankState.tiers = data.tiers;
+        if (data.rules && typeof data.rules === "object") myRankState.rules = data.rules;
+        myRankState.loaded = true;
+        myRankState.error = "";
+      } catch (err) {
+        myRankState.error = "랭크 정보를 불러오지 못했습니다 (" + (err && err.message ? err.message : "오류") + ")";
+      } finally {
+        myRankState.loading = false;
+      }
+      renderRankSummaryChips();
+      if (rankModal && rankModal.classList.contains("open")) {
+        renderRankModalBody();
+      }
+    }
+
+    async function fetchRankLeaderboard(force) {
+      if (!force && leaderboardState.loading) return;
+      leaderboardState.loading = true;
+      leaderboardState.error = "";
+      if (rankModal && rankModal.classList.contains("open") && activeRankTab === "leaderboard") {
+        renderRankModalBody();
+      }
+      try {
+        const hasToken = Boolean(authSession && authSession.access_token);
+        const qs = hasToken ? "?limit=20" : ("?limit=20&userKey=" + encodeURIComponent(getOrCreateUserKey()));
+        const res = await fetch(RANK_LEADERBOARD_URL + qs, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        leaderboardState.totalUsers = Number(data.totalUsers || 0);
+        leaderboardState.items = Array.isArray(data.leaderboard) ? data.leaderboard : [];
+        leaderboardState.myRank = data.myRank || null;
+        if (Array.isArray(data.tiers) && data.tiers.length > 0) myRankState.tiers = data.tiers;
+        if (data.rules && typeof data.rules === "object") myRankState.rules = data.rules;
+        leaderboardState.loaded = true;
+        leaderboardState.error = "";
+      } catch (err) {
+        leaderboardState.error = "랭킹 보드를 불러오지 못했습니다 (" + (err && err.message ? err.message : "오류") + ")";
+      } finally {
+        leaderboardState.loading = false;
+      }
+      if (rankModal && rankModal.classList.contains("open") && activeRankTab === "leaderboard") {
+        renderRankModalBody();
+      }
+    }
+
+    function syncRankAuthChange() {
+      const nextOwner = getCurrentRankOwnerKey();
+      if (myRankState.ownerKey !== nextOwner) {
+        myRankState.loaded = false;
+        myRankState.rank = null;
+        leaderboardState.loaded = false;
+        renderRankSummaryChips();
+        fetchMyRank(true);
+      }
+    }
+
+    function renderRankTabMe() {
+      if (myRankState.loading && !myRankState.rank) {
+        return '<div class="stats-empty" style="padding:28px 14px;">내 랭크 정보를 불러오는 중...</div>';
+      }
+      if (myRankState.error && !myRankState.rank) {
+        return '<div class="stats-empty" style="padding:22px 14px; display:flex; flex-direction:column; gap:10px; align-items:center;">' +
+          '<span style="color:var(--bad-text);">' + esc(myRankState.error) + '</span>' +
+          '<button type="button" class="btn-sm" id="retryRankMeBtn">다시 불러오기</button>' +
+        '</div>';
+      }
+      const r = myRankState.rank || {
+        position: null,
+        totalUsers: 0,
+        displayName: getCurrentUserDisplayName() || "게스트",
+        totalPoints: 0,
+        tier: { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: { label: "실버", pointsNeeded: 1500 } },
+        currentStreak: 0,
+        longestStreak: 0,
+        totalAnswered: 0,
+        totalCorrect: 0,
+        accuracyRate: 0,
+        today: { answeredCount: 0, correctCount: 0, goalCount: 5, goalCompleted: false, basePoints: 0, bonusPoints: 0, commentCount: 0, commentPoints: 0 },
+      };
+      const tier = r.tier || { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: null };
+      const tierKey = String(tier.key || "bronze").toLowerCase();
+      const lv = getTierLevelNumber(tierKey);
+      const visual = getTierVisual(tierKey);
+      const pct = Math.max(0, Math.min(100, Number(tier.progressPercent || 0)));
+      const posLabel = (r.position !== null && r.position !== undefined)
+        ? (r.position + "위" + (r.totalUsers ? " / " + r.totalUsers + "명" : ""))
+        : "순위 집계 전 (첫 풀이 후 반영)";
+      const nextCaption = tier.nextTier
+        ? ('다음: ' + esc(tier.nextTier.label) + ' (Lv.' + getTierLevelNumber(tier.nextTier.key) + ') · ' + formatPointsNum(tier.nextTier.pointsNeeded) + 'P 남음')
+        : "최고 티어 달성 🎉";
+
+      const today = r.today || {};
+      const goalCount = Math.max(1, Number(today.goalCount || myRankState.rules.dailyGoalCount || 5));
+      const answeredToday = Number(today.answeredCount || 0);
+      const todayPct = Math.max(0, Math.min(100, Math.round((answeredToday / goalCount) * 100)));
+      const goalBadge = today.goalCompleted
+        ? '<span style="color:var(--ok-text); font-size:0.75rem; font-weight:700;">달성 완료 ✓</span>'
+        : ('<span style="color:var(--muted); font-size:0.75rem; font-weight:600;">' + answeredToday + ' / ' + goalCount + '문항</span>');
+      const maxCommentCnt = Number(myRankState.rules.maxDailyCommentRewardCount || 5);
+      const todayCommentCnt = Number(today.commentCount || 0);
+      const todayCommentPts = Number(today.commentPoints || 0);
+
+      return (
+        '<div class="rank-hero-card" style="border-color:' + visual.color + ';">' +
+          '<div class="rank-hero-top">' +
+            '<div style="flex-shrink:0; display:flex; align-items:center;">' + renderTierEmblemSvg(tierKey, 52) + '</div>' +
+            '<div class="rank-hero-info">' +
+              '<div class="rank-hero-tier-row">' +
+                '<span class="rank-level-tag">Lv.' + lv + '</span>' +
+                '<span class="rank-hero-title">' + esc(tier.label || "브론즈") + '</span>' +
+              '</div>' +
+              '<div class="rank-hero-sub">' + esc(posLabel) + '</div>' +
+            '</div>' +
+            '<div class="rank-hero-pts">' + formatPointsNum(r.totalPoints || 0) + 'P</div>' +
+          '</div>' +
+          '<div>' +
+            '<div class="rank-progress-track" style="height:8px; margin-top:0;">' +
+              '<div class="rank-progress-fill" style="width:' + pct + '%; background:' + visual.color + ';"></div>' +
+            '</div>' +
+            '<div class="rank-progress-caption">' +
+              '<span>진행률 ' + pct + '%</span>' +
+              '<span>' + nextCaption + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rank-stat-grid">' +
+          '<div class="rank-stat-tile"><div class="rank-stat-label">연속 학습</div><div class="rank-stat-value">' + Number(r.currentStreak || 0) + '일</div></div>' +
+          '<div class="rank-stat-tile"><div class="rank-stat-label">최장 연속</div><div class="rank-stat-value">' + Number(r.longestStreak || 0) + '일</div></div>' +
+          '<div class="rank-stat-tile"><div class="rank-stat-label">정답률</div><div class="rank-stat-value">' + Number(r.accuracyRate || 0) + '%</div></div>' +
+          '<div class="rank-stat-tile"><div class="rank-stat-label">총 풀이</div><div class="rank-stat-value">' + Number(r.totalAnswered || 0) + '문항</div></div>' +
+        '</div>' +
+        '<div class="rank-today-card">' +
+          '<div class="rank-today-head"><span>오늘의 ' + goalCount + '문제</span>' + goalBadge + '</div>' +
+          '<div class="rank-progress-track" style="height:7px;">' +
+            '<div class="rank-progress-fill" style="width:' + todayPct + '%; background:' + (today.goalCompleted ? 'var(--ok-text)' : 'var(--primary)') + ';"></div>' +
+          '</div>' +
+          '<div class="rank-today-chips">' +
+            '<span class="rank-today-chip">기본 +' + formatPointsNum(today.basePoints || 0) + 'P</span>' +
+            '<span class="rank-today-chip">보너스 +' + formatPointsNum(today.bonusPoints || 0) + 'P</span>' +
+            '<span class="rank-today-chip">의견 +' + formatPointsNum(todayCommentPts) + 'P (' + todayCommentCnt + '/' + maxCommentCnt + ')</span>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderLeaderboardRow(item, myUserKey) {
+      const tier = item.tier || { key: "bronze", label: "브론즈" };
+      const tierKey = String(tier.key || "bronze").toLowerCase();
+      const lv = getTierLevelNumber(tierKey);
+      const pos = Number(item.position || 0);
+      const posCls = pos === 1 ? "top-1" : (pos === 2 ? "top-2" : (pos === 3 ? "top-3" : ""));
+      const isMe = Boolean(myUserKey && item.userKey && String(item.userKey) === String(myUserKey));
+      return (
+        '<div class="rank-lb-row' + (isMe ? ' is-me' : '') + '">' +
+          '<span class="rank-lb-pos ' + posCls + '">' + (pos || "-") + '</span>' +
+          '<span style="flex-shrink:0; display:flex; align-items:center;">' + renderTierEmblemSvg(tierKey, 24) + '</span>' +
+          '<div class="rank-lb-main">' +
+            '<div class="rank-lb-name">' + esc(item.displayName || "학습자") + (isMe ? ' <span class="rank-level-tag" style="margin-left:4px; vertical-align:middle;">나</span>' : '') + '</div>' +
+            '<div class="rank-lb-sub">Lv.' + lv + ' ' + esc(tier.label || "브론즈") + ' · 연속 ' + Number(item.currentStreak || 0) + '일 · 정답률 ' + Number(item.accuracyRate || 0) + '%</div>' +
+          '</div>' +
+          '<span class="rank-lb-pts">' + formatPointsNum(item.totalPoints || 0) + 'P</span>' +
+        '</div>'
+      );
+    }
+
+    function renderRankTabLeaderboard() {
+      if (leaderboardState.loading && !leaderboardState.loaded) {
+        return '<div class="stats-empty" style="padding:28px 14px;">랭킹 보드를 불러오는 중...</div>';
+      }
+      if (leaderboardState.error) {
+        return '<div class="stats-empty" style="padding:22px 14px; display:flex; flex-direction:column; gap:10px; align-items:center;">' +
+          '<span style="color:var(--bad-text);">' + esc(leaderboardState.error) + '</span>' +
+          '<button type="button" class="btn-sm" id="retryLeaderboardBtn">다시 불러오기</button>' +
+        '</div>';
+      }
+      if (!Array.isArray(leaderboardState.items) || leaderboardState.items.length === 0) {
+        return '<div class="stats-empty" style="padding:28px 14px;">아직 등록된 랭킹 기록이 없습니다.<br/>문제를 채점해 첫 기록을 남겨 보세요.</div>';
+      }
+      const myKey = getCurrentUserSub() || getOrCreateUserKey();
+      const rowsHtml = leaderboardState.items.map(function (item) {
+        return renderLeaderboardRow(item, myKey);
+      }).join("");
+      const inTop = leaderboardState.items.some(function (it) { return it.userKey && String(it.userKey) === String(myKey); });
+      const pinnedMeHtml = (!inTop && leaderboardState.myRank)
+        ? ('<div style="margin-top:4px; padding-top:8px; border-top:1px dashed var(--border);">' +
+            '<div style="font-size:0.72rem; color:var(--muted); margin-bottom:6px; font-weight:600;">내 순위</div>' +
+            renderLeaderboardRow(leaderboardState.myRank, myKey) +
+          '</div>')
+        : "";
+      return rowsHtml + pinnedMeHtml;
+    }
+
+    function renderRankTabTiers() {
+      const tiers = Array.isArray(myRankState.tiers) && myRankState.tiers.length > 0 ? myRankState.tiers : DEFAULT_RANK_TIERS;
+      const rules = myRankState.rules || DEFAULT_RANK_RULES;
+      const currentKey = myRankState.rank && myRankState.rank.tier ? String(myRankState.rank.tier.key).toLowerCase() : "bronze";
+
+      const ladderHtml = tiers.map(function (t, idx) {
+        const isCurrent = String(t.key).toLowerCase() === currentKey;
+        const rangeText = t.maxPoints !== null && t.maxPoints !== undefined
+          ? (formatPointsNum(t.minPoints) + " ~ " + formatPointsNum(t.maxPoints) + "P")
+          : (formatPointsNum(t.minPoints) + "+ P");
+        return (
+          '<div class="rank-tier-row' + (isCurrent ? ' is-current' : '') + '">' +
+            '<span style="flex-shrink:0; display:flex; align-items:center;">' + renderTierEmblemSvg(t.key, 26) + '</span>' +
+            '<span class="rank-level-tag">Lv.' + (idx + 1) + '</span>' +
+            '<span class="rank-tier-name">' + esc(t.label) + (isCurrent ? ' <span style="font-size:0.7rem; color:var(--primary); font-weight:700;">(현재)</span>' : '') + '</span>' +
+            '<span class="rank-tier-range">' + rangeText + '</span>' +
+          '</div>'
+        );
+      }).join("");
+
+      const rulesHtml =
+        '<div class="rank-rules-box">' +
+          '<div style="font-size:0.8rem; font-weight:700; color:var(--text-strong); margin-bottom:2px;">점수 적립 규칙</div>' +
+          '<div class="rank-rule-item"><span>문제 정답</span><span class="rank-rule-pts">+' + Number(rules.correctPoints || 20) + 'P</span></div>' +
+          '<div class="rank-rule-item"><span>문제 오답 (참여)</span><span class="rank-rule-pts">+' + Number(rules.wrongPoints || 5) + 'P</span></div>' +
+          '<div class="rank-rule-item"><span>일일 ' + Number(rules.dailyGoalCount || 5) + '문제 완료 보너스</span><span class="rank-rule-pts">+' + Number(rules.dailyGoalBonus || 30) + 'P</span></div>' +
+          '<div class="rank-rule-item"><span>연속 학습 보너스 (하루당)</span><span class="rank-rule-pts">+' + Number(rules.streakBonusPerDay || 10) + 'P (최대 +' + Number(rules.maxStreakBonus || 100) + 'P)</span></div>' +
+          '<div class="rank-rule-item"><span>의견·답글 작성 (일 ' + Number(rules.maxDailyCommentRewardCount || 5) + '회)</span><span class="rank-rule-pts">+' + Number(rules.commentPoints || 10) + 'P</span></div>' +
+        '</div>';
+
+      return ladderHtml + rulesHtml;
+    }
+
+    function renderRankModalBody() {
+      if (!rankModalBody) return;
+      if (rankModalSubtitle) {
+        if (activeRankTab === "leaderboard") {
+          rankModalSubtitle.textContent = leaderboardState.totalUsers > 0 ? ("총 " + leaderboardState.totalUsers + "명") : "";
+        } else if (myRankState.rank && myRankState.rank.tier) {
+          rankModalSubtitle.textContent = "Lv." + getTierLevelNumber(myRankState.rank.tier.key) + " " + myRankState.rank.tier.label;
+        } else {
+          rankModalSubtitle.textContent = "";
+        }
+      }
+      if (activeRankTab === "leaderboard") {
+        rankModalBody.innerHTML = renderRankTabLeaderboard();
+        const retryBtn = document.getElementById("retryLeaderboardBtn");
+        if (retryBtn) retryBtn.addEventListener("click", function () { fetchRankLeaderboard(true); });
+      } else if (activeRankTab === "tiers") {
+        rankModalBody.innerHTML = renderRankTabTiers();
+      } else {
+        rankModalBody.innerHTML = renderRankTabMe();
+        const retryBtn = document.getElementById("retryRankMeBtn");
+        if (retryBtn) retryBtn.addEventListener("click", function () { fetchMyRank(true); });
+      }
+    }
+
+    async function fetchRankTiers() {
+      try {
+        const res = await fetch(RANK_TIERS_URL, { method: "GET", cache: "no-store" });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) return;
+        if (Array.isArray(data.tiers) && data.tiers.length > 0) myRankState.tiers = data.tiers;
+        if (data.rules && typeof data.rules === "object") myRankState.rules = data.rules;
+        if (rankModal && rankModal.classList.contains("open") && activeRankTab === "tiers") {
+          renderRankModalBody();
+        }
+      } catch (err) {
+        console.warn("티어 기준표 조회 실패:", err);
+      }
+    }
+
+    function setActiveRankTab(tab) {
+      activeRankTab = tab || "me";
+      document.querySelectorAll("[data-rank-tab]").forEach(function (btn) {
+        const isActive = btn.getAttribute("data-rank-tab") === activeRankTab;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
+      });
+      renderRankModalBody();
+      if (activeRankTab === "leaderboard") {
+        fetchRankLeaderboard(false);
+      } else if (activeRankTab === "tiers" && !myRankState.loaded) {
+        fetchRankTiers();
+      } else if (activeRankTab === "me" && !myRankState.loaded) {
+        fetchMyRank(false);
+      }
+    }
+
+    function openRankModal(initialTab) {
+      if (!rankModal) return;
+      setActiveRankTab(initialTab || "me");
+      rankModal.classList.add("open");
+      fetchMyRank(true);
+      if (activeRankTab === "leaderboard") {
+        fetchRankLeaderboard(true);
+      }
+    }
+
+    function closeRankModal() {
+      if (!rankModal) return;
+      rankModal.classList.remove("open");
+    }
+
+    if (headerRankBtn) {
+      headerRankBtn.addEventListener("click", function () { openRankModal("me"); });
+    }
+    if (menuRankCard) {
+      menuRankCard.addEventListener("click", function () {
+        if (menuModal) menuModal.classList.remove("open");
+        openRankModal("me");
+      });
+    }
+    if (closeRankModalBtn) {
+      closeRankModalBtn.addEventListener("click", closeRankModal);
+    }
+    if (rankModal) {
+      rankModal.addEventListener("click", function (e) {
+        if (e.target === rankModal) closeRankModal();
+      });
+    }
+    document.querySelectorAll("[data-rank-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setActiveRankTab(btn.getAttribute("data-rank-tab"));
+      });
+    });
+
     (async function initApp() {
+      renderRankSummaryChips();
       updateAuthUI();
       renderWrong();
       await handleAuthHashOnLoad();
+      fetchMyRank(true);
       loadBank();
     })();
   </script>
