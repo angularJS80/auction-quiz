@@ -732,6 +732,7 @@
             <option value="answered_only">응답 있는 문항만</option>
           </select>
           <input type="search" id="statsSearchInput" placeholder="문항·주제 검색" aria-label="문항 또는 주제 검색" />
+          <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
       </div>
@@ -954,6 +955,51 @@
       <button type="button" class="btn-ghost" id="cancelDeleteBtn">취소</button>
       <button type="button" class="btn-danger" id="confirmDeleteBtn">삭제하기</button>
     </div>
+  </div>
+</div>
+
+<div id="aiGenerateModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="AI 문제 자동 생성 및 등록">
+  <div class="center-modal">
+    <div class="top-row" style="margin-bottom:12px;">
+      <strong>✨ Gemini AI 퀴즈 자동 생성</strong>
+      <button type="button" class="btn-sm" id="closeAiModalBtn">✕ 닫기</button>
+    </div>
+    <div class="sub-note" style="margin-bottom:12px;">Google Gemini AI가 기존 문제들과 중복되지 않는 고품질 주택 경매 권리분석 문제를 자동으로 출제하여 데이터베이스에 등록합니다.</div>
+    <form id="aiGenerateForm" class="form-stack">
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="aiGenCategory">분류</label>
+          <select id="aiGenCategory">
+            <option value="essential" selected>필수 문제 (essential)</option>
+            <option value="anyone">누구나 문제 (anyone)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="aiGenLevel">난이도</label>
+          <select id="aiGenLevel">
+            <option value="" selected>자동 혼합 (하/중/상)</option>
+            <option value="하">하</option>
+            <option value="중">중</option>
+            <option value="상">상</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="aiGenCount">생성 개수 (1~10)</label>
+          <input type="number" id="aiGenCount" min="1" max="10" value="5" required />
+        </div>
+        <div class="form-field" style="flex:2;">
+          <label class="form-label" for="aiGenTopic">주제 또는 힌트 (선택)</label>
+          <input type="text" id="aiGenTopic" placeholder="예: 선순위 임차인 배당요구, 유치권 성립요건 등" />
+        </div>
+      </div>
+      <div id="aiGenFeedback" class="hidden"></div>
+      <div class="top-row" style="justify-content:flex-end; margin-top:4px;">
+        <button type="button" class="btn-ghost" id="cancelAiModalBtn">취소</button>
+        <button type="submit" class="btn-primary" id="submitAiGenBtn">AI 문제 생성 및 등록</button>
+      </div>
+    </form>
   </div>
 </div>
   <script>
@@ -2400,6 +2446,84 @@
         loadStats();
       });
     });
+
+    const aiGenerateModal = document.getElementById("aiGenerateModal");
+    const openAiGenerateModalBtn = document.getElementById("openAiGenerateModalBtn");
+    const closeAiModalBtn = document.getElementById("closeAiModalBtn");
+    const cancelAiModalBtn = document.getElementById("cancelAiModalBtn");
+    const aiGenerateForm = document.getElementById("aiGenerateForm");
+    const aiGenCategory = document.getElementById("aiGenCategory");
+    const aiGenLevel = document.getElementById("aiGenLevel");
+    const aiGenCount = document.getElementById("aiGenCount");
+    const aiGenTopic = document.getElementById("aiGenTopic");
+    const aiGenFeedback = document.getElementById("aiGenFeedback");
+    const submitAiGenBtn = document.getElementById("submitAiGenBtn");
+
+    function openAiModal() {
+      if (!aiGenerateModal) return;
+      if (aiGenFeedback) aiGenFeedback.className = "hidden";
+      if (aiGenCount) aiGenCount.value = "5";
+      if (aiGenTopic) aiGenTopic.value = "";
+      aiGenerateModal.classList.add("open");
+    }
+
+    function closeAiModal() {
+      if (!aiGenerateModal) return;
+      aiGenerateModal.classList.remove("open");
+    }
+
+    if (openAiGenerateModalBtn) openAiGenerateModalBtn.addEventListener("click", openAiModal);
+    if (closeAiModalBtn) closeAiModalBtn.addEventListener("click", closeAiModal);
+    if (cancelAiModalBtn) cancelAiModalBtn.addEventListener("click", closeAiModal);
+    if (aiGenerateModal) {
+      aiGenerateModal.addEventListener("click", function (e) {
+        if (e.target === aiGenerateModal) closeAiModal();
+      });
+    }
+
+    if (aiGenerateForm) {
+      aiGenerateForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const count = Number(aiGenCount.value) || 5;
+        const category = aiGenCategory.value || "essential";
+        const level = aiGenLevel.value || "";
+        const topic = aiGenTopic.value.trim();
+
+        submitAiGenBtn.disabled = true;
+        submitAiGenBtn.textContent = "Gemini AI 출제 및 등록 중...";
+        if (aiGenFeedback) aiGenFeedback.className = "hidden";
+
+        try {
+          const body = { count: count, category: category };
+          if (level) body.level = level;
+          if (topic) body.topic = topic;
+
+          const res = await fetch(ADMIN_QUESTION_URL + "/ai-generate", {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(body),
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || ("HTTP " + res.status));
+          }
+
+          const genCount = data.generatedCount || data.questions?.length || count;
+          closeAiModal();
+          showManageFeedback("ok", "✨ Gemini AI가 " + genCount + "개의 퀴즈 문항을 성공적으로 생성하여 등록했습니다!");
+          await loadStats();
+          loadBank();
+        } catch (err) {
+          if (aiGenFeedback) {
+            aiGenFeedback.className = "form-msg err";
+            aiGenFeedback.textContent = "AI 문제 생성 실패: " + err.message;
+          }
+        } finally {
+          submitAiGenBtn.disabled = false;
+          submitAiGenBtn.textContent = "AI 문제 생성 및 등록";
+        }
+      });
+    }
 
     statsSortSelect.addEventListener("change", renderStats);
     statsSearchInput.addEventListener("input", renderStats);
