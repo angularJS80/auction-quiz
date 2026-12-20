@@ -1819,6 +1819,58 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
+    .quiz-diff-wrap {
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .quiz-diff-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .quiz-diff-seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      width: 100%;
+    }
+    .quiz-diff-seg .seg-btn {
+      flex: 1;
+      min-height: 28px;
+      padding: 3px 6px;
+      font-size: 0.74rem;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+    .rank-diff-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.73rem;
+      color: var(--muted);
+      line-height: 1.35;
+      flex-wrap: wrap;
+    }
+    .rank-diff-strip-strong {
+      color: var(--text-strong);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .rank-diff-mix {
+      color: var(--primary);
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -1858,6 +1910,18 @@
             <button type="button" class="seg-btn hidden" id="favCatBtn" data-qcat="favorites" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">★ 관심 <span id="favCountBadge" style="font-variant-numeric:tabular-nums;">0</span></button>
           </div>
           <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
+        </div>
+        <div id="quizDifficultyWrap" class="quiz-diff-wrap">
+          <div class="quiz-diff-bar">
+            <div class="seg-group quiz-diff-seg" role="group" aria-label="출제 난이도 모드">
+              <button type="button" class="seg-btn active" data-diffmode="rank">내 랭크</button>
+              <button type="button" class="seg-btn" data-diffmode="all">전체</button>
+              <button type="button" class="seg-btn" data-diffmode="하">하</button>
+              <button type="button" class="seg-btn" data-diffmode="중">중</button>
+              <button type="button" class="seg-btn" data-diffmode="상">상</button>
+            </div>
+          </div>
+          <div id="rankDifficultyStrip" class="rank-diff-strip hidden"></div>
         </div>
         <div id="quizMetaVault" class="hidden">
           <select id="daySelect" aria-label="일차 선택"></select>
@@ -2496,10 +2560,21 @@
       return ((diff - 1) % 365) + 1;
     }
 
+    const QUIZ_DIFF_KEY = "auction_365_quiz_diff_mode_v1";
     const now = new Date();
     const todayDay = getDay365(now);
     let activeDay = todayDay;
     let bank = [];
+    let bankIsServerSliced = false;
+    let currentRankDifficulty = null;
+    let bankRequestSeq = 0;
+    let quizDiffMode = (function () {
+      try {
+        const saved = localStorage.getItem(QUIZ_DIFF_KEY);
+        if (saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상") return saved;
+      } catch (e) {}
+      return "rank";
+    })();
 
     const daySelect = document.getElementById("daySelect");
     const quizMetaVault = document.getElementById("quizMetaVault");
@@ -2619,7 +2694,7 @@
 
     function pickQuestionsForDay(day) {
       if (!Array.isArray(bank) || bank.length === 0) return [];
-      if (quizCategory === "favorites") {
+      if (quizCategory === "favorites" || bankIsServerSliced) {
         return bank.map(function (q, idx) {
           return {
             slot: idx,
@@ -2898,7 +2973,7 @@
     function readAnsweredForEntry(entry) {
       const idKey = getAnswerStorageKey(entry);
       if (answered[idKey] !== undefined) return answered[idKey];
-      if (quizCategory === "essential") {
+      if (quizCategory === "essential" && !bankIsServerSliced) {
         const legacyKey = activeDay + "_" + entry.idx;
         if (answered[legacyKey] !== undefined) return answered[legacyKey];
       }
@@ -2909,7 +2984,7 @@
       if (!entry) return false;
       const idKey = getAnswerStorageKey(entry);
       if (gradedQuestions[idKey]) return true;
-      if (quizCategory === "essential") {
+      if (quizCategory === "essential" && !bankIsServerSliced) {
         const legacyKey = activeDay + "_" + entry.idx;
         if (gradedQuestions[legacyKey]) return true;
       }
@@ -3078,15 +3153,27 @@
           const goEssentialBtn = document.getElementById("emptyGoEssentialBtn");
           if (goEssentialBtn) goEssentialBtn.addEventListener("click", function () { selectQuizCategory("essential"); });
         } else if (quizCategory === "anyone") {
+          const isLevelFiltered = quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상";
           quizList.innerHTML =
             '<article class="q-card">' +
-              '<div class="q-text">아직 등록된 누구나 문제가 없습니다.</div>' +
-              '<button type="button" class="btn-primary" id="emptyGoCreateBtn">첫 누구나 문제 등록하기</button>' +
+              '<div class="q-text" style="margin-bottom:6px;">' + (isLevelFiltered ? ("누구나 문제 중 난이도(" + esc(quizDiffMode) + ") 문항이 없습니다.") : "아직 등록된 누구나 문제가 없습니다.") + '</div>' +
+              (isLevelFiltered
+                ? '<button type="button" class="btn-primary" id="emptyGoRankDiffBtn">내 랭크 맞춤으로 보기</button>'
+                : '<button type="button" class="btn-primary" id="emptyGoCreateBtn">첫 누구나 문제 등록하기</button>') +
             '</article>';
+          const goRankBtn = document.getElementById("emptyGoRankDiffBtn");
+          if (goRankBtn) goRankBtn.addEventListener("click", function () { selectQuizDiffMode("rank"); });
           const goBtn = document.getElementById("emptyGoCreateBtn");
           if (goBtn) goBtn.addEventListener("click", function () { switchMode("create"); });
         } else {
-          quizList.innerHTML = '<article class="q-card"><div class="q-text">문항을 불러오지 못했습니다.</div></article>';
+          const isLevelFiltered = quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상";
+          quizList.innerHTML =
+            '<article class="q-card">' +
+              '<div class="q-text" style="margin-bottom:6px;">' + (isLevelFiltered ? ("선택한 난이도(" + esc(quizDiffMode) + ")의 문항이 없습니다.") : "문항을 불러오지 못했습니다.") + '</div>' +
+              (isLevelFiltered ? '<div class="sub-note" style="margin-top:0; margin-bottom:14px;">내 랭크 맞춤이나 전체 모드로 변경해 문제를 풀어 보세요.</div><button type="button" class="btn-primary" id="emptyGoRankDiffBtn">내 랭크 맞춤으로 보기</button>' : '') +
+            '</article>';
+          const goRankBtn = document.getElementById("emptyGoRankDiffBtn");
+          if (goRankBtn) goRankBtn.addEventListener("click", function () { selectQuizDiffMode("rank"); });
         }
         renderScore([]);
         return;
@@ -3344,7 +3431,11 @@
             activeDay = 1;
           }
           currentQuizIndex = 0;
-          render();
+          if (quizCategory === "favorites") {
+            render();
+          } else {
+            loadBank();
+          }
           scrollQuizTop();
         }
       });
@@ -3354,21 +3445,107 @@
       renderScore(dayItems);
     }
 
+    function syncQuizDiffUI() {
+      const wrap = document.getElementById("quizDifficultyWrap");
+      if (wrap) {
+        wrap.classList.toggle("hidden", quizCategory === "favorites");
+      }
+      document.querySelectorAll("[data-diffmode]").forEach(function (btn) {
+        const isActive = btn.getAttribute("data-diffmode") === quizDiffMode;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+      });
+      renderRankDifficultyStrip();
+    }
+
+    function renderRankDifficultyStrip() {
+      const strip = document.getElementById("rankDifficultyStrip");
+      if (!strip) return;
+      if (quizCategory === "favorites") {
+        strip.classList.add("hidden");
+        strip.innerHTML = "";
+        return;
+      }
+      if (quizDiffMode === "rank" && currentRankDifficulty && currentRankDifficulty.applied) {
+        const rd = currentRankDifficulty;
+        const mix = rd.actualMix || rd.targetMix || {};
+        const easy = Number(mix.easy || 0);
+        const medium = Number(mix.medium || 0);
+        const hard = Number(mix.hard || 0);
+        const iconHtml = typeof renderTierEmblemSvg === "function"
+          ? renderTierEmblemSvg(rd.tier || "bronze", 14)
+          : "";
+        const reusedText = rd.reusedCount > 0
+          ? (" · 재출제 " + rd.reusedCount)
+          : (typeof rd.unsolvedCount === "number" ? (" · 미풀이 " + rd.unsolvedCount) : "");
+        strip.innerHTML =
+          '<span style="display:inline-flex; align-items:center; gap:4px;" class="rank-diff-strip-strong">' +
+            iconHtml + esc(rd.tierLabel || "브론즈") + ' 맞춤' +
+          '</span>' +
+          '<span class="rank-diff-mix">하 ' + easy + ' · 중 ' + medium + ' · 상 ' + hard + '</span>' +
+          '<span>' + esc(rd.description || "") + esc(reusedText) + '</span>';
+        strip.classList.remove("hidden");
+      } else if (quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상") {
+        strip.innerHTML =
+          '<span class="rank-diff-strip-strong">난이도 고정: ' + esc(quizDiffMode) + '</span>' +
+          '<span>이미 푼 문항을 우선 제외하고 출제합니다.</span>';
+        strip.classList.remove("hidden");
+      } else {
+        strip.classList.add("hidden");
+        strip.innerHTML = "";
+      }
+    }
+
+    function selectQuizDiffMode(mode) {
+      const allowed = ["rank", "all", "하", "중", "상"];
+      quizDiffMode = allowed.includes(mode) ? mode : "rank";
+      try { localStorage.setItem(QUIZ_DIFF_KEY, quizDiffMode); } catch (e) {}
+      currentQuizIndex = 0;
+      gradeWarningMsg = "";
+      syncQuizDiffUI();
+      loadBank();
+    }
+
     async function loadBank() {
+      const reqSeq = ++bankRequestSeq;
       const catNames = { all: "전체", essential: "필수 문제", anyone: "누구나 문제", favorites: "관심 문제" };
       if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " 문항을 불러오는 중...";
+      syncQuizDiffUI();
       try {
-        const queryCategory = quizCategory === "favorites" ? "all" : quizCategory;
-        const url = QUESTIONS_URL + "?category=" + encodeURIComponent(queryCategory);
+        const isFav = quizCategory === "favorites";
+        const params = new URLSearchParams();
+        params.set("category", isFav ? "all" : quizCategory);
+        if (!isFav) {
+          params.set("day", String(activeDay));
+          params.set("limit", String(QUESTIONS_PER_DAY));
+          const hasToken = Boolean(authSession && authSession.access_token);
+          if (quizDiffMode === "rank") {
+            params.set("matchRank", "true");
+            params.set("excludeSolved", "true");
+            if (!hasToken) params.set("userKey", getOrCreateUserKey());
+          } else if (quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상") {
+            params.set("level", quizDiffMode);
+            params.set("matchRank", "false");
+            params.set("excludeSolved", "true");
+            if (!hasToken) params.set("userKey", getOrCreateUserKey());
+          } else {
+            params.set("matchRank", "false");
+            params.set("excludeSolved", "false");
+          }
+        }
+        const url = QUESTIONS_URL + "?" + params.toString();
         const [r] = await Promise.all([
           fetch(url, { cache: "no-store", headers: getAuthHeaders() }),
-          quizCategory === "favorites" ? syncFavoritesFromBackend(true, { fromLoadBank: true }) : Promise.resolve(),
+          isFav ? syncFavoritesFromBackend(true, { fromLoadBank: true }) : Promise.resolve(),
         ]);
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
+        if (reqSeq !== bankRequestSeq) return;
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
+        bankIsServerSliced = !isFav;
+        currentRankDifficulty = (!isFav && d && d.rankDifficulty) ? d.rankDifficulty : null;
         if (arr && arr.length > 0) {
-          if (quizCategory === "favorites") {
+          if (isFav) {
             bank = arr.filter(function (q, idx) {
               return favoriteIds.includes(getQuestionFavId(q, idx));
             });
@@ -3382,9 +3559,14 @@
           if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.";
         }
       } catch (e) {
+        if (reqSeq !== bankRequestSeq) return;
         bank = [];
+        bankIsServerSliced = false;
+        currentRankDifficulty = null;
         if (sourceLabel) sourceLabel.textContent = "문항 로드 실패 (" + e.message + ")";
       }
+      if (currentQuizIndex >= bank.length) currentQuizIndex = 0;
+      renderRankDifficultyStrip();
       render();
     }
 
@@ -5226,9 +5408,18 @@
         gradeWarningMsg = "";
         activeDay = Number(e.target.value);
         currentQuizIndex = 0;
-        render();
+        if (quizCategory === "favorites") {
+          render();
+        } else {
+          loadBank();
+        }
       });
     }
+    document.querySelectorAll("[data-diffmode]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        selectQuizDiffMode(btn.getAttribute("data-diffmode") || "rank");
+      });
+    });
     const resetDayBtn = document.getElementById("resetDayBtn");
     if (resetDayBtn) {
       resetDayBtn.addEventListener("click", function () {
@@ -5958,11 +6149,15 @@
     function syncRankAuthChange() {
       const nextOwner = getCurrentRankOwnerKey();
       if (myRankState.ownerKey !== nextOwner) {
+        const hadPrevOwner = Boolean(myRankState.ownerKey);
         myRankState.loaded = false;
         myRankState.rank = null;
         leaderboardState.loaded = false;
         renderRankSummaryChips();
         fetchMyRank(true);
+        if (hadPrevOwner && quizCategory !== "favorites" && (quizDiffMode === "rank" || quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상")) {
+          loadBank();
+        }
       }
     }
 
@@ -6051,7 +6246,13 @@
             '<span class="rank-today-chip">보너스 +' + formatPointsNum(today.bonusPoints || 0) + 'P</span>' +
             '<span class="rank-today-chip">의견 +' + formatPointsNum(todayCommentPts) + 'P (' + todayCommentCnt + '/' + maxCommentCnt + ')</span>' +
           '</div>' +
-        '</div>'
+        '</div>' +
+        ((currentRankDifficulty && currentRankDifficulty.applied && currentRankDifficulty.actualMix)
+          ? ('<div class="rank-today-card" style="padding:10px 12px;">' +
+              '<div class="rank-today-head"><span>현재 난이도 배분</span><span class="rank-diff-mix">하 ' + Number(currentRankDifficulty.actualMix.easy || 0) + ' · 중 ' + Number(currentRankDifficulty.actualMix.medium || 0) + ' · 상 ' + Number(currentRankDifficulty.actualMix.hard || 0) + '</span></div>' +
+              '<div class="sub-note" style="margin-top:4px; font-size:0.75rem;">' + esc(currentRankDifficulty.description || "") + '</div>' +
+            '</div>')
+          : '')
       );
     }
 
