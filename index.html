@@ -672,6 +672,92 @@
       padding: 18px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
     }
+    .auto-status-box {
+      background: #0d1424;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .auto-status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background: #0d1424;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: #22304a;
+      border-radius: 999px;
+      transition: background 0.2s ease;
+      cursor: pointer;
+    }
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s ease;
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: var(--emerald);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(20px);
+    }
+    .preset-chip-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .preset-chip {
+      min-height: 28px;
+      padding: 3px 9px;
+      font-size: 0.76rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #182238;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .preset-chip.active, .preset-chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
     @media (max-width: 540px) {
       .stats-summary { grid-template-columns: 1fr; gap: 8px; }
     }
@@ -772,6 +858,7 @@
           </select>
           <input type="search" id="statsSearchInput" placeholder="문항·주제 검색" aria-label="문항 또는 주제 검색" />
           <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
+          <button type="button" id="openAiAutoConfigModalBtn" style="background:#182238; color:var(--muted); border:1px solid var(--border); font-weight:600;">⏰ 자동등록 설정</button>
           <button type="button" id="openShuffleModalBtn" style="background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16,185,129,0.35); font-weight:600;">🔀 정답 섞기</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
@@ -1080,6 +1167,88 @@
       </div>
     </div>
     <div id="wrongList" style="flex:1; min-height:0; overflow-y:auto; color:var(--muted); font-size:0.86rem; line-height:1.5; padding-right:2px;">아직 기록된 오답이 없습니다.</div>
+  </div>
+</div>
+
+<div id="aiAutoConfigModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="AI 자동 문제 등록 스케줄러">
+  <div class="center-modal">
+    <div class="top-row" style="margin-bottom:12px;">
+      <strong>⏰ AI 자동 등록 스케줄러</strong>
+      <button type="button" class="btn-sm" id="closeAutoConfigModalBtn">✕ 닫기</button>
+    </div>
+    <div class="auto-status-box" id="autoConfigStatusBox">
+      <div class="auto-status-row">
+        <span>현재 상태: <strong id="autoCfgStatusBadge" style="color:var(--text);">조회 중...</strong></span>
+        <span id="autoCfgCronText" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.74rem;"></span>
+      </div>
+      <div style="margin-top:4px;">마지막 실행: <span id="autoCfgLastRun">-</span></div>
+      <div>다음 예정 실행: <span id="autoCfgNextRun">-</span></div>
+      <div id="autoCfgLastError" class="hidden" style="color:var(--bad-text); margin-top:4px;"></div>
+    </div>
+    <form id="aiAutoConfigForm" class="form-stack">
+      <label class="toggle-row" for="autoCfgEnabled">
+        <div>
+          <div style="font-size:0.88rem; font-weight:700; color:var(--text);">자동 등록 모드 활성화</div>
+          <div style="font-size:0.76rem; color:var(--muted); margin-top:2px;">설정한 시간 주기마다 Gemini AI가 새 문제를 자동 출제합니다.</div>
+        </div>
+        <span class="toggle-switch">
+          <input type="checkbox" id="autoCfgEnabled" />
+          <span class="toggle-slider"></span>
+        </span>
+      </label>
+
+      <div class="form-field">
+        <label class="form-label" for="autoCfgIntervalHours">실행 주기 (시간 단위, 1~168시간)</label>
+        <input type="number" id="autoCfgIntervalHours" min="1" max="168" value="6" required />
+        <div class="preset-chip-group" id="autoCfgPresets">
+          <button type="button" class="preset-chip" data-hours="1">1시간</button>
+          <button type="button" class="preset-chip" data-hours="6">6시간</button>
+          <button type="button" class="preset-chip" data-hours="12">12시간</button>
+          <button type="button" class="preset-chip" data-hours="24">24시간(매일)</button>
+          <button type="button" class="preset-chip" data-hours="72">72시간(3일)</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="autoCfgCount">회당 생성 수 (1~10)</label>
+          <input type="number" id="autoCfgCount" min="1" max="10" value="5" required />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="autoCfgCategory">저장 분류</label>
+          <select id="autoCfgCategory">
+            <option value="essential">필수 문제 (essential)</option>
+            <option value="anyone">누구나 문제 (anyone)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="autoCfgLevel">난이도</label>
+          <select id="autoCfgLevel">
+            <option value="">자동 배분 (전체)</option>
+            <option value="하">하</option>
+            <option value="중">중</option>
+            <option value="상">상</option>
+          </select>
+        </div>
+        <div class="form-field" style="flex:2;">
+          <label class="form-label" for="autoCfgTopic">주제 힌트 (선택)</label>
+          <input type="text" id="autoCfgTopic" placeholder="비워두면 전체 주제에서 자동 출제" />
+        </div>
+      </div>
+
+      <div id="autoCfgFeedback" class="hidden"></div>
+
+      <div class="top-row" style="justify-content:space-between; gap:8px; margin-top:4px;">
+        <button type="button" class="btn-sm" id="runAutoConfigNowBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600; min-height:38px;">▶ 지금 1회 실행</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-ghost" id="cancelAutoConfigModalBtn">취소</button>
+          <button type="submit" class="btn-primary" id="saveAutoConfigBtn">설정 저장</button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>
   <script>
@@ -2248,6 +2417,7 @@
         statsData = d;
         statsStatusLabel.textContent = "문제 관리 API 연동됨 · 조회 문항 " + (d.total || 0) + "개 / 누적 답변 " + (d.summary?.totalSubmissions || 0) + "건";
         renderStats();
+        loadAutoConfig();
       } catch (e) {
         statsStatusLabel.textContent = "문제 목록 로드 실패 (" + e.message + ")";
         statsList.innerHTML = '<div class="stats-empty">문항 목록을 불러오지 못했습니다. (' + esc(e.message) + ')</div>';
@@ -2740,6 +2910,255 @@
         } finally {
           submitShuffleBtn.disabled = false;
           submitShuffleBtn.textContent = "정답 번호 섞기 실행";
+        }
+      });
+    }
+
+    const aiAutoConfigModal = document.getElementById("aiAutoConfigModal");
+    const openAiAutoConfigModalBtn = document.getElementById("openAiAutoConfigModalBtn");
+    const closeAutoConfigModalBtn = document.getElementById("closeAutoConfigModalBtn");
+    const cancelAutoConfigModalBtn = document.getElementById("cancelAutoConfigModalBtn");
+    const aiAutoConfigForm = document.getElementById("aiAutoConfigForm");
+    const autoCfgEnabled = document.getElementById("autoCfgEnabled");
+    const autoCfgIntervalHours = document.getElementById("autoCfgIntervalHours");
+    const autoCfgCount = document.getElementById("autoCfgCount");
+    const autoCfgCategory = document.getElementById("autoCfgCategory");
+    const autoCfgLevel = document.getElementById("autoCfgLevel");
+    const autoCfgTopic = document.getElementById("autoCfgTopic");
+    const autoCfgFeedback = document.getElementById("autoCfgFeedback");
+    const saveAutoConfigBtn = document.getElementById("saveAutoConfigBtn");
+    const runAutoConfigNowBtn = document.getElementById("runAutoConfigNowBtn");
+    const autoCfgStatusBadge = document.getElementById("autoCfgStatusBadge");
+    const autoCfgCronText = document.getElementById("autoCfgCronText");
+    const autoCfgLastRun = document.getElementById("autoCfgLastRun");
+    const autoCfgNextRun = document.getElementById("autoCfgNextRun");
+    const autoCfgLastError = document.getElementById("autoCfgLastError");
+    const AI_AUTO_CONFIG_URL = ADMIN_QUESTION_URL + "/ai-auto-config";
+
+    function formatAutoTime(isoStr) {
+      if (!isoStr) return "-";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr);
+      return d.toLocaleString("ko-KR", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+
+    function syncPresetChips() {
+      const val = String(autoCfgIntervalHours ? autoCfgIntervalHours.value : "");
+      document.querySelectorAll("#autoCfgPresets .preset-chip").forEach(function (chip) {
+        chip.classList.toggle("active", chip.getAttribute("data-hours") === val);
+      });
+    }
+
+    function applyAutoConfigData(data) {
+      const cfg = (data && data.config) || {};
+      const enabled = Boolean(cfg.enabled);
+      const hours = Number(cfg.intervalHours) || 6;
+
+      if (openAiAutoConfigModalBtn) {
+        if (enabled) {
+          openAiAutoConfigModalBtn.textContent = "⏰ 자동등록 ON (" + hours + "h)";
+          openAiAutoConfigModalBtn.style.background = "var(--emerald-soft)";
+          openAiAutoConfigModalBtn.style.color = "var(--emerald)";
+          openAiAutoConfigModalBtn.style.borderColor = "rgba(16,185,129,0.4)";
+        } else {
+          openAiAutoConfigModalBtn.textContent = "⏰ 자동등록 OFF";
+          openAiAutoConfigModalBtn.style.background = "#182238";
+          openAiAutoConfigModalBtn.style.color = "var(--muted)";
+          openAiAutoConfigModalBtn.style.borderColor = "var(--border)";
+        }
+      }
+
+      if (autoCfgStatusBadge) {
+        autoCfgStatusBadge.textContent = enabled ? ("ON (" + hours + "시간마다 " + (cfg.count || 5) + "문항)") : "OFF (중지됨)";
+        autoCfgStatusBadge.style.color = enabled ? "var(--ok-text)" : "var(--muted)";
+      }
+      if (autoCfgCronText) {
+        autoCfgCronText.textContent = data && data.cronSchedule ? ("cron: " + data.cronSchedule) : "";
+      }
+      if (autoCfgLastRun) {
+        const statusMap = { success: "성공", error: "오류", idle: "대기" };
+        const stText = statusMap[cfg.lastStatus] || cfg.lastStatus || "-";
+        const genText = cfg.lastGeneratedCount ? (" · " + cfg.lastGeneratedCount + "문항") : "";
+        autoCfgLastRun.textContent = cfg.lastRunAt ? (formatAutoTime(cfg.lastRunAt) + " (" + stText + genText + ")") : ("없음 (" + stText + ")");
+      }
+      if (autoCfgNextRun) {
+        autoCfgNextRun.textContent = enabled && cfg.nextRunAt ? formatAutoTime(cfg.nextRunAt) : "-";
+      }
+      if (autoCfgLastError) {
+        if (cfg.lastError) {
+          autoCfgLastError.textContent = "최근 오류: " + cfg.lastError;
+          autoCfgLastError.classList.remove("hidden");
+        } else {
+          autoCfgLastError.classList.add("hidden");
+        }
+      }
+
+      if (autoCfgEnabled) autoCfgEnabled.checked = enabled;
+      if (autoCfgIntervalHours) autoCfgIntervalHours.value = String(hours);
+      if (autoCfgCount) autoCfgCount.value = String(Number(cfg.count) || 5);
+      if (autoCfgCategory) autoCfgCategory.value = cfg.category === "anyone" ? "anyone" : "essential";
+      if (autoCfgLevel) autoCfgLevel.value = ["하", "중", "상"].includes(cfg.level) ? cfg.level : "";
+      if (autoCfgTopic) autoCfgTopic.value = cfg.topic || "";
+      syncPresetChips();
+    }
+
+    async function loadAutoConfig() {
+      if (!isAdminUser()) return null;
+      try {
+        const res = await fetch(AI_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        applyAutoConfigData(data);
+        return data;
+      } catch (err) {
+        if (autoCfgStatusBadge) {
+          autoCfgStatusBadge.textContent = "조회 실패 (" + err.message + ")";
+          autoCfgStatusBadge.style.color = "var(--bad-text)";
+        }
+        return null;
+      }
+    }
+
+    function openAutoConfigModal() {
+      if (!aiAutoConfigModal) return;
+      if (autoCfgFeedback) autoCfgFeedback.className = "hidden";
+      aiAutoConfigModal.classList.add("open");
+      loadAutoConfig();
+    }
+
+    function closeAutoConfigModal() {
+      if (!aiAutoConfigModal) return;
+      aiAutoConfigModal.classList.remove("open");
+    }
+
+    if (openAiAutoConfigModalBtn) openAiAutoConfigModalBtn.addEventListener("click", openAutoConfigModal);
+    if (closeAutoConfigModalBtn) closeAutoConfigModalBtn.addEventListener("click", closeAutoConfigModal);
+    if (cancelAutoConfigModalBtn) cancelAutoConfigModalBtn.addEventListener("click", closeAutoConfigModal);
+    if (aiAutoConfigModal) {
+      aiAutoConfigModal.addEventListener("click", function (e) {
+        if (e.target === aiAutoConfigModal) closeAutoConfigModal();
+      });
+    }
+
+    if (autoCfgIntervalHours) {
+      autoCfgIntervalHours.addEventListener("input", syncPresetChips);
+    }
+    document.querySelectorAll("#autoCfgPresets .preset-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        if (autoCfgIntervalHours) {
+          autoCfgIntervalHours.value = chip.getAttribute("data-hours") || "6";
+          syncPresetChips();
+        }
+      });
+    });
+
+    function readAutoConfigPayload() {
+      const intervalHours = Number(autoCfgIntervalHours.value);
+      const count = Number(autoCfgCount.value);
+      if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 168) {
+        throw new Error("실행 주기는 1~168시간 사이의 정수로 입력해 주세요.");
+      }
+      if (!Number.isInteger(count) || count < 1 || count > 10) {
+        throw new Error("회당 생성 수는 1~10 사이의 정수로 입력해 주세요.");
+      }
+      return {
+        enabled: Boolean(autoCfgEnabled && autoCfgEnabled.checked),
+        intervalHours: intervalHours,
+        count: count,
+        category: autoCfgCategory.value === "anyone" ? "anyone" : "essential",
+        level: autoCfgLevel.value || "",
+        topic: autoCfgTopic.value.trim(),
+      };
+    }
+
+    async function saveAutoConfigToServer(payload) {
+      const res = await fetch(AI_AUTO_CONFIG_URL, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || ("HTTP " + res.status));
+      }
+      applyAutoConfigData(data);
+      return data;
+    }
+
+    if (aiAutoConfigForm) {
+      aiAutoConfigForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        saveAutoConfigBtn.disabled = true;
+        saveAutoConfigBtn.textContent = "저장 중...";
+        if (autoCfgFeedback) autoCfgFeedback.className = "hidden";
+        try {
+          const payload = readAutoConfigPayload();
+          await saveAutoConfigToServer(payload);
+          if (autoCfgFeedback) {
+            autoCfgFeedback.className = "form-msg ok";
+            autoCfgFeedback.textContent = payload.enabled
+              ? ("✓ 자동 등록 설정 저장 완료 (" + payload.intervalHours + "시간마다 " + payload.count + "문항 생성)")
+              : "✓ 자동 등록 모드가 비활성화(OFF)로 저장되었습니다.";
+          }
+          showManageFeedback("ok", payload.enabled
+            ? ("⏰ AI 자동 등록이 " + payload.intervalHours + "시간 주기로 활성화되었습니다.")
+            : "⏰ AI 자동 등록이 비활성화(OFF)되었습니다.");
+        } catch (err) {
+          if (autoCfgFeedback) {
+            autoCfgFeedback.className = "form-msg err";
+            autoCfgFeedback.textContent = "설정 저장 실패: " + err.message;
+          }
+        } finally {
+          saveAutoConfigBtn.disabled = false;
+          saveAutoConfigBtn.textContent = "설정 저장";
+        }
+      });
+    }
+
+    if (runAutoConfigNowBtn) {
+      runAutoConfigNowBtn.addEventListener("click", async function () {
+        runAutoConfigNowBtn.disabled = true;
+        saveAutoConfigBtn.disabled = true;
+        runAutoConfigNowBtn.textContent = "AI 생성 실행 중...";
+        if (autoCfgFeedback) autoCfgFeedback.className = "hidden";
+        try {
+          const payload = readAutoConfigPayload();
+          await saveAutoConfigToServer(payload);
+
+          const res = await fetch(AI_AUTO_CONFIG_URL + "/run-now", {
+            method: "POST",
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || ("HTTP " + res.status));
+          }
+
+          const genCount = data.generatedCount ?? (data.questions ? data.questions.length : payload.count);
+          if (autoCfgFeedback) {
+            autoCfgFeedback.className = "form-msg ok";
+            autoCfgFeedback.textContent = "✓ 즉시 실행 완료! " + genCount + "개의 문항이 등록되었습니다.";
+          }
+          showManageFeedback("ok", "⏰ AI 자동등록 즉시 실행으로 " + genCount + "개 문항이 등록되었습니다.");
+          await loadStats();
+          loadBank();
+        } catch (err) {
+          if (autoCfgFeedback) {
+            autoCfgFeedback.className = "form-msg err";
+            autoCfgFeedback.textContent = "즉시 실행 실패: " + err.message;
+          }
+          loadAutoConfig();
+        } finally {
+          runAutoConfigNowBtn.disabled = false;
+          saveAutoConfigBtn.disabled = false;
+          runAutoConfigNowBtn.textContent = "▶ 지금 1회 실행";
         }
       });
     }
