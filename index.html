@@ -4173,8 +4173,10 @@
       if (!Number.isInteger(count) || count < 1 || count > 10) {
         throw new Error("회당 생성 수는 1~10 사이의 정수로 입력해 주세요.");
       }
+      const intervalHours = Number((intervalMinutes / 60).toFixed(4));
       return {
         enabled: Boolean(autoCfgEnabled && autoCfgEnabled.checked),
+        intervalHours: intervalHours,
         intervalMinutes: intervalMinutes,
         count: count,
         category: autoCfgCategory.value === "anyone" ? "anyone" : "essential",
