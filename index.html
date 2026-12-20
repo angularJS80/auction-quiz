@@ -1037,7 +1037,7 @@
       <button type="button" class="btn-sm" id="closeMenuBtn">✕ 닫기</button>
     </div>
 
-    <div class="modal-section" style="margin-top:10px; border-top:none; padding-top:0;">
+    <div class="modal-section hidden" id="menuModeSection" style="margin-top:10px; border-top:none; padding-top:0;">
       <div class="modal-section-title">화면 모드</div>
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
@@ -1053,6 +1053,15 @@
       <div id="menuCopyTokenMsg" class="sub-note hidden" style="color:var(--ok-text); margin-top:6px;"></div>
       <div id="menuTokenFallbackWrap" class="hidden" style="margin-top:8px;">
         <input type="text" id="menuTokenInput" readonly aria-label="관리자 JWT 토큰" style="width:100%; font-size:0.75rem; min-height:34px; padding:6px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
+      </div>
+    </div>
+
+    <div class="modal-section" id="menuAccountSection">
+      <div class="modal-section-title">계정</div>
+      <div class="top-row" style="align-items:center; gap:8px;">
+        <span id="menuAccountDisplay" class="sub-note" style="margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">게스트 모드로 이용 중</span>
+        <button type="button" id="menuLoginBtn" class="btn-sm" style="white-space:nowrap;">로그인</button>
+        <button type="button" id="menuLogoutBtn" class="btn-sm hidden" style="white-space:nowrap;">로그아웃</button>
       </div>
     </div>
   </div>
@@ -1851,17 +1860,15 @@
         const display = nick ? (nick + " (" + (user.email || "") + ")") : (user.email || "로그인 사용자");
 
         if (headerAuthBtn) {
-          headerAuthBtn.classList.add("logged-in");
-          headerAuthBtn.title = display + " (클릭 시 로그아웃)";
-          headerAuthBtn.setAttribute("aria-label", display + " 로그아웃");
+          headerAuthBtn.classList.add("hidden");
+          headerAuthBtn.classList.remove("logged-in");
         }
-        if (headerAuthIcon) {
-          headerAuthIcon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
-        }
-        if (headerAuthText) {
-          headerAuthText.textContent = shortName;
-          headerAuthText.classList.remove("hidden");
-        }
+        const menuAccountDisplay = document.getElementById("menuAccountDisplay");
+        const menuLoginBtn = document.getElementById("menuLoginBtn");
+        const menuLogoutBtn = document.getElementById("menuLogoutBtn");
+        if (menuAccountDisplay) menuAccountDisplay.textContent = display;
+        if (menuLoginBtn) menuLoginBtn.classList.add("hidden");
+        if (menuLogoutBtn) menuLogoutBtn.classList.remove("hidden");
 
         if (authStatusText) {
           authStatusText.textContent = "";
@@ -1875,6 +1882,7 @@
         if (createAuthorNote) createAuthorNote.textContent = "작성자: " + display;
       } else {
         if (headerAuthBtn) {
+          headerAuthBtn.classList.remove("hidden");
           headerAuthBtn.classList.remove("logged-in");
           headerAuthBtn.title = "로그인";
           headerAuthBtn.setAttribute("aria-label", "로그인");
@@ -1886,6 +1894,12 @@
           headerAuthText.textContent = "";
           headerAuthText.classList.add("hidden");
         }
+        const menuAccountDisplay = document.getElementById("menuAccountDisplay");
+        const menuLoginBtn = document.getElementById("menuLoginBtn");
+        const menuLogoutBtn = document.getElementById("menuLogoutBtn");
+        if (menuAccountDisplay) menuAccountDisplay.textContent = "게스트 모드로 이용 중";
+        if (menuLoginBtn) menuLoginBtn.classList.remove("hidden");
+        if (menuLogoutBtn) menuLogoutBtn.classList.add("hidden");
 
         if (authStatusText) authStatusText.textContent = "게스트 모드로 이용 중";
         if (authGuestActions) authGuestActions.classList.remove("hidden");
@@ -1894,12 +1908,22 @@
       }
 
       const admin = isAdminUser();
+      const menuModeSection = document.getElementById("menuModeSection");
+      const menuAccountSection = document.getElementById("menuAccountSection");
       const menuAdminSection = document.getElementById("menuAdminSection");
       const copyAdminTokenBtn = document.getElementById("copyAdminTokenBtn");
       const adminTokenFallbackWrap = document.getElementById("adminTokenFallbackWrap");
       const adminTokenInput = document.getElementById("adminTokenInput");
       const menuTokenFallbackWrap = document.getElementById("menuTokenFallbackWrap");
       const menuTokenInput = document.getElementById("menuTokenInput");
+      if (menuModeSection) {
+        menuModeSection.classList.toggle("hidden", !admin);
+      }
+      if (menuAccountSection) {
+        menuAccountSection.style.marginTop = admin ? "" : "10px";
+        menuAccountSection.style.borderTop = admin ? "" : "none";
+        menuAccountSection.style.paddingTop = admin ? "" : "0";
+      }
       if (modeStatsBtn) {
         modeStatsBtn.classList.toggle("hidden", !admin);
       }
@@ -2770,6 +2794,21 @@
 
     if (logoutBtn) {
       logoutBtn.addEventListener("click", logout);
+    }
+    const menuLoginBtn = document.getElementById("menuLoginBtn");
+    if (menuLoginBtn) {
+      menuLoginBtn.addEventListener("click", function () {
+        if (menuModal) menuModal.classList.remove("open");
+        setAuthMode("login");
+        switchMode("auth");
+      });
+    }
+    const menuLogoutBtn = document.getElementById("menuLogoutBtn");
+    if (menuLogoutBtn) {
+      menuLogoutBtn.addEventListener("click", async function () {
+        if (menuModal) menuModal.classList.remove("open");
+        await logout();
+      });
     }
 
     async function handleAuthHashOnLoad() {
