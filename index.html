@@ -221,6 +221,13 @@
       width: auto;
       max-width: 170px;
     }
+    .q-card-score-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
     .q-card-score {
       font-size: 0.8rem;
       font-weight: 600;
@@ -228,7 +235,36 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      margin-left: auto;
+    }
+    .wrong-note-trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 28px;
+      padding: 3px 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #182238;
+      color: var(--muted);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .wrong-note-trigger-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .wrong-note-trigger-btn.has-items {
+      color: var(--text);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .wrong-note-count-badge {
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
     }
     .q-num {
       font-size: 0.78rem;
@@ -673,7 +709,10 @@
         </div>
         <div id="quizMetaVault" class="hidden">
           <select id="daySelect" aria-label="일차 선택"></select>
-          <span id="scoreLabel" class="q-card-score">정답 0/5</span>
+          <div id="scoreWrongGroup" class="q-card-score-wrap">
+            <span id="scoreLabel" class="q-card-score">정답 0/5</span>
+            <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
+          </div>
         </div>
         <div id="sourceLabel" class="hidden"></div>
       </div>
@@ -879,14 +918,6 @@
         <input type="text" id="menuTokenInput" readonly aria-label="관리자 JWT 토큰" style="width:100%; font-size:0.75rem; min-height:34px; padding:6px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
       </div>
     </div>
-
-    <div class="modal-section" id="menuWrongSection">
-      <div class="top-row">
-        <div class="modal-section-title" style="margin-bottom:0;">오답 노트 (<span id="wrongCount">0</span>)</div>
-        <button id="clearWrongBtn" type="button" class="btn-sm" style="font-size:0.75rem; padding:4px 8px; min-height:28px;">오답 비우기</button>
-      </div>
-      <div id="wrongList" style="margin-top:8px; max-height:160px; overflow-y:auto; color:var(--muted); font-size:0.82rem; line-height:1.4;">아직 기록된 오답이 없습니다.</div>
-    </div>
   </div>
 </div>
 
@@ -1036,6 +1067,19 @@
         <button type="submit" class="btn-primary" id="submitShuffleBtn">정답 번호 섞기 실행</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div id="wrongNoteModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="오답 노트">
+  <div class="center-modal" style="display:flex; flex-direction:column; max-height:84vh;">
+    <div class="top-row" style="margin-bottom:12px; flex-shrink:0;">
+      <strong>📝 오답 노트 (<span id="wrongModalCount" style="color:var(--primary);">0</span>)</strong>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button id="clearWrongBtn" type="button" class="btn-sm" style="font-size:0.76rem;">오답 비우기</button>
+        <button type="button" class="btn-sm" id="closeWrongModalBtn">✕ 닫기</button>
+      </div>
+    </div>
+    <div id="wrongList" style="flex:1; min-height:0; overflow-y:auto; color:var(--muted); font-size:0.86rem; line-height:1.5; padding-right:2px;">아직 기록된 오답이 없습니다.</div>
   </div>
 </div>
   <script>
@@ -1194,14 +1238,23 @@
     }
 
     function renderWrong() {
-      if (wrongCount) wrongCount.textContent = String(wrongNotes.length);
+      const cntStr = String(wrongNotes.length);
+      if (wrongCount) wrongCount.textContent = cntStr;
+      const wrongModalCount = document.getElementById("wrongModalCount");
+      if (wrongModalCount) wrongModalCount.textContent = cntStr;
+      const openWrongNoteBtn = document.getElementById("openWrongNoteBtn");
+      if (openWrongNoteBtn) openWrongNoteBtn.classList.toggle("has-items", wrongNotes.length > 0);
       if (!wrongList) return;
       if (!wrongNotes.length) {
-        wrongList.textContent = "아직 기록된 오답이 없습니다.";
+        wrongList.innerHTML = '<div class="stats-empty" style="padding:28px 14px;">아직 기록된 오답이 없습니다.</div>';
         return;
       }
       const html = wrongNotes.slice().reverse().map(function (w) {
-        return '<div class="wrong-item" style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);"><div><strong>[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</strong> ' + esc(w.q) + '</div><div style="color:var(--ok-text);margin-top:2px;">정답: ' + esc(w.ans) + '</div><div style="color:var(--muted);margin-top:2px;font-size:0.78rem;">' + esc(w.ex) + '</div></div>';
+        return '<div class="wrong-item" style="padding:10px 12px; margin-bottom:8px; border-radius:10px; background:#0d1424; border:1px solid var(--border);">' +
+          '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[Day ' + esc(w.day) + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
+          '<div style="color:var(--ok-text); margin-top:6px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
+          (w.ex ? '<div style="color:var(--muted); margin-top:4px; font-size:0.8rem; line-height:1.45;">' + esc(w.ex) + '</div>' : '') +
+        '</div>';
       }).join("");
       wrongList.innerHTML = html;
     }
@@ -1257,9 +1310,10 @@
     let currentQuizIndex = 0;
 
     function render() {
+      const scoreWrongGroup = document.getElementById("scoreWrongGroup");
       if (quizMetaVault) {
         if (daySelect) quizMetaVault.appendChild(daySelect);
-        if (scoreLabel) quizMetaVault.appendChild(scoreLabel);
+        if (scoreWrongGroup) quizMetaVault.appendChild(scoreWrongGroup);
       }
       if (daySelect) {
         daySelect.value = String(activeDay);
@@ -1327,7 +1381,7 @@
       const cardMetaRow = card.querySelector("#cardMetaRow");
       if (cardMetaRow) {
         if (daySelect) cardMetaRow.appendChild(daySelect);
-        if (scoreLabel) cardMetaRow.appendChild(scoreLabel);
+        if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
       }
 
       card.querySelectorAll(".opt-btn").forEach(function (btn) {
@@ -2677,6 +2731,29 @@
         render();
       });
     }
+    const wrongNoteModal = document.getElementById("wrongNoteModal");
+    const openWrongNoteBtn = document.getElementById("openWrongNoteBtn");
+    const closeWrongModalBtn = document.getElementById("closeWrongModalBtn");
+
+    function openWrongModal() {
+      if (!wrongNoteModal) return;
+      renderWrong();
+      wrongNoteModal.classList.add("open");
+    }
+
+    function closeWrongModal() {
+      if (!wrongNoteModal) return;
+      wrongNoteModal.classList.remove("open");
+    }
+
+    if (openWrongNoteBtn) openWrongNoteBtn.addEventListener("click", openWrongModal);
+    if (closeWrongModalBtn) closeWrongModalBtn.addEventListener("click", closeWrongModal);
+    if (wrongNoteModal) {
+      wrongNoteModal.addEventListener("click", function (e) {
+        if (e.target === wrongNoteModal) closeWrongModal();
+      });
+    }
+
     const clearWrongBtn = document.getElementById("clearWrongBtn");
     if (clearWrongBtn) {
       clearWrongBtn.addEventListener("click", function () {
