@@ -1469,7 +1469,7 @@
     .theme-option-btn.active .theme-option-check {
       opacity: 1;
     }
-    #menuModeSection.hidden + #menuThemeSection {
+    #menuModeSection.hidden + #menuDifficultySection {
       margin-top: 10px;
       border-top: none;
       padding-top: 0;
@@ -1911,18 +1911,6 @@
           </div>
           <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
         </div>
-        <div id="quizDifficultyWrap" class="quiz-diff-wrap">
-          <div class="quiz-diff-bar">
-            <div class="seg-group quiz-diff-seg" role="group" aria-label="출제 난이도 모드">
-              <button type="button" class="seg-btn active" data-diffmode="rank">내 랭크</button>
-              <button type="button" class="seg-btn" data-diffmode="all">전체</button>
-              <button type="button" class="seg-btn" data-diffmode="하">하</button>
-              <button type="button" class="seg-btn" data-diffmode="중">중</button>
-              <button type="button" class="seg-btn" data-diffmode="상">상</button>
-            </div>
-          </div>
-          <div id="rankDifficultyStrip" class="rank-diff-strip hidden"></div>
-        </div>
         <div id="quizMetaVault" class="hidden">
           <select id="daySelect" aria-label="일차 선택"></select>
           <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
@@ -2164,6 +2152,25 @@
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
         <button type="button" class="seg-btn hidden" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 관리</button>
+      </div>
+    </div>
+
+    <div class="modal-section" id="menuDifficultySection">
+      <div class="top-row" style="align-items:baseline; justify-content:space-between; margin-bottom:8px;">
+        <div class="modal-section-title" style="margin-bottom:0;">출제 난이도</div>
+        <span style="font-size:0.72rem; color:var(--muted);">기본값: 내 랭크</span>
+      </div>
+      <div id="quizDifficultyWrap" class="quiz-diff-wrap" style="margin-bottom:0;">
+        <div class="quiz-diff-bar">
+          <div class="seg-group quiz-diff-seg" role="group" aria-label="출제 난이도 모드">
+            <button type="button" class="seg-btn active" data-diffmode="rank">내 랭크</button>
+            <button type="button" class="seg-btn" data-diffmode="all">전체</button>
+            <button type="button" class="seg-btn" data-diffmode="하">하</button>
+            <button type="button" class="seg-btn" data-diffmode="중">중</button>
+            <button type="button" class="seg-btn" data-diffmode="상">상</button>
+          </div>
+        </div>
+        <div id="rankDifficultyStrip" class="rank-diff-strip hidden"></div>
       </div>
     </div>
 
@@ -3446,10 +3453,6 @@
     }
 
     function syncQuizDiffUI() {
-      const wrap = document.getElementById("quizDifficultyWrap");
-      if (wrap) {
-        wrap.classList.toggle("hidden", quizCategory === "favorites");
-      }
       document.querySelectorAll("[data-diffmode]").forEach(function (btn) {
         const isActive = btn.getAttribute("data-diffmode") === quizDiffMode;
         btn.classList.toggle("active", isActive);
@@ -3462,8 +3465,8 @@
       const strip = document.getElementById("rankDifficultyStrip");
       if (!strip) return;
       if (quizCategory === "favorites") {
-        strip.classList.add("hidden");
-        strip.innerHTML = "";
+        strip.innerHTML = '<span>관심 문제에서는 체크한 문항 전체가 표시되며, 필수·누구나 문제에 이 설정이 적용됩니다.</span>';
+        strip.classList.remove("hidden");
         return;
       }
       if (quizDiffMode === "rank" && currentRankDifficulty && currentRankDifficulty.applied) {
@@ -3485,14 +3488,17 @@
           '<span class="rank-diff-mix">하 ' + easy + ' · 중 ' + medium + ' · 상 ' + hard + '</span>' +
           '<span>' + esc(rd.description || "") + esc(reusedText) + '</span>';
         strip.classList.remove("hidden");
+      } else if (quizDiffMode === "rank") {
+        strip.innerHTML = '<span>내 랭크·점수에 맞춰 난이도 비율을 자동 배분하고 이미 푼 문제를 우선 제외합니다.</span>';
+        strip.classList.remove("hidden");
       } else if (quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상") {
         strip.innerHTML =
           '<span class="rank-diff-strip-strong">난이도 고정: ' + esc(quizDiffMode) + '</span>' +
           '<span>이미 푼 문항을 우선 제외하고 출제합니다.</span>';
         strip.classList.remove("hidden");
       } else {
-        strip.classList.add("hidden");
-        strip.innerHTML = "";
+        strip.innerHTML = '<span>랭크 맞춤 없이 기본 순서대로 5문항씩 출제합니다.</span>';
+        strip.classList.remove("hidden");
       }
     }
 
