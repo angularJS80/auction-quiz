@@ -534,7 +534,14 @@
       </div>
 
       <div id="statsHeaderArea" class="hidden" style="margin-bottom:12px;">
-        <div class="sub-note" id="statsStatusLabel">문항별·보기별 답변 선택 통계를 불러오는 중...</div>
+        <div class="top-row" style="gap:8px; align-items:center; flex-wrap:wrap;">
+          <div class="sub-note" id="statsStatusLabel" style="margin-top:0; flex:1; min-width:160px;">문항별·보기별 답변 선택 통계를 불러오는 중...</div>
+          <button type="button" id="copyAdminTokenBtn" class="hidden" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; flex-shrink:0; background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245, 158, 11, 0.35); border-radius:8px; font-weight:600;">🔑 JWT 토큰 복사</button>
+        </div>
+        <div id="copyAdminTokenMsg" class="sub-note hidden" style="color:var(--ok-text); margin-top:6px;"></div>
+        <div id="adminTokenFallbackWrap" class="hidden" style="margin-top:8px;">
+          <input type="text" id="adminTokenInput" readonly aria-label="관리자 JWT 토큰" style="width:100%; font-size:0.75rem; min-height:34px; padding:6px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
+        </div>
         <div class="stats-summary" id="statsSummary">
           <div>
             <div class="stat-metric-label">총 제출 답변</div>
@@ -702,6 +709,17 @@
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
         <button type="button" class="seg-btn" id="modeCreateBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 등록</button>
         <button type="button" class="seg-btn hidden" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">답변 통계</button>
+      </div>
+    </div>
+
+    <div class="modal-section hidden" id="menuAdminSection">
+      <div class="top-row">
+        <div class="modal-section-title" style="margin-bottom:0;">관리자 도구</div>
+        <button type="button" id="menuCopyTokenBtn" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245, 158, 11, 0.35); border-radius:8px; font-weight:600;">🔑 JWT 토큰 복사</button>
+      </div>
+      <div id="menuCopyTokenMsg" class="sub-note hidden" style="color:var(--ok-text); margin-top:6px;"></div>
+      <div id="menuTokenFallbackWrap" class="hidden" style="margin-top:8px;">
+        <input type="text" id="menuTokenInput" readonly aria-label="관리자 JWT 토큰" style="width:100%; font-size:0.75rem; min-height:34px; padding:6px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
       </div>
     </div>
 
@@ -1257,11 +1275,29 @@
       }
 
       const admin = isAdminUser();
+      const menuAdminSection = document.getElementById("menuAdminSection");
+      const copyAdminTokenBtn = document.getElementById("copyAdminTokenBtn");
+      const adminTokenFallbackWrap = document.getElementById("adminTokenFallbackWrap");
+      const adminTokenInput = document.getElementById("adminTokenInput");
+      const menuTokenFallbackWrap = document.getElementById("menuTokenFallbackWrap");
+      const menuTokenInput = document.getElementById("menuTokenInput");
       if (modeStatsBtn) {
         modeStatsBtn.classList.toggle("hidden", !admin);
       }
-      if (!admin && activeMode === "stats") {
-        switchMode("quiz");
+      if (menuAdminSection) {
+        menuAdminSection.classList.toggle("hidden", !admin);
+      }
+      if (copyAdminTokenBtn) {
+        copyAdminTokenBtn.classList.toggle("hidden", !admin);
+      }
+      if (!admin) {
+        if (adminTokenFallbackWrap) adminTokenFallbackWrap.classList.add("hidden");
+        if (adminTokenInput) adminTokenInput.value = "";
+        if (menuTokenFallbackWrap) menuTokenFallbackWrap.classList.add("hidden");
+        if (menuTokenInput) menuTokenInput.value = "";
+        if (activeMode === "stats") {
+          switchMode("quiz");
+        }
       }
     }
 
@@ -1582,6 +1618,73 @@
       } finally {
         refreshStatsBtn.disabled = false;
       }
+    }
+
+    async function copyAdminJwtToken(msgEl, fallbackWrap, tokenInput) {
+      if (!isAdminUser() || !authSession || !authSession.access_token) return;
+      const token = authSession.access_token;
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(token);
+          copied = true;
+        }
+      } catch (e) {}
+
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = token;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch (e) {}
+      }
+
+      if (copied) {
+        if (msgEl) {
+          msgEl.textContent = "✓ JWT 토큰이 클립보드에 복사되었습니다.";
+          msgEl.style.color = "var(--ok-text)";
+          msgEl.classList.remove("hidden");
+          setTimeout(function () { msgEl.classList.add("hidden"); }, 2500);
+        }
+        if (fallbackWrap) fallbackWrap.classList.add("hidden");
+      } else {
+        if (fallbackWrap && tokenInput) {
+          tokenInput.value = token;
+          fallbackWrap.classList.remove("hidden");
+          tokenInput.focus();
+          tokenInput.select();
+        }
+        if (msgEl) {
+          msgEl.textContent = "자동 복사가 차단되었습니다. 아래 입력창에서 직접 복사해 주세요.";
+          msgEl.style.color = "var(--primary)";
+          msgEl.classList.remove("hidden");
+        }
+      }
+    }
+
+    const copyAdminTokenBtn = document.getElementById("copyAdminTokenBtn");
+    const copyAdminTokenMsg = document.getElementById("copyAdminTokenMsg");
+    const adminTokenFallbackWrapEl = document.getElementById("adminTokenFallbackWrap");
+    const adminTokenInputEl = document.getElementById("adminTokenInput");
+    if (copyAdminTokenBtn) {
+      copyAdminTokenBtn.addEventListener("click", function () {
+        copyAdminJwtToken(copyAdminTokenMsg, adminTokenFallbackWrapEl, adminTokenInputEl);
+      });
+    }
+    const menuCopyTokenBtn = document.getElementById("menuCopyTokenBtn");
+    const menuCopyTokenMsg = document.getElementById("menuCopyTokenMsg");
+    const menuTokenFallbackWrapEl = document.getElementById("menuTokenFallbackWrap");
+    const menuTokenInputEl = document.getElementById("menuTokenInput");
+    if (menuCopyTokenBtn) {
+      menuCopyTokenBtn.addEventListener("click", function () {
+        copyAdminJwtToken(menuCopyTokenMsg, menuTokenFallbackWrapEl, menuTokenInputEl);
+      });
     }
 
     modeQuizBtn.addEventListener("click", function () { switchMode("quiz"); });
