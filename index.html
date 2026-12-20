@@ -210,26 +210,27 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
       margin-bottom: 8px;
     }
     .q-card-meta-row select {
-      min-height: 30px;
-      padding: 3px 8px;
-      font-size: 0.8rem;
+      min-height: 28px;
+      padding: 3px 6px;
+      font-size: 0.78rem;
       border-radius: 8px;
       width: auto;
-      max-width: 170px;
+      max-width: 132px;
     }
     .q-card-score-wrap {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       margin-left: auto;
       flex-shrink: 0;
     }
     .q-card-score {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -290,27 +291,50 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      min-height: 26px;
-      padding: 2px 8px;
-      font-size: 0.75rem;
+      min-height: 28px;
+      padding: 3px 8px;
+      font-size: 0.76rem;
       font-weight: 700;
-      border-radius: 7px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: #182238;
-      color: var(--muted);
+      color: var(--text);
       white-space: nowrap;
       cursor: pointer;
       transition: all 0.15s ease;
     }
     .fav-toggle-btn:hover {
-      border-color: rgba(245, 158, 11, 0.5);
-      color: var(--primary);
-      background: var(--primary-soft);
+      border-color: rgba(251, 191, 36, 0.6);
+      color: #fef3c7;
+      background: rgba(245, 158, 11, 0.16);
     }
     .fav-toggle-btn.active {
-      border-color: rgba(245, 158, 11, 0.55);
-      background: var(--primary-soft);
+      border-color: rgba(251, 191, 36, 0.7);
+      background: rgba(245, 158, 11, 0.22);
+      color: #fef3c7;
+    }
+    .fav-count-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 28px;
+      padding: 3px 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #141c2f;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .fav-count-badge.has-count {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+    .fav-count-num {
       color: #fbbf24;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
     }
     .q-num {
       font-size: 0.78rem;
@@ -919,6 +943,7 @@
           <div id="scoreWrongGroup" class="q-card-score-wrap">
             <span id="scoreLabel" class="q-card-score">정답 0/5</span>
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
+            <span id="cardFavSlot" style="display:inline-flex; align-items:center;"></span>
           </div>
         </div>
         <div id="sourceLabel" class="hidden"></div>
@@ -1417,6 +1442,8 @@
     const CREATE_ANYONE_URL = API_BASE + "/api/questions";
     const STATS_URL = API_BASE + "/api/admin/questions/stats";
     const SUBMIT_URL = API_BASE + "/api/submit";
+    const FAVORITES_URL = API_BASE + "/api/favorites";
+    const QUESTION_FAVORITE_BASE_URL = API_BASE + "/api/questions";
     const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
     const SUPABASE_KEY = "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
 
@@ -1621,9 +1648,56 @@
       }
     }
 
+    let lastSyncedFavToken = "";
+    let favoriteSyncPromise = null;
+
+    async function syncFavoritesFromBackend(force, opts) {
+      const user = authSession && authSession.user ? authSession.user : null;
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      if (!user || !user.id || !token) return;
+      if (!force && lastSyncedFavToken === token && favoriteSyncPromise) {
+        return favoriteSyncPromise;
+      }
+      if (!force && lastSyncedFavToken === token) {
+        return;
+      }
+      lastSyncedFavToken = token;
+      favoriteSyncPromise = (async function () {
+        try {
+          const res = await fetch(FAVORITES_URL, {
+            method: "GET",
+            cache: "no-store",
+            headers: getAuthHeaders(),
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = Array.isArray(data && data.favoriteIds)
+            ? data.favoriteIds
+            : (Array.isArray(data && data.favorites) ? data.favorites : null);
+          if (!list) return;
+          if (!authSession || authSession.access_token !== token) return;
+          favoriteIds = Array.from(new Set(list.map(String)));
+          writeStorage(getUserFavoriteStorageKey(user.id), favoriteIds);
+          updateFavoriteUI();
+          if (quizCategory === "favorites" && !(opts && opts.fromLoadBank)) {
+            loadBank();
+          } else if (Array.isArray(bank) && bank.length > 0) {
+            render();
+          }
+        } catch (err) {
+          console.warn("백엔드 관심 목록 조회 대기 중:", err);
+        } finally {
+          favoriteSyncPromise = null;
+        }
+      })();
+      return favoriteSyncPromise;
+    }
+
     function syncFavoritesFromAuthSession() {
       const user = authSession && authSession.user ? authSession.user : null;
       if (!user || !user.id) {
+        lastSyncedFavToken = "";
+        favoriteSyncPromise = null;
         favoriteIds = [];
         updateFavoriteUI();
         return;
@@ -1639,9 +1713,10 @@
         favoriteIds = Array.isArray(localFavs) ? Array.from(new Set(localFavs.map(String))) : [];
       }
       updateFavoriteUI();
+      syncFavoritesFromBackend(false);
     }
 
-    async function saveFavoritesToServer(nextIds) {
+    async function saveFavoritesToSupabaseFallback(nextIds) {
       if (!authSession || !authSession.access_token || !authSession.user) return;
       try {
         const res = await supabaseAuthRequest("/user", {
@@ -1657,19 +1732,86 @@
           authSession.user.user_metadata = Object.assign({}, authSession.user.user_metadata || {}, { favorite_ids: nextIds.slice() });
         }
       } catch (err) {
-        console.warn("관심 문제 서버 저장 실패:", err);
+        console.warn("관심 문제 보조 저장 실패:", err);
       }
+    }
+
+    async function saveFavoriteToggleToBackend(qid, shouldFavorite, nextIds) {
+      if (!authSession || !authSession.access_token || !authSession.user) return;
+      const userId = authSession.user.id;
+      try {
+        const res = await fetch(
+          QUESTION_FAVORITE_BASE_URL + "/" + encodeURIComponent(qid) + "/favorite",
+          {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ favorite: shouldFavorite }),
+          }
+        );
+        if (!res.ok) {
+          throw new Error("HTTP " + res.status);
+        }
+        const data = await res.json();
+        if (data && typeof data.favoriteCount === "number" && Number.isFinite(data.favoriteCount)) {
+          bank.forEach(function (q, idx) {
+            if (getQuestionFavId(q, idx) === qid) {
+              q.favoriteCount = Math.max(0, data.favoriteCount);
+            }
+          });
+        }
+        if (data && Array.isArray(data.favoriteIds)) {
+          favoriteIds = Array.from(new Set(data.favoriteIds.map(String)));
+          writeStorage(getUserFavoriteStorageKey(userId), favoriteIds);
+          updateFavoriteUI();
+        } else if (data && typeof data.isFavorite === "boolean") {
+          const has = favoriteIds.includes(qid);
+          if (data.isFavorite && !has) {
+            favoriteIds = favoriteIds.concat([qid]);
+          } else if (!data.isFavorite && has) {
+            favoriteIds = favoriteIds.filter(function (id) { return id !== qid; });
+          }
+          writeStorage(getUserFavoriteStorageKey(userId), favoriteIds);
+          updateFavoriteUI();
+        }
+        if (Array.isArray(bank) && bank.length > 0) {
+          render();
+        }
+      } catch (err) {
+        console.warn("백엔드 관심 저장 실패, 보조 저장소로 동기화:", err);
+        await saveFavoritesToSupabaseFallback(nextIds);
+      }
+    }
+
+    function getQuestionInterestCount(item, isFav) {
+      if (item) {
+        const raw = item.favoriteCount ?? item.favoritesCount ?? item.bookmarkCount ?? item.interestCount;
+        if (typeof raw === "number" && Number.isFinite(raw)) {
+          return Math.max(0, raw);
+        }
+      }
+      return isFav ? 1 : 0;
     }
 
     function toggleFavoriteQuestion(qid) {
       const user = authSession && authSession.user ? authSession.user : null;
       if (!user || !user.id || !qid) return;
       const exists = favoriteIds.includes(qid);
+      const shouldFavorite = !exists;
       if (exists) {
         favoriteIds = favoriteIds.filter(function (id) { return id !== qid; });
       } else {
         favoriteIds = favoriteIds.concat([qid]);
       }
+      const delta = exists ? -1 : 1;
+      bank.forEach(function (q, idx) {
+        if (getQuestionFavId(q, idx) === qid) {
+          ["favoriteCount", "favoritesCount", "bookmarkCount", "interestCount"].forEach(function (k) {
+            if (typeof q[k] === "number" && Number.isFinite(q[k])) {
+              q[k] = Math.max(0, q[k] + delta);
+            }
+          });
+        }
+      });
       writeStorage(getUserFavoriteStorageKey(user.id), favoriteIds);
       updateFavoriteUI();
       if (quizCategory === "favorites") {
@@ -1681,7 +1823,7 @@
         }
       }
       render();
-      saveFavoritesToServer(favoriteIds.slice());
+      saveFavoriteToggleToBackend(qid, shouldFavorite, favoriteIds.slice());
     }
 
     function renderRightsBadges(qText) {
@@ -1847,9 +1989,23 @@
       const isLoggedIn = Boolean(authSession && authSession.user);
       const qFavId = getQuestionFavId(item, entry.idx);
       const isFav = isLoggedIn && favoriteIds.includes(qFavId);
+      const favCount = getQuestionInterestCount(item, isFav);
+      const starIconSvg = function (filled) {
+        return '<svg width="14" height="14" viewBox="0 0 24 24" fill="' + (filled ? '#fbbf24' : 'none') + '" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+      };
       const favBtnHtml = isLoggedIn
-        ? ('<button type="button" class="fav-toggle-btn' + (isFav ? ' active' : '') + '" id="toggleFavBtn" aria-pressed="' + String(isFav) + '" title="' + (isFav ? '관심 문제 해제' : '관심 문제 체크') + '">' + (isFav ? '★ 관심' : '☆ 관심') + '</button>')
-        : '';
+        ? ('<button type="button" class="fav-toggle-btn' + (isFav ? ' active' : '') + '" id="toggleFavBtn" aria-pressed="' + String(isFav) + '" title="' + (isFav ? '관심 문제 해제' : '관심 문제 체크') + '">' + starIconSvg(isFav) + '<span>관심</span><span class="fav-count-num">' + favCount + '</span></button>')
+        : ('<span class="fav-count-badge' + (favCount > 0 ? ' has-count' : '') + '" title="관심 수 (로그인 시 관심 문제로 체크 가능)" aria-label="관심 수 ' + favCount + '">' + starIconSvg(favCount > 0) + '<span>관심</span><span class="fav-count-num">' + favCount + '</span></span>');
+      const cardFavSlot = document.getElementById("cardFavSlot");
+      if (cardFavSlot) {
+        cardFavSlot.innerHTML = favBtnHtml;
+        const slotToggleBtn = cardFavSlot.querySelector("#toggleFavBtn");
+        if (slotToggleBtn) {
+          slotToggleBtn.addEventListener("click", function () {
+            toggleFavoriteQuestion(qFavId);
+          });
+        }
+      }
       const explainStatusHtml = done
         ? ('<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:0.76rem; color:' +
             (isCommitted ? 'var(--ok-text)' : 'var(--muted)') + ';">' +
@@ -1864,7 +2020,7 @@
       card.innerHTML =
         '<div class="q-card-meta-row" id="cardMetaRow"></div>' +
         '<div class="quiz-progress-bar-wrap"><div class="quiz-progress-bar-fill" style="width:' + progressPct + '%"></div></div>' +
-        '<div class="q-num" style="align-items:center;"><span style="flex:1; min-width:0;"><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span style="display:inline-flex; align-items:center; gap:8px; flex-shrink:0;"><span>진행률 ' + Math.round(progressPct) + '%</span>' + favBtnHtml + '</span></div>' +
+        '<div class="q-num"><span><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span>진행률 ' + Math.round(progressPct) + '%</span></div>' +
         rightsBadgesHtml +
         '<div class="q-text">' + esc(item.q) + '</div>' +
         '<div class="opts">' + optsHtml + '</div>' +
@@ -1875,13 +2031,6 @@
         if (daySelect) cardMetaRow.appendChild(daySelect);
         if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
-      }
-
-      const toggleFavBtn = card.querySelector("#toggleFavBtn");
-      if (toggleFavBtn) {
-        toggleFavBtn.addEventListener("click", function () {
-          toggleFavoriteQuestion(qFavId);
-        });
       }
 
       card.querySelectorAll(".opt-btn").forEach(function (btn) {
@@ -1954,7 +2103,10 @@
       try {
         const queryCategory = quizCategory === "favorites" ? "all" : quizCategory;
         const url = QUESTIONS_URL + "?category=" + encodeURIComponent(queryCategory);
-        const r = await fetch(url, { cache: "no-store", headers: getAuthHeaders() });
+        const [r] = await Promise.all([
+          fetch(url, { cache: "no-store", headers: getAuthHeaders() }),
+          quizCategory === "favorites" ? syncFavoritesFromBackend(true, { fromLoadBank: true }) : Promise.resolve(),
+        ]);
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
