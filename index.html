@@ -266,6 +266,26 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
+    .anyone-create-trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 30px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      background: var(--primary-soft);
+      color: var(--primary);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .anyone-create-trigger-btn:hover {
+      background: var(--primary);
+      color: #0b0f17;
+    }
     .q-num {
       font-size: 0.78rem;
       font-weight: 600;
@@ -795,6 +815,7 @@
         </div>
         <div id="quizMetaVault" class="hidden">
           <select id="daySelect" aria-label="일차 선택"></select>
+          <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
           <div id="scoreWrongGroup" class="q-card-score-wrap">
             <span id="scoreLabel" class="q-card-score">정답 0/5</span>
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
@@ -1521,13 +1542,18 @@
 
     function render() {
       const scoreWrongGroup = document.getElementById("scoreWrongGroup");
+      const quickCreateAnyoneBtn = document.getElementById("quickCreateAnyoneBtn");
       if (quizMetaVault) {
         if (daySelect) quizMetaVault.appendChild(daySelect);
+        if (quickCreateAnyoneBtn) quizMetaVault.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) quizMetaVault.appendChild(scoreWrongGroup);
       }
       if (daySelect) {
         daySelect.value = String(activeDay);
         daySelect.classList.toggle("hidden", quizCategory !== "essential");
+      }
+      if (quickCreateAnyoneBtn) {
+        quickCreateAnyoneBtn.classList.toggle("hidden", quizCategory !== "anyone");
       }
 
       const dayItems = pickQuestionsForDay(activeDay);
@@ -1600,6 +1626,7 @@
       const cardMetaRow = card.querySelector("#cardMetaRow");
       if (cardMetaRow) {
         if (daySelect) cardMetaRow.appendChild(daySelect);
+        if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
       }
 
@@ -3166,6 +3193,13 @@
     statsSortSelect.addEventListener("change", renderStats);
     statsSearchInput.addEventListener("input", renderStats);
     refreshStatsBtn.addEventListener("click", loadStats);
+
+    const quickCreateAnyoneBtnEl = document.getElementById("quickCreateAnyoneBtn");
+    if (quickCreateAnyoneBtnEl) {
+      quickCreateAnyoneBtnEl.addEventListener("click", function () {
+        switchMode("create");
+      });
+    }
 
     if (daySelect) {
       daySelect.addEventListener("change", function (e) {
