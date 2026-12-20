@@ -2103,6 +2103,10 @@
             <label class="form-label" for="authPasswordConfirm">비밀번호 확인</label>
             <input type="password" id="authPasswordConfirm" minlength="6" autocomplete="new-password" placeholder="비밀번호를 다시 입력해 주세요" />
           </div>
+          <label id="authRememberWrap" style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="authRememberMe" style="width:16px; height:16px; margin:0;" />
+            로그인 유지
+          </label>
           <div id="authFeedback" class="hidden"></div>
           <div class="top-row" style="margin-top:4px;">
             <button type="submit" id="authSubmitBtn" class="btn-primary">로그인</button>
@@ -2631,6 +2635,61 @@
     }
 
     let authSession = null;
+    const AUTH_SESSION_STORAGE_KEY = "auction_quiz_auth_session_v1";
+    const AUTH_REMEMBER_STORAGE_KEY = "auction_quiz_auth_remember_v1";
+    const AUTH_OAUTH_REMEMBER_PENDING_KEY = "auction_quiz_auth_oauth_remember_pending_v1";
+    const AUTH_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+    let authRefreshTimer = null;
+
+    function getRememberPreference() {
+      try {
+        return localStorage.getItem(AUTH_REMEMBER_STORAGE_KEY) === "1";
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setRememberPreference(enabled) {
+      try {
+        if (enabled) {
+          localStorage.setItem(AUTH_REMEMBER_STORAGE_KEY, "1");
+        } else {
+          localStorage.removeItem(AUTH_REMEMBER_STORAGE_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function getAuthSessionStorage() {
+      return getRememberPreference() ? localStorage : sessionStorage;
+    }
+
+    function persistAuthSession() {
+      try {
+        if (authSession) {
+          getAuthSessionStorage().setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(authSession));
+        }
+      } catch (e) {}
+    }
+
+    function clearPersistedAuthSessions() {
+      try {
+        localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+        sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    function restoreAuthSession() {
+      try {
+        const raw = (getRememberPreference() ? localStorage : sessionStorage).getItem(AUTH_SESSION_STORAGE_KEY);
+        if (!raw) return false;
+        const session = JSON.parse(raw);
+        if (!session || !session.access_token || !session.user) return false;
+        authSession = session;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
 
     function getOrCreateUserKey() {
       if (authSession && authSession.user && authSession.user.id) {
@@ -3630,6 +3689,8 @@
     const authPassword = document.getElementById("authPassword");
     const authPasswordConfirmWrap = document.getElementById("authPasswordConfirmWrap");
     const authPasswordConfirm = document.getElementById("authPasswordConfirm");
+    const authRememberMe = document.getElementById("authRememberMe");
+    const authRememberWrap = document.getElementById("authRememberWrap");
     const authFeedback = document.getElementById("authFeedback");
     const authSubmitBtn = document.getElementById("authSubmitBtn");
     const authForgotBtn = document.getElementById("authForgotBtn");
@@ -3715,6 +3776,34 @@
         throw new Error(translateSupabaseError(errMsg));
       }
       return data;
+    }
+
+    async function refreshAuthSession() {
+      if (!authSession || !authSession.refresh_token) return false;
+      try {
+        const data = await supabaseAuthRequest("/token?grant_type=refresh_token", {
+          method: "POST",
+          body: { refresh_token: authSession.refresh_token },
+        });
+        if (!data.access_token) throw new Error("토큰 갱신 응답에 access_token이 없습니다.");
+        const user = data.user || await supabaseAuthRequest("/user", { method: "GET", token: data.access_token });
+        authSession = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || authSession.refresh_token,
+          user: user,
+        };
+        persistAuthSession();
+        updateAuthUI();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function startAuthRefreshTimer() {
+      if (authRefreshTimer) clearInterval(authRefreshTimer);
+      if (!authSession) return;
+      authRefreshTimer = setInterval(refreshAuthSession, AUTH_REFRESH_INTERVAL_MS);
     }
 
     function updateAuthUI() {
@@ -3868,6 +3957,8 @@
       authPasswordConfirmWrap.classList.toggle("hidden", !isSignup);
       authPasswordConfirm.required = isSignup;
       authForgotBtn.classList.toggle("hidden", !isLogin);
+      if (authRememberWrap) authRememberWrap.classList.toggle("hidden", !isLogin);
+      if (authRememberMe) authRememberMe.checked = getRememberPreference();
       authPassword.setAttribute("autocomplete", isLogin ? "current-password" : "new-password");
       authSubmitBtn.textContent = isLogin ? "로그인" : "가입하기";
       if (authHeaderArea) {
@@ -4708,6 +4799,9 @@
       if (kakaoLoginBtn) kakaoLoginBtn.disabled = true;
       if (googleLoginBtn) googleLoginBtn.disabled = true;
       if (githubLoginBtn) githubLoginBtn.disabled = true;
+      try {
+        sessionStorage.setItem(AUTH_OAUTH_REMEMBER_PENDING_KEY, authRememberMe && authRememberMe.checked ? "1" : "0");
+      } catch (e) {}
       showAuthLoading(label + " 로그인 연결 중...", "인증 화면으로 이동하고 있습니다");
       const redirectTo = window.location.origin + window.location.pathname;
       const targetUrl = SUPABASE_URL + "/auth/v1/authorize?provider=" + encodeURIComponent(provider) + "&redirect_to=" + encodeURIComponent(redirectTo);
@@ -4762,8 +4856,14 @@
             refresh_token: data.refresh_token || "",
             user: data.user,
           };
+          setRememberPreference(Boolean(authRememberMe && authRememberMe.checked));
+          try {
+            (getRememberPreference() ? sessionStorage : localStorage).removeItem(AUTH_SESSION_STORAGE_KEY);
+          } catch (e) {}
+          persistAuthSession();
           authForm.reset();
           updateAuthUI();
+          startAuthRefreshTimer();
           switchMode("quiz");
         } else {
           const redirectTo = window.location.origin + window.location.pathname;
@@ -4779,8 +4879,14 @@
               refresh_token: data.refresh_token || "",
               user: data.user,
             };
+            setRememberPreference(Boolean(authRememberMe && authRememberMe.checked));
+            try {
+              (getRememberPreference() ? sessionStorage : localStorage).removeItem(AUTH_SESSION_STORAGE_KEY);
+            } catch (e) {}
+            persistAuthSession();
             authForm.reset();
             updateAuthUI();
+            startAuthRefreshTimer();
             switchMode("quiz");
           } else {
             authForm.reset();
@@ -4855,6 +4961,11 @@
     async function logout() {
       const token = authSession && authSession.access_token ? authSession.access_token : "";
       authSession = null;
+      if (authRefreshTimer) {
+        clearInterval(authRefreshTimer);
+        authRefreshTimer = null;
+      }
+      clearPersistedAuthSessions();
       updateAuthUI();
       if (token) {
         try {
@@ -4907,6 +5018,16 @@
       try {
         const user = await supabaseAuthRequest("/user", { method: "GET", token: accessToken });
         authSession = { access_token: accessToken, refresh_token: refreshToken, user: user };
+        let rememberOAuth = false;
+        try {
+          rememberOAuth = sessionStorage.getItem(AUTH_OAUTH_REMEMBER_PENDING_KEY) === "1";
+          sessionStorage.removeItem(AUTH_OAUTH_REMEMBER_PENDING_KEY);
+        } catch (e) {}
+        setRememberPreference(rememberOAuth);
+        try {
+          (rememberOAuth ? sessionStorage : localStorage).removeItem(AUTH_SESSION_STORAGE_KEY);
+        } catch (e) {}
+        persistAuthSession();
         updateAuthUI();
         if (hashType === "recovery") {
           setAuthMode("recovery");
@@ -6551,9 +6672,11 @@
 
     (async function initApp() {
       renderRankSummaryChips();
+      restoreAuthSession();
       updateAuthUI();
       renderWrong();
       await handleAuthHashOnLoad();
+      startAuthRefreshTimer();
       fetchMyRank(true);
       loadBank();
     })();
