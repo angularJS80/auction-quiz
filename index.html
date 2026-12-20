@@ -1257,7 +1257,6 @@
           <select id="daySelect" aria-label="일차 선택"></select>
           <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
           <div id="scoreWrongGroup" class="q-card-score-wrap">
-            <span id="scoreLabel" class="q-card-score">정답 0/5</span>
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
             <span id="cardFavSlot" style="display:inline-flex; align-items:center;"></span>
           </div>
@@ -2223,28 +2222,7 @@
     }
 
     function renderScore(dayItems) {
-      if (!dayItems || dayItems.length === 0) {
-        scoreLabel.textContent = "선택 0/0";
-        return;
-      }
-      if (!isSetGraded(dayItems)) {
-        let answeredCnt = 0;
-        dayItems.forEach(function (entry) {
-          if (readAnsweredForEntry(entry) !== undefined) {
-            answeredCnt += 1;
-          }
-        });
-        scoreLabel.textContent = "선택 " + answeredCnt + "/" + dayItems.length;
-        return;
-      }
-      let correctCnt = 0;
-      dayItems.forEach(function (entry) {
-        const val = readAnsweredForEntry(entry);
-        if (val !== undefined && val === entry.item.answer) {
-          correctCnt += 1;
-        }
-      });
-      scoreLabel.textContent = "정답 " + correctCnt + "/" + dayItems.length;
+      if (scoreLabel) scoreLabel.textContent = "";
     }
 
     let currentQuizIndex = 0;
