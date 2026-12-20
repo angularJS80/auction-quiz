@@ -286,6 +286,32 @@
       background: var(--primary);
       color: #0b0f17;
     }
+    .fav-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 26px;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #182238;
+      color: var(--muted);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .fav-toggle-btn:hover {
+      border-color: rgba(245, 158, 11, 0.5);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .fav-toggle-btn.active {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: var(--primary-soft);
+      color: #fbbf24;
+    }
     .q-num {
       font-size: 0.78rem;
       font-weight: 600;
@@ -879,12 +905,13 @@
 
     <div class="app-content">
       <div id="quizHeaderArea">
-        <div class="day-controls" style="margin-top:0; margin-bottom:10px; flex-direction:row; justify-content:space-between; align-items:center; gap:8px; flex-wrap:nowrap;">
-          <div class="seg-group" role="group" aria-label="문제 분류" style="display:inline-flex; padding:2px; border-radius:9px;">
-            <button type="button" class="seg-btn active" data-qcat="essential" style="min-height:30px; padding:4px 12px; font-size:0.8rem; border-radius:7px;">필수 문제</button>
-            <button type="button" class="seg-btn" data-qcat="anyone" style="min-height:30px; padding:4px 12px; font-size:0.8rem; border-radius:7px;">누구나 문제</button>
+        <div class="day-controls" style="margin-top:0; margin-bottom:10px; flex-direction:row; justify-content:space-between; align-items:center; gap:6px; flex-wrap:nowrap;">
+          <div class="seg-group" role="group" aria-label="문제 분류" style="display:inline-flex; padding:2px; border-radius:9px; min-width:0;">
+            <button type="button" class="seg-btn active" data-qcat="essential" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">필수 문제</button>
+            <button type="button" class="seg-btn" data-qcat="anyone" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">누구나 문제</button>
+            <button type="button" class="seg-btn hidden" id="favCatBtn" data-qcat="favorites" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">★ 관심 <span id="favCountBadge" style="font-variant-numeric:tabular-nums;">0</span></button>
           </div>
-          <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
+          <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
         </div>
         <div id="quizMetaVault" class="hidden">
           <select id="daySelect" aria-label="일차 선택"></select>
@@ -1521,6 +1548,17 @@
 
     function pickQuestionsForDay(day) {
       if (!Array.isArray(bank) || bank.length === 0) return [];
+      if (quizCategory === "favorites") {
+        return bank.map(function (q, idx) {
+          return {
+            slot: idx,
+            idx: idx,
+            no: q.no ?? (idx + 1),
+            total: bank.length,
+            item: q
+          };
+        });
+      }
       const count = Math.min(QUESTIONS_PER_DAY, bank.length);
       const startIdx = (day - 1) % bank.length;
       const list = [];
@@ -1560,6 +1598,91 @@
     }
 
     let quizCategory = "essential";
+    let favoriteIds = [];
+
+    function getQuestionFavId(item, fallbackIdx) {
+      if (!item) return "";
+      return String(item.id ?? ("q_" + (item.no ?? ((fallbackIdx || 0) + 1))));
+    }
+
+    function getUserFavoriteStorageKey(userId) {
+      return "auction_365_favs_" + userId;
+    }
+
+    function updateFavoriteUI() {
+      const user = authSession && authSession.user ? authSession.user : null;
+      const favCatBtn = document.getElementById("favCatBtn");
+      const favCountBadge = document.getElementById("favCountBadge");
+      if (favCatBtn) {
+        favCatBtn.classList.toggle("hidden", !user);
+      }
+      if (favCountBadge) {
+        favCountBadge.textContent = String(favoriteIds.length);
+      }
+    }
+
+    function syncFavoritesFromAuthSession() {
+      const user = authSession && authSession.user ? authSession.user : null;
+      if (!user || !user.id) {
+        favoriteIds = [];
+        updateFavoriteUI();
+        return;
+      }
+      const metaFavs = user.user_metadata && Array.isArray(user.user_metadata.favorite_ids)
+        ? user.user_metadata.favorite_ids.map(String)
+        : null;
+      const localFavs = readStorage(getUserFavoriteStorageKey(user.id), []);
+      if (metaFavs !== null) {
+        favoriteIds = Array.from(new Set(metaFavs));
+        writeStorage(getUserFavoriteStorageKey(user.id), favoriteIds);
+      } else {
+        favoriteIds = Array.isArray(localFavs) ? Array.from(new Set(localFavs.map(String))) : [];
+      }
+      updateFavoriteUI();
+    }
+
+    async function saveFavoritesToServer(nextIds) {
+      if (!authSession || !authSession.access_token || !authSession.user) return;
+      try {
+        const res = await supabaseAuthRequest("/user", {
+          method: "PUT",
+          token: authSession.access_token,
+          body: { data: { favorite_ids: nextIds } },
+        });
+        if (res && res.id && authSession) {
+          authSession.user = res;
+        } else if (res && res.user && authSession) {
+          authSession.user = res.user;
+        } else if (authSession && authSession.user) {
+          authSession.user.user_metadata = Object.assign({}, authSession.user.user_metadata || {}, { favorite_ids: nextIds.slice() });
+        }
+      } catch (err) {
+        console.warn("관심 문제 서버 저장 실패:", err);
+      }
+    }
+
+    function toggleFavoriteQuestion(qid) {
+      const user = authSession && authSession.user ? authSession.user : null;
+      if (!user || !user.id || !qid) return;
+      const exists = favoriteIds.includes(qid);
+      if (exists) {
+        favoriteIds = favoriteIds.filter(function (id) { return id !== qid; });
+      } else {
+        favoriteIds = favoriteIds.concat([qid]);
+      }
+      writeStorage(getUserFavoriteStorageKey(user.id), favoriteIds);
+      updateFavoriteUI();
+      if (quizCategory === "favorites") {
+        bank = bank.filter(function (q, idx) {
+          return favoriteIds.includes(getQuestionFavId(q, idx));
+        });
+        if (currentQuizIndex >= bank.length) {
+          currentQuizIndex = Math.max(0, bank.length - 1);
+        }
+      }
+      render();
+      saveFavoritesToServer(favoriteIds.slice());
+    }
 
     function renderRightsBadges(qText) {
       if (!qText) return '';
@@ -1579,7 +1702,9 @@
     }
 
     function getAnswerStorageKey(entry) {
-      return activeDay + "_" + (entry.item && entry.item.id ? entry.item.id : entry.idx);
+      const qid = entry.item && entry.item.id ? entry.item.id : entry.idx;
+      if (quizCategory === "favorites") return "fav_" + qid;
+      return activeDay + "_" + qid;
     }
 
     function readAnsweredForEntry(entry) {
@@ -1668,7 +1793,16 @@
 
       if (dayItems.length === 0) {
         currentQuizIndex = 0;
-        if (quizCategory === "anyone") {
+        if (quizCategory === "favorites") {
+          quizList.innerHTML =
+            '<article class="q-card">' +
+              '<div class="q-text" style="margin-bottom:6px;">아직 관심 문제로 체크한 문항이 없습니다.</div>' +
+              '<div class="sub-note" style="margin-top:0; margin-bottom:14px;">문제를 풀면서 우측 상단의 ☆ 관심 버튼을 누르면 이곳에 모아볼 수 있습니다.</div>' +
+              '<button type="button" class="btn-primary" id="emptyGoEssentialBtn">필수 문제 풀기</button>' +
+            '</article>';
+          const goEssentialBtn = document.getElementById("emptyGoEssentialBtn");
+          if (goEssentialBtn) goEssentialBtn.addEventListener("click", function () { selectQuizCategory("essential"); });
+        } else if (quizCategory === "anyone") {
           quizList.innerHTML =
             '<article class="q-card">' +
               '<div class="q-text">아직 등록된 누구나 문제가 없습니다.</div>' +
@@ -1710,6 +1844,12 @@
       const tag = catLabel + " · " + (item.level ? "복잡도 " + item.level : "권리분석") + (item.topic ? " · " + item.topic : "");
       const rightsBadgesHtml = renderRightsBadges(item.q + " " + item.topic);
       const progressPct = ((currentQuizIndex + 1) / dayItems.length) * 100;
+      const isLoggedIn = Boolean(authSession && authSession.user);
+      const qFavId = getQuestionFavId(item, entry.idx);
+      const isFav = isLoggedIn && favoriteIds.includes(qFavId);
+      const favBtnHtml = isLoggedIn
+        ? ('<button type="button" class="fav-toggle-btn' + (isFav ? ' active' : '') + '" id="toggleFavBtn" aria-pressed="' + String(isFav) + '" title="' + (isFav ? '관심 문제 해제' : '관심 문제 체크') + '">' + (isFav ? '★ 관심' : '☆ 관심') + '</button>')
+        : '';
       const explainStatusHtml = done
         ? ('<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:0.76rem; color:' +
             (isCommitted ? 'var(--ok-text)' : 'var(--muted)') + ';">' +
@@ -1724,7 +1864,7 @@
       card.innerHTML =
         '<div class="q-card-meta-row" id="cardMetaRow"></div>' +
         '<div class="quiz-progress-bar-wrap"><div class="quiz-progress-bar-fill" style="width:' + progressPct + '%"></div></div>' +
-        '<div class="q-num"><span><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span>진행률 ' + Math.round(progressPct) + '%</span></div>' +
+        '<div class="q-num" style="align-items:center;"><span style="flex:1; min-width:0;"><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span style="display:inline-flex; align-items:center; gap:8px; flex-shrink:0;"><span>진행률 ' + Math.round(progressPct) + '%</span>' + favBtnHtml + '</span></div>' +
         rightsBadgesHtml +
         '<div class="q-text">' + esc(item.q) + '</div>' +
         '<div class="opts">' + optsHtml + '</div>' +
@@ -1735,6 +1875,13 @@
         if (daySelect) cardMetaRow.appendChild(daySelect);
         if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
+      }
+
+      const toggleFavBtn = card.querySelector("#toggleFavBtn");
+      if (toggleFavBtn) {
+        toggleFavBtn.addEventListener("click", function () {
+          toggleFavoriteQuestion(qFavId);
+        });
       }
 
       card.querySelectorAll(".opt-btn").forEach(function (btn) {
@@ -1751,9 +1898,14 @@
       const navBar = document.createElement("div");
       navBar.className = "quiz-nav-bar";
       const isLast = currentQuizIndex === dayItems.length - 1;
+      const isFavMode = quizCategory === "favorites";
+      const nextBtnText = isLast
+        ? (isFavMode ? (dayItems.length > 1 ? "처음으로 ↺" : "마지막 문제") : "다음 Day로 이동 ➔")
+        : "다음 문제 ➔";
+      const nextBtnDisabled = isLast && isFavMode && dayItems.length <= 1;
       navBar.innerHTML =
         '<button type="button" class="quiz-nav-btn" id="prevQuizBtn"' + (currentQuizIndex === 0 ? " disabled" : "") + '>◀ 이전 문제</button>' +
-        '<button type="button" class="quiz-nav-btn btn-primary-action" id="nextQuizBtn">' + (isLast ? "다음 Day로 이동 ➔" : "다음 문제 ➔") + '</button>';
+        '<button type="button" class="quiz-nav-btn btn-primary-action" id="nextQuizBtn"' + (nextBtnDisabled ? " disabled" : "") + '>' + nextBtnText + '</button>';
 
       function scrollQuizTop() {
         const appContent = document.querySelector(".app-content");
@@ -1775,6 +1927,10 @@
           currentQuizIndex++;
           render();
           scrollQuizTop();
+        } else if (isFavMode) {
+          currentQuizIndex = 0;
+          render();
+          scrollQuizTop();
         } else {
           if (activeDay < 365) {
             activeDay++;
@@ -1793,17 +1949,25 @@
     }
 
     async function loadBank() {
-      const catNames = { all: "전체", essential: "필수 문제", anyone: "누구나 문제" };
+      const catNames = { all: "전체", essential: "필수 문제", anyone: "누구나 문제", favorites: "관심 문제" };
       if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " 문항을 불러오는 중...";
       try {
-        const url = QUESTIONS_URL + "?category=" + encodeURIComponent(quizCategory);
+        const queryCategory = quizCategory === "favorites" ? "all" : quizCategory;
+        const url = QUESTIONS_URL + "?category=" + encodeURIComponent(queryCategory);
         const r = await fetch(url, { cache: "no-store", headers: getAuthHeaders() });
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         if (arr && arr.length > 0) {
-          bank = arr;
-          if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " " + arr.length + "문항";
+          if (quizCategory === "favorites") {
+            bank = arr.filter(function (q, idx) {
+              return favoriteIds.includes(getQuestionFavId(q, idx));
+            });
+            if (sourceLabel) sourceLabel.textContent = "내 관심 문제 " + bank.length + "문항";
+          } else {
+            bank = arr;
+            if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " " + arr.length + "문항";
+          }
         } else {
           bank = [];
           if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.";
@@ -1974,6 +2138,13 @@
         if (authGuestActions) authGuestActions.classList.remove("hidden");
         if (authUserActions) authUserActions.classList.add("hidden");
         if (createAuthorNote) createAuthorNote.textContent = "작성자: 게스트 (로그인 시 계정으로 기록됩니다)";
+      }
+
+      syncFavoritesFromAuthSession();
+      if (!user && quizCategory === "favorites") {
+        selectQuizCategory("essential");
+      } else if (Array.isArray(bank) && bank.length > 0) {
+        render();
       }
 
       const admin = isAdminUser();
@@ -3418,9 +3589,11 @@
         dayItems.forEach(function (entry) {
           const k = getAnswerStorageKey(entry);
           delete answered[k];
-          delete answered[activeDay + "_" + entry.idx];
           delete submittedAnswers[k];
-          delete submittedAnswers[activeDay + "_" + entry.idx];
+          if (quizCategory === "essential") {
+            delete answered[activeDay + "_" + entry.idx];
+            delete submittedAnswers[activeDay + "_" + entry.idx];
+          }
         });
         writeStorage(ANS_KEY, answered);
         writeStorage(SUBMITTED_KEY, submittedAnswers);
