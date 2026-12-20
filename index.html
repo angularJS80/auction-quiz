@@ -825,6 +825,10 @@
       </div>
 
       <div id="createHeaderArea" class="hidden" style="margin-bottom:12px;">
+        <div class="top-row" style="justify-content:space-between; align-items:center; gap:8px;">
+          <strong style="font-size:0.95rem; color:#fff;">누구나 문제 등록</strong>
+          <button type="button" id="createBackBtn" class="btn-sm btn-ghost">← 돌아가기</button>
+        </div>
         <div class="sub-note">경매·임대차 공부를 하며 정리한 문제를 직접 등록하면 <strong>누구나 문제</strong>로 저장되어 모든 사용자가 함께 풀 수 있습니다.</div>
         <div class="sub-note" id="createAuthorNote">작성자: 게스트</div>
       </div>
@@ -1011,7 +1015,6 @@
       <div class="modal-section-title">화면 모드</div>
       <div class="seg-group" role="tablist" aria-label="화면 모드" style="width:100%; display:flex;">
         <button type="button" class="seg-btn active" id="modeQuizBtn" role="tab" aria-selected="true" style="flex:1; justify-content:center;">퀴즈 풀기</button>
-        <button type="button" class="seg-btn" id="modeCreateBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 등록</button>
         <button type="button" class="seg-btn hidden" id="modeStatsBtn" role="tab" aria-selected="false" style="flex:1; justify-content:center;">문제 관리</button>
       </div>
     </div>
@@ -1709,7 +1712,6 @@
     }
 
     const modeQuizBtn = document.getElementById("modeQuizBtn");
-    const modeCreateBtn = document.getElementById("modeCreateBtn");
     const modeStatsBtn = document.getElementById("modeStatsBtn");
     const quizHeaderArea = document.getElementById("quizHeaderArea");
     const createHeaderArea = document.getElementById("createHeaderArea");
@@ -1980,10 +1982,8 @@
       const isStats = mode === "stats";
 
       modeQuizBtn.classList.toggle("active", isQuiz);
-      modeCreateBtn.classList.toggle("active", isCreate);
       modeStatsBtn.classList.toggle("active", isStats);
       modeQuizBtn.setAttribute("aria-selected", String(isQuiz));
-      modeCreateBtn.setAttribute("aria-selected", String(isCreate));
       modeStatsBtn.setAttribute("aria-selected", String(isStats));
 
       quizHeaderArea.classList.toggle("hidden", !isQuiz);
@@ -2521,8 +2521,11 @@
     }
 
     modeQuizBtn.addEventListener("click", function () { switchMode("quiz"); });
-    modeCreateBtn.addEventListener("click", function () { switchMode("create"); });
     modeStatsBtn.addEventListener("click", function () { switchMode("stats"); });
+    const createBackBtn = document.getElementById("createBackBtn");
+    if (createBackBtn) {
+      createBackBtn.addEventListener("click", function () { switchMode("quiz"); });
+    }
 
     if (headerAuthBtn) {
       headerAuthBtn.addEventListener("click", function () {
