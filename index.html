@@ -282,6 +282,77 @@
       align-items: center;
       flex-wrap: wrap;
     }
+    .stats-filter-panel {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stats-filter-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stats-filter-row-search {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .stats-filter-row-search input[type="search"] {
+      flex: 1;
+      min-width: 160px;
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+    .stats-filter-row-search select,
+    .stats-filter-row select,
+    .stats-filter-row input[type="text"] {
+      min-height: 36px;
+      padding: 6px 9px;
+      font-size: 0.82rem;
+      width: 100%;
+    }
+    .stats-filter-row-search select {
+      width: auto;
+      flex-shrink: 0;
+    }
+    .stats-filter-bottom {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .stats-filter-bottom input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    .stats-filter-reset-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--muted);
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .stats-filter-reset-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
     select, button, input[type="search"], input[type="text"], input[type="password"], input[type="email"], textarea {
       font-family: inherit;
       font-size: 0.9rem;
@@ -1851,17 +1922,40 @@
             <button type="button" class="seg-btn" data-src="web">웹</button>
             <button type="button" class="seg-btn" data-src="android">안드로이드</button>
           </div>
-          <select id="statsSortSelect" aria-label="정렬 및 필터">
-            <option value="no_asc">문항 번호순</option>
-            <option value="most_answered">응답 많은 순</option>
-            <option value="lowest_rate">정답률 낮은 순</option>
-            <option value="answered_only">응답 있는 문항만</option>
-          </select>
-          <input type="search" id="statsSearchInput" placeholder="문항·주제 검색" aria-label="문항 또는 주제 검색" />
           <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
           <button type="button" id="openAiAutoConfigModalBtn" style="background:var(--surface-elevated); color:var(--muted); border:1px solid var(--border); font-weight:600;">⏰ 자동등록 설정</button>
           <button type="button" id="openShuffleModalBtn" style="background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16,185,129,0.35); font-weight:600;">🔀 정답 섞기</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
+        </div>
+        <div class="stats-filter-panel" aria-label="문제 검색 및 필터">
+          <div class="stats-filter-row-search">
+            <input type="search" id="statsSearchInput" placeholder="통합 검색 (번호·문제·주제·보기·해설·작성자)" aria-label="통합 검색" />
+            <select id="statsSortSelect" aria-label="정렬 및 필터">
+              <option value="no_asc">번호 오름차순</option>
+              <option value="no_desc">번호 내림차순</option>
+              <option value="newest">최신 등록순</option>
+              <option value="most_answered">응답 많은 순</option>
+              <option value="lowest_rate">정답률 낮은 순</option>
+              <option value="answered_only">응답 있는 문항만</option>
+            </select>
+          </div>
+          <div class="stats-filter-row">
+            <select id="statsLevelSelect" aria-label="난이도 필터">
+              <option value="">난이도: 전체</option>
+              <option value="하">하</option>
+              <option value="중">중</option>
+              <option value="상">상</option>
+            </select>
+            <select id="statsAuthorSelect" aria-label="작성자 필터">
+              <option value="">작성자: 전체</option>
+              <option value="admin">admin</option>
+              <option value="ai-auto-scheduler">ai-auto-scheduler</option>
+            </select>
+          </div>
+          <div class="stats-filter-bottom">
+            <input type="text" id="statsTopicInput" placeholder="주제 필터 (부분 일치, 예: 주택임대차)" aria-label="주제 필터" />
+            <button type="button" id="statsResetFiltersBtn" class="stats-filter-reset-btn hidden">필터 초기화</button>
+          </div>
         </div>
       </div>
 
@@ -2537,7 +2631,7 @@
         });
       }
       const count = Math.min(QUESTIONS_PER_DAY, bank.length);
-      const startIdx = (day - 1) % bank.length;
+      const startIdx = ((day - 1) * count) % bank.length;
       const list = [];
       for (let slot = 0; slot < count; slot++) {
         const idx = (startIdx + slot) % bank.length;
@@ -3343,6 +3437,10 @@
     const sumUnmatchedNote = document.getElementById("sumUnmatchedNote");
     const statsSortSelect = document.getElementById("statsSortSelect");
     const statsSearchInput = document.getElementById("statsSearchInput");
+    const statsLevelSelect = document.getElementById("statsLevelSelect");
+    const statsAuthorSelect = document.getElementById("statsAuthorSelect");
+    const statsTopicInput = document.getElementById("statsTopicInput");
+    const statsResetFiltersBtn = document.getElementById("statsResetFiltersBtn");
     const refreshStatsBtn = document.getElementById("refreshStatsBtn");
 
     const createForm = document.getElementById("createForm");
@@ -3358,7 +3456,15 @@
     let authMode = "login";
     let statsSource = "all";
     let statsCategory = "all";
+    let statsLevel = "";
+    let statsAuthorKey = "";
+    let statsTopic = "";
+    let statsSearch = "";
     let statsData = null;
+    let statsFilterTimer = null;
+    let statsRequestSeq = 0;
+    const knownStatsLevels = new Set(["하", "중", "상"]);
+    const knownStatsAuthors = new Set(["admin", "ai-auto-scheduler"]);
 
     function translateSupabaseError(raw) {
       const msg = String(raw || "");
@@ -3774,16 +3880,8 @@
         ? ((catBreakdown ? catBreakdown + " · " : "") + "미매칭 " + summary.unmatchedQuestionSubmissions + "건")
         : (catBreakdown || "매칭 이상 없음");
 
-      const sortMode = statsSortSelect.value;
-      const keyword = statsSearchInput.value.trim().toLowerCase();
+      const sortMode = statsSortSelect ? statsSortSelect.value : "no_asc";
       let items = Array.isArray(statsData.questions) ? statsData.questions.slice() : [];
-
-      if (keyword) {
-        items = items.filter(function (item) {
-          const hay = (String(item.no || "") + " " + (item.categoryLabel || "") + " " + (item.topic || "") + " " + (item.q || "")).toLowerCase();
-          return hay.includes(keyword);
-        });
-      }
 
       if (sortMode === "answered_only") {
         items = items.filter(function (item) { return (item.stats?.totalSubmissions || 0) > 0; });
@@ -3800,11 +3898,42 @@
           if (bSub === 0) return -1;
           return (a.stats.correctRate - b.stats.correctRate) || (bSub - aSub);
         });
+      } else if (statsData._usedClientFilterFallback) {
+        const kw = statsSearch.trim().toLowerCase();
+        const tp = statsTopic.trim().toLowerCase();
+        if (kw) {
+          items = items.filter(function (item) {
+            const optsText = Array.isArray(item.options) ? item.options.join(" ") : "";
+            const hay = (String(item.id || "") + " " + String(item.no || "") + " " + (item.categoryLabel || "") + " " + (item.topic || "") + " " + (item.q || "") + " " + optsText + " " + (item.explain || "") + " " + (item.authorKey || "")).toLowerCase();
+            return hay.includes(kw);
+          });
+        }
+        if (tp) {
+          items = items.filter(function (item) { return String(item.topic || "").toLowerCase().includes(tp); });
+        }
+        if (statsLevel) {
+          items = items.filter(function (item) { return String(item.level || "") === statsLevel; });
+        }
+        if (statsAuthorKey) {
+          items = items.filter(function (item) { return String(item.authorKey || "") === statsAuthorKey; });
+        }
+        if (sortMode === "no_desc") {
+          items.sort(function (a, b) { return (Number(b.no) || 0) - (Number(a.no) || 0); });
+        } else if (sortMode === "newest") {
+          items.sort(function (a, b) { return String(b.createdAt || b.no || "").localeCompare(String(a.createdAt || a.no || "")); });
+        }
       }
 
       statsList.innerHTML = "";
       if (items.length === 0) {
-        statsList.innerHTML = '<div class="stats-empty">조건에 해당하는 문항이 없습니다.</div>';
+        const hasFilters = countActiveStatsFilters() > 0;
+        statsList.innerHTML =
+          '<div class="stats-empty" style="display:flex; flex-direction:column; gap:10px; align-items:center;">' +
+            '<span>조건에 해당하는 문항이 없습니다.</span>' +
+            (hasFilters ? '<button type="button" class="stats-filter-reset-btn" id="emptyResetStatsFiltersBtn">필터 초기화</button>' : '') +
+          '</div>';
+        const emptyResetBtn = document.getElementById("emptyResetStatsFiltersBtn");
+        if (emptyResetBtn) emptyResetBtn.addEventListener("click", resetStatsFilters);
         return;
       }
 
@@ -3813,6 +3942,7 @@
         const qSub = st.totalSubmissions || 0;
         const qRate = qSub > 0 ? Number(st.correctRate || 0).toFixed(1) + "%" : "-";
         const catLabel = item.categoryLabel || (item.category === "anyone" ? "누구나 문제" : "필수 문제");
+        const authorBadge = item.authorKey ? (" · 작성 " + esc(item.authorKey)) : "";
         const optRows = (st.optionStats || []).map(function (opt) {
           const pct = Math.max(0, Math.min(100, Number(opt.ratio || 0)));
           const cls = "stat-opt" + (opt.isCorrect ? " is-correct" : "");
@@ -3835,7 +3965,7 @@
         card.innerHTML =
           '<div class="q-manage-head">' +
             '<div class="q-num">' +
-              '<span><span class="q-num-accent">#' + esc(item.no) + '</span> · ' + esc(catLabel) + ' · 복잡도 ' + esc(item.level || "-") + (item.topic ? (" · " + esc(item.topic)) : "") + '</span>' +
+              '<span><span class="q-num-accent">#' + esc(item.no) + '</span> · ' + esc(catLabel) + ' · 난이도 ' + esc(item.level || "-") + (item.topic ? (" · " + esc(item.topic)) : "") + authorBadge + '</span>' +
               '<span>응답 ' + qSub + '건 · 정답률 ' + qRate + '</span>' +
             '</div>' +
             '<div class="q-manage-actions">' +
@@ -4083,27 +4213,142 @@
       });
     }
 
+    function countActiveStatsFilters() {
+      let count = 0;
+      if (statsCategory && statsCategory !== "all") count += 1;
+      if (statsSource && statsSource !== "all") count += 1;
+      if (statsSearch.trim()) count += 1;
+      if (statsTopic.trim()) count += 1;
+      if (statsLevel) count += 1;
+      if (statsAuthorKey) count += 1;
+      if (statsSortSelect && statsSortSelect.value !== "no_asc") count += 1;
+      return count;
+    }
+
+    function updateStatsFilterResetBtn() {
+      if (!statsResetFiltersBtn) return;
+      statsResetFiltersBtn.classList.toggle("hidden", countActiveStatsFilters() === 0);
+    }
+
+    function syncStatsDynamicOptions(questions) {
+      if (!Array.isArray(questions)) return;
+      let levelsChanged = false;
+      let authorsChanged = false;
+      questions.forEach(function (item) {
+        if (item && item.level) {
+          const lv = String(item.level).trim();
+          if (lv && !knownStatsLevels.has(lv)) {
+            knownStatsLevels.add(lv);
+            levelsChanged = true;
+          }
+        }
+        if (item && item.authorKey) {
+          const ak = String(item.authorKey).trim();
+          if (ak && !knownStatsAuthors.has(ak)) {
+            knownStatsAuthors.add(ak);
+            authorsChanged = true;
+          }
+        }
+      });
+      if (levelsChanged && statsLevelSelect) {
+        const cur = statsLevelSelect.value;
+        statsLevelSelect.innerHTML = '<option value="">난이도: 전체</option>' +
+          Array.from(knownStatsLevels).map(function (lv) {
+            return '<option value="' + esc(lv) + '">' + esc(lv) + '</option>';
+          }).join("");
+        statsLevelSelect.value = cur;
+      }
+      if (authorsChanged && statsAuthorSelect) {
+        const cur = statsAuthorSelect.value;
+        statsAuthorSelect.innerHTML = '<option value="">작성자: 전체</option>' +
+          Array.from(knownStatsAuthors).map(function (ak) {
+            return '<option value="' + esc(ak) + '">' + esc(ak) + '</option>';
+          }).join("");
+        statsAuthorSelect.value = cur;
+      }
+    }
+
+    function resetStatsFilters() {
+      statsCategory = "all";
+      statsSource = "all";
+      statsLevel = "";
+      statsAuthorKey = "";
+      statsTopic = "";
+      statsSearch = "";
+      if (statsSearchInput) statsSearchInput.value = "";
+      if (statsTopicInput) statsTopicInput.value = "";
+      if (statsLevelSelect) statsLevelSelect.value = "";
+      if (statsAuthorSelect) statsAuthorSelect.value = "";
+      if (statsSortSelect) statsSortSelect.value = "no_asc";
+      document.querySelectorAll("[data-scat]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-scat") === "all");
+      });
+      document.querySelectorAll("[data-src]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-src") === "all");
+      });
+      updateStatsFilterResetBtn();
+      loadStats();
+    }
+
+    function scheduleStatsReload() {
+      updateStatsFilterResetBtn();
+      if (statsFilterTimer) clearTimeout(statsFilterTimer);
+      statsFilterTimer = setTimeout(function () {
+        statsFilterTimer = null;
+        loadStats();
+      }, 280);
+    }
+
+    function buildAdminQuestionsQueryParams() {
+      const sortVal = statsSortSelect ? statsSortSelect.value : "no_asc";
+      const serverSort = (sortVal === "no_desc" || sortVal === "newest") ? sortVal : "no_asc";
+      const params = new URLSearchParams();
+      params.set("includeStats", "true");
+      params.set("category", statsCategory || "all");
+      params.set("source", statsSource || "all");
+      params.set("sort", serverSort);
+      if (statsSearch.trim()) params.set("search", statsSearch.trim());
+      if (statsTopic.trim()) params.set("topic", statsTopic.trim());
+      if (statsLevel) params.set("level", statsLevel);
+      if (statsAuthorKey) params.set("authorKey", statsAuthorKey);
+      return params.toString();
+    }
+
     async function loadStats() {
       if (!isAdminUser()) return;
+      const reqSeq = ++statsRequestSeq;
+      updateStatsFilterResetBtn();
       statsStatusLabel.textContent = "문제 목록 및 통계를 불러오는 중...";
       refreshStatsBtn.disabled = true;
       try {
-        const url = STATS_URL +
-          "?category=" + encodeURIComponent(statsCategory) +
-          "&source=" + encodeURIComponent(statsSource);
-        const r = await fetch(url, { cache: "no-store", headers: getAuthHeaders() });
+        const primaryUrl = ADMIN_QUESTION_URL + "?" + buildAdminQuestionsQueryParams();
+        let r = await fetch(primaryUrl, { cache: "no-store", headers: getAuthHeaders() });
+        let usedFallback = false;
+        if (r.status === 404 || r.status === 405 || r.status === 501) {
+          usedFallback = true;
+          const fallbackUrl = STATS_URL +
+            "?category=" + encodeURIComponent(statsCategory) +
+            "&source=" + encodeURIComponent(statsSource);
+          r = await fetch(fallbackUrl, { cache: "no-store", headers: getAuthHeaders() });
+        }
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         if (!d || !d.ok) throw new Error((d && d.error) || "응답 오류");
+        if (reqSeq !== statsRequestSeq) return;
+        d._usedClientFilterFallback = usedFallback;
         statsData = d;
-        statsStatusLabel.textContent = "문제 관리 API 연동됨 · 조회 문항 " + (d.total || 0) + "개 / 누적 답변 " + (d.summary?.totalSubmissions || 0) + "건";
+        syncStatsDynamicOptions(d.questions);
+        const activeFilterCnt = countActiveStatsFilters();
+        const filterPrefix = activeFilterCnt > 0 ? ("필터 " + activeFilterCnt + "개 적용 · ") : "";
+        statsStatusLabel.textContent = filterPrefix + "조회 문항 " + (d.total || 0) + "개 / 누적 답변 " + (d.summary?.totalSubmissions || 0) + "건";
         renderStats();
         loadAutoConfig();
       } catch (e) {
+        if (reqSeq !== statsRequestSeq) return;
         statsStatusLabel.textContent = "문제 목록 로드 실패 (" + e.message + ")";
         statsList.innerHTML = '<div class="stats-empty">문항 목록을 불러오지 못했습니다. (' + esc(e.message) + ')</div>';
       } finally {
-        refreshStatsBtn.disabled = false;
+        if (reqSeq === statsRequestSeq) refreshStatsBtn.disabled = false;
       }
     }
 
@@ -4911,8 +5156,62 @@
       });
     }
 
-    statsSortSelect.addEventListener("change", renderStats);
-    statsSearchInput.addEventListener("input", renderStats);
+    if (statsSortSelect) {
+      statsSortSelect.addEventListener("change", function () {
+        const v = statsSortSelect.value;
+        updateStatsFilterResetBtn();
+        if (v === "no_asc" || v === "no_desc" || v === "newest") {
+          loadStats();
+        } else {
+          renderStats();
+        }
+      });
+    }
+    if (statsSearchInput) {
+      statsSearchInput.addEventListener("input", function () {
+        statsSearch = statsSearchInput.value;
+        scheduleStatsReload();
+      });
+      statsSearchInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (statsFilterTimer) clearTimeout(statsFilterTimer);
+          statsSearch = statsSearchInput.value;
+          loadStats();
+        }
+      });
+    }
+    if (statsTopicInput) {
+      statsTopicInput.addEventListener("input", function () {
+        statsTopic = statsTopicInput.value;
+        scheduleStatsReload();
+      });
+      statsTopicInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (statsFilterTimer) clearTimeout(statsFilterTimer);
+          statsTopic = statsTopicInput.value;
+          loadStats();
+        }
+      });
+    }
+    if (statsLevelSelect) {
+      statsLevelSelect.addEventListener("change", function () {
+        statsLevel = statsLevelSelect.value;
+        updateStatsFilterResetBtn();
+        loadStats();
+      });
+    }
+    if (statsAuthorSelect) {
+      statsAuthorSelect.addEventListener("change", function () {
+        statsAuthorKey = statsAuthorSelect.value;
+        updateStatsFilterResetBtn();
+        loadStats();
+      });
+    }
+    if (statsResetFiltersBtn) {
+      statsResetFiltersBtn.addEventListener("click", resetStatsFilters);
+    }
     refreshStatsBtn.addEventListener("click", loadStats);
 
     const quickCreateAnyoneBtnEl = document.getElementById("quickCreateAnyoneBtn");
