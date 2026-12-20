@@ -336,22 +336,22 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       flex-wrap: wrap;
       margin-bottom: 8px;
     }
     .q-card-meta-row select {
       min-height: 28px;
-      padding: 3px 6px;
-      font-size: 0.78rem;
+      padding: 3px 5px;
+      font-size: 0.76rem;
       border-radius: 8px;
       width: auto;
-      max-width: 132px;
+      max-width: 96px;
     }
     .q-card-score-wrap {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       margin-left: auto;
       flex-shrink: 0;
     }
@@ -366,10 +366,10 @@
     .wrong-note-trigger-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       min-height: 28px;
-      padding: 3px 8px;
-      font-size: 0.76rem;
+      padding: 3px 7px;
+      font-size: 0.74rem;
       font-weight: 600;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -416,10 +416,10 @@
     .fav-toggle-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       min-height: 28px;
-      padding: 3px 8px;
-      font-size: 0.76rem;
+      padding: 3px 7px;
+      font-size: 0.74rem;
       font-weight: 700;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -442,10 +442,10 @@
     .fav-count-badge {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       min-height: 28px;
-      padding: 3px 8px;
-      font-size: 0.76rem;
+      padding: 3px 7px;
+      font-size: 0.74rem;
       font-weight: 600;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -1088,6 +1088,170 @@
     @media (max-width: 540px) {
       .stats-summary { grid-template-columns: 1fr; gap: 8px; }
     }
+    .comment-trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      min-height: 28px;
+      padding: 3px 7px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .comment-trigger-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .comment-trigger-btn.has-comments {
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .comment-count-num {
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+    .comments-list-scroll {
+      flex: 1;
+      min-height: 120px;
+      max-height: 48vh;
+      overflow-y: auto;
+      padding-right: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .comment-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .comment-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .comment-author-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .comment-author-name {
+      color: var(--text-strong);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .comment-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .comment-body {
+      font-size: 0.87rem;
+      line-height: 1.5;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .comment-actions {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .comment-link-btn {
+      background: transparent;
+      border: none;
+      padding: 2px 4px;
+      min-height: 24px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .comment-link-btn:hover {
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .comment-link-btn.danger:hover,
+    .comment-link-btn.confirm-danger {
+      color: var(--bad-text);
+      background: var(--bad-bg);
+    }
+    .comment-replies {
+      margin-top: 8px;
+      margin-left: 12px;
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .comment-reply-item {
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+    }
+    .comment-composer {
+      flex-shrink: 0;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .comment-reply-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      font-size: 0.76rem;
+      color: var(--text);
+    }
+    .comment-composer-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .comment-composer-row textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      max-height: 110px;
+      resize: vertical;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+      line-height: 1.4;
+    }
+    .comment-composer-row button[type="submit"] {
+      flex-shrink: 0;
+      min-height: 44px;
+      padding: 0 14px;
+      white-space: nowrap;
+    }
     .auth-loading-overlay {
       position: fixed;
       inset: 0;
@@ -1259,6 +1423,7 @@
           <div id="scoreWrongGroup" class="q-card-score-wrap">
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
             <span id="cardFavSlot" style="display:inline-flex; align-items:center;"></span>
+            <span id="cardCommentSlot" style="display:inline-flex; align-items:center;"></span>
           </div>
         </div>
         <div id="sourceLabel" class="hidden"></div>
@@ -1683,6 +1848,37 @@
   </div>
 </div>
 
+<div id="commentsModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="질문 및 의견">
+  <div class="center-modal" style="display:flex; flex-direction:column; max-height:86vh;">
+    <div class="top-row" style="margin-bottom:12px; flex-shrink:0; flex-wrap:nowrap;">
+      <div style="min-width:0; display:flex; align-items:baseline; gap:6px;">
+        <strong style="white-space:nowrap;">질문·의견</strong>
+        <span id="commentsModalSubtitle" style="font-size:0.78rem; color:var(--muted); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+      </div>
+      <button type="button" class="icon-close-btn" id="closeCommentsModalBtn" title="닫기" aria-label="의견 창 닫기">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="commentsList" class="comments-list-scroll">
+      <div class="stats-empty" style="padding:24px 14px;">의견을 불러오는 중...</div>
+    </div>
+    <form id="commentForm" class="comment-composer">
+      <div id="commentReplyBanner" class="comment-reply-banner hidden">
+        <span id="commentReplyBannerText" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <button type="button" class="comment-link-btn" id="cancelReplyBtn" style="flex-shrink:0; color:var(--primary);">취소</button>
+      </div>
+      <div id="commentAuthorWrap" class="hidden">
+        <input type="text" id="commentAuthorName" maxlength="30" placeholder="표시 이름 (비워두면 익명)" aria-label="작성자 이름" style="width:100%; min-height:36px; padding:6px 10px; font-size:0.84rem;" />
+      </div>
+      <div class="comment-composer-row">
+        <textarea id="commentContent" rows="2" maxlength="1000" placeholder="문제나 해설에 대한 질문·의견을 남겨 주세요." aria-label="의견 내용" required></textarea>
+        <button type="submit" class="btn-primary" id="commentSubmitBtn">등록</button>
+      </div>
+      <div id="commentFeedback" class="hidden"></div>
+    </form>
+  </div>
+</div>
+
 <div id="aiAutoConfigModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="AI 자동 문제 등록 스케줄러">
   <div class="center-modal">
     <div class="top-row" style="margin-bottom:12px;">
@@ -1906,7 +2102,7 @@
     for (let i = 1; i <= 365; i++) {
       const op = document.createElement("option");
       op.value = String(i);
-      op.textContent = i === todayDay ? "Day " + i + " (오늘)" : "Day " + i;
+      op.textContent = i === todayDay ? i + "(오늘)" : String(i);
       daySelect.appendChild(op);
     }
 
@@ -2444,6 +2640,24 @@
         }
       }
 
+      const commentEntryCache = questionCommentsCache[qFavId];
+      const commentBtnCountText = commentEntryCache && commentEntryCache.count > 0 ? ('<span class="comment-count-num">' + commentEntryCache.count + '</span>') : '';
+      const commentBtnCls = "comment-trigger-btn" + (commentEntryCache && commentEntryCache.count > 0 ? " has-comments" : "");
+      const commentIconSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+      const cardCommentSlot = document.getElementById("cardCommentSlot");
+      if (cardCommentSlot) {
+        cardCommentSlot.innerHTML =
+          '<button type="button" class="' + commentBtnCls + '" id="cardCommentBtn" data-comment-qid="' + esc(qFavId) + '" aria-label="질문 및 의견 보기" title="의견 보기">' +
+            commentIconSvg + '<span>의견</span>' + commentBtnCountText +
+          '</button>';
+        const slotCommentBtn = cardCommentSlot.querySelector("#cardCommentBtn");
+        if (slotCommentBtn) {
+          slotCommentBtn.addEventListener("click", function () {
+            openCommentsModal(qFavId, entry.no);
+          });
+        }
+      }
+
       if (setGraded) {
         let correctTotal = 0;
         let wrongAttempted = 0;
@@ -2549,6 +2763,10 @@
       });
 
       quizList.appendChild(card);
+
+      if (qFavId && (!commentEntryCache || !commentEntryCache.loaded)) {
+        fetchQuestionComments(qFavId, false);
+      }
 
       if (gradeWarningMsg && !setGraded && isLast) {
         const warnBox = document.createElement("div");
@@ -4341,6 +4559,379 @@
         wrongNotes = [];
         writeStorage(WRONG_KEY, wrongNotes);
         renderWrong();
+      });
+    }
+
+    const COMMENTS_DELETE_BASE_URL = API_BASE + "/api/comments";
+    const questionCommentsCache = {};
+    const commentsModal = document.getElementById("commentsModal");
+    const closeCommentsModalBtn = document.getElementById("closeCommentsModalBtn");
+    const commentsModalSubtitle = document.getElementById("commentsModalSubtitle");
+    const commentsListEl = document.getElementById("commentsList");
+    const commentForm = document.getElementById("commentForm");
+    const commentReplyBanner = document.getElementById("commentReplyBanner");
+    const commentReplyBannerText = document.getElementById("commentReplyBannerText");
+    const cancelReplyBtn = document.getElementById("cancelReplyBtn");
+    const commentAuthorWrap = document.getElementById("commentAuthorWrap");
+    const commentAuthorNameInput = document.getElementById("commentAuthorName");
+    const commentContentInput = document.getElementById("commentContent");
+    const commentSubmitBtn = document.getElementById("commentSubmitBtn");
+    const commentFeedbackEl = document.getElementById("commentFeedback");
+
+    let activeCommentQid = "";
+    let activeCommentQNo = null;
+    let replyParentId = null;
+    let pendingDeleteCommentId = null;
+
+    function getCurrentUserSub() {
+      if (authSession && authSession.user && authSession.user.id) {
+        return String(authSession.user.id);
+      }
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      const payload = parseJwtPayload(token);
+      return payload && payload.sub ? String(payload.sub) : "";
+    }
+
+    function getCurrentUserDisplayName() {
+      const user = authSession && authSession.user ? authSession.user : null;
+      if (!user) return "";
+      const nick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
+      if (nick) return nick;
+      if (user.email) return String(user.email).split("@")[0];
+      return "회원";
+    }
+
+    function countCommentsTree(list) {
+      if (!Array.isArray(list)) return 0;
+      let total = 0;
+      list.forEach(function (c) {
+        total += 1;
+        if (Array.isArray(c.replies) && c.replies.length > 0) {
+          total += countCommentsTree(c.replies);
+        }
+      });
+      return total;
+    }
+
+    function formatCommentTime(raw) {
+      if (!raw) return "";
+      const normalized = String(raw).indexOf("T") === -1 ? String(raw).replace(" ", "T") + "Z" : String(raw);
+      const d = new Date(normalized);
+      if (isNaN(d.getTime())) return String(raw);
+      return d.toLocaleString("ko-KR", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+
+    function updateCardCommentButtonCount(qid) {
+      const btn = document.getElementById("cardCommentBtn");
+      if (!btn || btn.getAttribute("data-comment-qid") !== String(qid)) return;
+      const entry = questionCommentsCache[qid];
+      const cnt = entry ? entry.count : 0;
+      btn.classList.toggle("has-comments", cnt > 0);
+      const iconSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+      btn.innerHTML = iconSvg + '<span>의견</span>' + (cnt > 0 ? ('<span class="comment-count-num">' + cnt + '</span>') : '');
+    }
+
+    function updateCommentsSubtitle() {
+      if (!commentsModalSubtitle) return;
+      const entry = questionCommentsCache[activeCommentQid];
+      const cnt = entry && entry.loaded ? entry.count : null;
+      const parts = [];
+      if (activeCommentQNo !== null && activeCommentQNo !== undefined) {
+        parts.push("#" + activeCommentQNo);
+      }
+      if (cnt !== null) {
+        parts.push(cnt + "건");
+      }
+      commentsModalSubtitle.textContent = parts.join(" · ");
+    }
+
+    function showCommentFeedback(type, msg) {
+      if (!commentFeedbackEl) return;
+      if (!msg) {
+        commentFeedbackEl.className = "hidden";
+        commentFeedbackEl.textContent = "";
+        return;
+      }
+      commentFeedbackEl.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      commentFeedbackEl.textContent = msg;
+    }
+
+    function setReplyTarget(parentId, authorName) {
+      replyParentId = parentId || null;
+      if (commentReplyBanner && commentReplyBannerText) {
+        if (replyParentId) {
+          commentReplyBannerText.textContent = (authorName || "작성자") + "님에게 답글 작성 중";
+          commentReplyBanner.classList.remove("hidden");
+          if (commentContentInput) commentContentInput.focus();
+        } else {
+          commentReplyBanner.classList.add("hidden");
+          commentReplyBannerText.textContent = "";
+        }
+      }
+    }
+
+    function canDeleteComment(comment) {
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      if (!token || !comment) return false;
+      if (isAdminUser()) return true;
+      const sub = getCurrentUserSub();
+      return Boolean(sub && comment.userKey && String(comment.userKey) === sub);
+    }
+
+    function renderCommentNode(comment, isReply) {
+      const itemCls = isReply ? "comment-reply-item" : "comment-item";
+      const authorLabel = comment.authorName || "익명";
+      const timeLabel = formatCommentTime(comment.createdAt);
+      const deletable = canDeleteComment(comment);
+      const isPendingDel = pendingDeleteCommentId === Number(comment.id);
+
+      let deleteHtml = "";
+      if (deletable) {
+        if (isPendingDel) {
+          deleteHtml =
+            '<button type="button" class="comment-link-btn confirm-danger" data-del-confirm="' + esc(comment.id) + '">삭제 확인</button>' +
+            '<button type="button" class="comment-link-btn" data-del-cancel="1">취소</button>';
+        } else {
+          deleteHtml = '<button type="button" class="comment-link-btn danger" data-del-ask="' + esc(comment.id) + '">삭제</button>';
+        }
+      }
+
+      const repliesHtml = (Array.isArray(comment.replies) && comment.replies.length > 0)
+        ? ('<div class="comment-replies">' + comment.replies.map(function (r) { return renderCommentNode(r, true); }).join("") + '</div>')
+        : "";
+
+      return (
+        '<div class="' + itemCls + '">' +
+          '<div class="comment-item-head">' +
+            '<div class="comment-author-meta"><span class="comment-author-name">' + esc(authorLabel) + '</span></div>' +
+            '<span class="comment-time">' + esc(timeLabel) + '</span>' +
+          '</div>' +
+          '<div class="comment-body">' + esc(comment.content) + '</div>' +
+          '<div class="comment-actions">' +
+            '<button type="button" class="comment-link-btn" data-reply-id="' + esc(comment.id) + '" data-reply-author="' + esc(authorLabel) + '">답글</button>' +
+            deleteHtml +
+          '</div>' +
+          repliesHtml +
+        '</div>'
+      );
+    }
+
+    function renderCommentsModalBody() {
+      if (!commentsListEl) return;
+      const entry = questionCommentsCache[activeCommentQid];
+      if (!entry || entry.loading) {
+        commentsListEl.innerHTML = '<div class="stats-empty" style="padding:24px 14px;">의견을 불러오는 중...</div>';
+        return;
+      }
+      if (entry.error) {
+        commentsListEl.innerHTML =
+          '<div class="stats-empty" style="padding:22px 14px; display:flex; flex-direction:column; gap:10px; align-items:center;">' +
+            '<span style="color:var(--bad-text);">' + esc(entry.error) + '</span>' +
+            '<button type="button" class="btn-sm" id="retryLoadCommentsBtn">다시 불러오기</button>' +
+          '</div>';
+        const retryBtn = document.getElementById("retryLoadCommentsBtn");
+        if (retryBtn) {
+          retryBtn.addEventListener("click", function () { fetchQuestionComments(activeCommentQid, true); });
+        }
+        return;
+      }
+      if (!Array.isArray(entry.comments) || entry.comments.length === 0) {
+        commentsListEl.innerHTML = '<div class="stats-empty" style="padding:28px 14px;">아직 등록된 의견이 없습니다. 첫 의견을 남겨 보세요.</div>';
+        return;
+      }
+      commentsListEl.innerHTML = entry.comments.map(function (c) { return renderCommentNode(c, false); }).join("");
+
+      commentsListEl.querySelectorAll("[data-reply-id]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          setReplyTarget(Number(btn.getAttribute("data-reply-id")), btn.getAttribute("data-reply-author") || "");
+        });
+      });
+      commentsListEl.querySelectorAll("[data-del-ask]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          pendingDeleteCommentId = Number(btn.getAttribute("data-del-ask"));
+          renderCommentsModalBody();
+        });
+      });
+      commentsListEl.querySelectorAll("[data-del-cancel]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          pendingDeleteCommentId = null;
+          renderCommentsModalBody();
+        });
+      });
+      commentsListEl.querySelectorAll("[data-del-confirm]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          deleteCommentById(Number(btn.getAttribute("data-del-confirm")));
+        });
+      });
+    }
+
+    async function fetchQuestionComments(qid, force) {
+      if (!qid) return;
+      const existing = questionCommentsCache[qid];
+      if (!force && existing && (existing.loaded || existing.loading)) {
+        return;
+      }
+      questionCommentsCache[qid] = {
+        loaded: false,
+        loading: true,
+        error: "",
+        comments: existing ? existing.comments : [],
+        count: existing ? existing.count : 0,
+      };
+      if (commentsModal && commentsModal.classList.contains("open") && activeCommentQid === qid) {
+        renderCommentsModalBody();
+      }
+      try {
+        const res = await fetch(
+          API_BASE + "/api/questions/" + encodeURIComponent(qid) + "/comments",
+          { method: "GET", cache: "no-store", headers: getAuthHeaders() }
+        );
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        const list = Array.isArray(data.comments) ? data.comments : [];
+        questionCommentsCache[qid] = {
+          loaded: true,
+          loading: false,
+          error: "",
+          comments: list,
+          count: countCommentsTree(list),
+        };
+      } catch (err) {
+        questionCommentsCache[qid] = {
+          loaded: false,
+          loading: false,
+          error: "의견을 불러오지 못했습니다 (" + (err && err.message ? err.message : "오류") + ")",
+          comments: [],
+          count: 0,
+        };
+      }
+      updateCardCommentButtonCount(qid);
+      if (commentsModal && commentsModal.classList.contains("open") && activeCommentQid === qid) {
+        updateCommentsSubtitle();
+        renderCommentsModalBody();
+      }
+    }
+
+    async function deleteCommentById(commentId) {
+      if (!commentId || !activeCommentQid) return;
+      showCommentFeedback("", "");
+      try {
+        const res = await fetch(
+          COMMENTS_DELETE_BASE_URL + "/" + encodeURIComponent(String(commentId)),
+          { method: "DELETE", headers: getAuthHeaders() }
+        );
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        pendingDeleteCommentId = null;
+        if (replyParentId === commentId) {
+          setReplyTarget(null, "");
+        }
+        await fetchQuestionComments(activeCommentQid, true);
+        showCommentFeedback("ok", "의견이 삭제되었습니다.");
+      } catch (err) {
+        pendingDeleteCommentId = null;
+        renderCommentsModalBody();
+        showCommentFeedback("err", "삭제 실패: " + (err && err.message ? err.message : "오류"));
+      }
+    }
+
+    function openCommentsModal(qid, qNo) {
+      if (!commentsModal || !qid) return;
+      activeCommentQid = String(qid);
+      activeCommentQNo = qNo;
+      pendingDeleteCommentId = null;
+      setReplyTarget(null, "");
+      showCommentFeedback("", "");
+      const isLoggedIn = Boolean(authSession && authSession.user);
+      if (commentAuthorWrap) {
+        commentAuthorWrap.classList.toggle("hidden", isLoggedIn);
+      }
+      updateCommentsSubtitle();
+      renderCommentsModalBody();
+      commentsModal.classList.add("open");
+      fetchQuestionComments(activeCommentQid, true);
+    }
+
+    function closeCommentsModal() {
+      if (!commentsModal) return;
+      commentsModal.classList.remove("open");
+      pendingDeleteCommentId = null;
+      setReplyTarget(null, "");
+      showCommentFeedback("", "");
+    }
+
+    if (closeCommentsModalBtn) closeCommentsModalBtn.addEventListener("click", closeCommentsModal);
+    if (commentsModal) {
+      commentsModal.addEventListener("click", function (e) {
+        if (e.target === commentsModal) closeCommentsModal();
+      });
+    }
+    if (cancelReplyBtn) {
+      cancelReplyBtn.addEventListener("click", function () {
+        setReplyTarget(null, "");
+      });
+    }
+    if (commentForm) {
+      commentForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (!activeCommentQid) return;
+        const content = commentContentInput ? commentContentInput.value.trim() : "";
+        if (!content) {
+          showCommentFeedback("err", "의견 내용을 입력해 주세요.");
+          return;
+        }
+        const isLoggedIn = Boolean(authSession && authSession.user);
+        const body = { content: content };
+        if (replyParentId !== null) {
+          body.parentId = replyParentId;
+        }
+        if (isLoggedIn) {
+          body.authorName = getCurrentUserDisplayName();
+        } else {
+          const guestName = commentAuthorNameInput ? commentAuthorNameInput.value.trim() : "";
+          body.authorName = guestName || "익명";
+          body.userKey = getOrCreateUserKey();
+        }
+
+        if (commentSubmitBtn) {
+          commentSubmitBtn.disabled = true;
+          commentSubmitBtn.textContent = "등록 중...";
+        }
+        showCommentFeedback("", "");
+        try {
+          const res = await fetch(
+            API_BASE + "/api/questions/" + encodeURIComponent(activeCommentQid) + "/comments",
+            {
+              method: "POST",
+              headers: getAuthHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify(body),
+            }
+          );
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || data.ok === false) {
+            throw new Error(data.error || ("HTTP " + res.status));
+          }
+          if (commentContentInput) commentContentInput.value = "";
+          setReplyTarget(null, "");
+          await fetchQuestionComments(activeCommentQid, true);
+          showCommentFeedback("ok", "의견이 등록되었습니다.");
+        } catch (err) {
+          showCommentFeedback("err", "등록 실패: " + (err && err.message ? err.message : "오류"));
+        } finally {
+          if (commentSubmitBtn) {
+            commentSubmitBtn.disabled = false;
+            commentSubmitBtn.textContent = "등록";
+          }
+        }
       });
     }
 
