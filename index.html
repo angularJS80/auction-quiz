@@ -1252,6 +1252,27 @@
       padding: 0 14px;
       white-space: nowrap;
     }
+    .comment-login-notice {
+      flex-shrink: 0;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .comment-login-notice .btn-primary {
+      min-height: 34px;
+      padding: 0 14px;
+      font-size: 0.8rem;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
     .auth-loading-overlay {
       position: fixed;
       inset: 0;
@@ -1862,13 +1883,10 @@
     <div id="commentsList" class="comments-list-scroll">
       <div class="stats-empty" style="padding:24px 14px;">의견을 불러오는 중...</div>
     </div>
-    <form id="commentForm" class="comment-composer">
+    <form id="commentForm" class="comment-composer hidden">
       <div id="commentReplyBanner" class="comment-reply-banner hidden">
         <span id="commentReplyBannerText" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
         <button type="button" class="comment-link-btn" id="cancelReplyBtn" style="flex-shrink:0; color:var(--primary);">취소</button>
-      </div>
-      <div id="commentAuthorWrap" class="hidden">
-        <input type="text" id="commentAuthorName" maxlength="30" placeholder="표시 이름 (비워두면 익명)" aria-label="작성자 이름" style="width:100%; min-height:36px; padding:6px 10px; font-size:0.84rem;" />
       </div>
       <div class="comment-composer-row">
         <textarea id="commentContent" rows="2" maxlength="1000" placeholder="문제나 해설에 대한 질문·의견을 남겨 주세요." aria-label="의견 내용" required></textarea>
@@ -1876,6 +1894,10 @@
       </div>
       <div id="commentFeedback" class="hidden"></div>
     </form>
+    <div id="commentLoginNotice" class="comment-login-notice hidden">
+      <span>의견·답글 작성은 로그인 후 이용할 수 있습니다.</span>
+      <button type="button" class="btn-primary" id="commentGoLoginBtn">로그인</button>
+    </div>
   </div>
 </div>
 
@@ -3039,6 +3061,9 @@
       }
 
       syncFavoritesFromAuthSession();
+      if (typeof syncCommentComposerAuth === "function") {
+        syncCommentComposerAuth();
+      }
       if (!user && quizCategory === "favorites") {
         selectQuizCategory("essential");
       } else if (Array.isArray(bank) && bank.length > 0) {
@@ -4569,14 +4594,30 @@
     const commentsModalSubtitle = document.getElementById("commentsModalSubtitle");
     const commentsListEl = document.getElementById("commentsList");
     const commentForm = document.getElementById("commentForm");
+    const commentLoginNotice = document.getElementById("commentLoginNotice");
+    const commentGoLoginBtn = document.getElementById("commentGoLoginBtn");
     const commentReplyBanner = document.getElementById("commentReplyBanner");
     const commentReplyBannerText = document.getElementById("commentReplyBannerText");
     const cancelReplyBtn = document.getElementById("cancelReplyBtn");
-    const commentAuthorWrap = document.getElementById("commentAuthorWrap");
-    const commentAuthorNameInput = document.getElementById("commentAuthorName");
     const commentContentInput = document.getElementById("commentContent");
     const commentSubmitBtn = document.getElementById("commentSubmitBtn");
     const commentFeedbackEl = document.getElementById("commentFeedback");
+
+    function isCommentAuthReady() {
+      return Boolean(authSession && authSession.user && authSession.access_token);
+    }
+
+    function syncCommentComposerAuth() {
+      const loggedIn = isCommentAuthReady();
+      if (commentForm) commentForm.classList.toggle("hidden", !loggedIn);
+      if (commentLoginNotice) commentLoginNotice.classList.toggle("hidden", loggedIn);
+      if (!loggedIn) {
+        setReplyTarget(null, "");
+      }
+      if (commentsModal && commentsModal.classList.contains("open") && activeCommentQid) {
+        renderCommentsModalBody();
+      }
+    }
 
     let activeCommentQid = "";
     let activeCommentQNo = null;
@@ -4705,6 +4746,15 @@
         ? ('<div class="comment-replies">' + comment.replies.map(function (r) { return renderCommentNode(r, true); }).join("") + '</div>')
         : "";
 
+      const canReply = isCommentAuthReady();
+      const replyHtml = canReply
+        ? ('<button type="button" class="comment-link-btn" data-reply-id="' + esc(comment.id) + '" data-reply-author="' + esc(authorLabel) + '">답글</button>')
+        : "";
+      const actionsInner = replyHtml + deleteHtml;
+      const actionsHtml = actionsInner
+        ? ('<div class="comment-actions">' + actionsInner + '</div>')
+        : "";
+
       return (
         '<div class="' + itemCls + '">' +
           '<div class="comment-item-head">' +
@@ -4712,10 +4762,7 @@
             '<span class="comment-time">' + esc(timeLabel) + '</span>' +
           '</div>' +
           '<div class="comment-body">' + esc(comment.content) + '</div>' +
-          '<div class="comment-actions">' +
-            '<button type="button" class="comment-link-btn" data-reply-id="' + esc(comment.id) + '" data-reply-author="' + esc(authorLabel) + '">답글</button>' +
-            deleteHtml +
-          '</div>' +
+          actionsHtml +
           repliesHtml +
         '</div>'
       );
@@ -4741,7 +4788,10 @@
         return;
       }
       if (!Array.isArray(entry.comments) || entry.comments.length === 0) {
-        commentsListEl.innerHTML = '<div class="stats-empty" style="padding:28px 14px;">아직 등록된 의견이 없습니다. 첫 의견을 남겨 보세요.</div>';
+        const emptyMsg = isCommentAuthReady()
+          ? "아직 등록된 의견이 없습니다. 첫 의견을 남겨 보세요."
+          : "아직 등록된 의견이 없습니다.";
+        commentsListEl.innerHTML = '<div class="stats-empty" style="padding:28px 14px;">' + emptyMsg + '</div>';
         return;
       }
       commentsListEl.innerHTML = entry.comments.map(function (c) { return renderCommentNode(c, false); }).join("");
@@ -4851,10 +4901,7 @@
       pendingDeleteCommentId = null;
       setReplyTarget(null, "");
       showCommentFeedback("", "");
-      const isLoggedIn = Boolean(authSession && authSession.user);
-      if (commentAuthorWrap) {
-        commentAuthorWrap.classList.toggle("hidden", isLoggedIn);
-      }
+      syncCommentComposerAuth();
       updateCommentsSubtitle();
       renderCommentsModalBody();
       commentsModal.classList.add("open");
@@ -4880,26 +4927,33 @@
         setReplyTarget(null, "");
       });
     }
+    if (commentGoLoginBtn) {
+      commentGoLoginBtn.addEventListener("click", function () {
+        closeCommentsModal();
+        setAuthMode("login");
+        switchMode("auth");
+      });
+    }
     if (commentForm) {
       commentForm.addEventListener("submit", async function (e) {
         e.preventDefault();
         if (!activeCommentQid) return;
+        if (!isCommentAuthReady()) {
+          showCommentFeedback("err", "로그인 후 의견을 등록할 수 있습니다.");
+          syncCommentComposerAuth();
+          return;
+        }
         const content = commentContentInput ? commentContentInput.value.trim() : "";
         if (!content) {
           showCommentFeedback("err", "의견 내용을 입력해 주세요.");
           return;
         }
-        const isLoggedIn = Boolean(authSession && authSession.user);
-        const body = { content: content };
+        const body = {
+          content: content,
+          authorName: getCurrentUserDisplayName(),
+        };
         if (replyParentId !== null) {
           body.parentId = replyParentId;
-        }
-        if (isLoggedIn) {
-          body.authorName = getCurrentUserDisplayName();
-        } else {
-          const guestName = commentAuthorNameInput ? commentAuthorNameInput.value.trim() : "";
-          body.authorName = guestName || "익명";
-          body.userKey = getOrCreateUserKey();
         }
 
         if (commentSubmitBtn) {
