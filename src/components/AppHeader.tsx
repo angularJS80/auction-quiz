@@ -75,7 +75,7 @@ export function AppHeader({
               </select>
             </label>
             <div className="day-picker" aria-label="퀴즈 일차 선택">
-              <button type="button" onClick={() => onDayChange(day - 1)} disabled={day === 1} aria-label="이전 일차">
+              <button type="button" onClick={() => onDayChange(day === 1 ? 365 : day - 1)} aria-label="이전 일차">
                 <ChevronLeft size={18} />
               </button>
               <label>
@@ -89,7 +89,7 @@ export function AppHeader({
                 />
                 <strong>/ 365</strong>
               </label>
-              <button type="button" onClick={() => onDayChange(day + 1)} disabled={day === 365} aria-label="다음 일차">
+              <button type="button" onClick={() => onDayChange(day === 365 ? 1 : day + 1)} aria-label="다음 일차">
                 <ChevronRight size={18} />
               </button>
             </div>

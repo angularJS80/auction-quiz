@@ -249,7 +249,8 @@ export default function App() {
   );
 
   function changeDay(nextDay: number) {
-    const next = Math.min(365, Math.max(1, nextDay));
+    const normalized = Number.isFinite(nextDay) ? nextDay : 1;
+    const next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
     setDay(next);
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
