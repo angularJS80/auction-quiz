@@ -196,6 +196,28 @@ button {
   background: #fff;
 }
 
+.admin-edit-form {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #d0d5dd;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.admin-edit-form label {
+  display: grid;
+  gap: 5px;
+}
+
+.admin-edit-form input,
+.admin-edit-form textarea {
+  padding: 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+}
+
 .admin-error {
   color: #b42318;
 }
