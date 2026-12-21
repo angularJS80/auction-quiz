@@ -308,6 +308,18 @@ button {
   border-radius: 8px;
 }
 
+.admin-option-editor {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+}
+
+.admin-option-editor label {
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+}
+
 .admin-ai-form,
 .admin-auto-config {
   display: grid;

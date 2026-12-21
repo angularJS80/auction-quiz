@@ -308,11 +308,20 @@ export function AdminView({ accessToken }: AdminViewProps) {
     event.preventDefault();
     if (!editing || !accessToken) return;
     setActionError("");
+    const options = (editing.options ?? []).map((option) => option.trim()).filter(Boolean);
+    if (options.length < 2) {
+      setActionError("보기는 최소 2개 이상 입력해야 합니다.");
+      return;
+    }
+    if (typeof editing.answer !== "number" || editing.answer < 0 || editing.answer >= options.length) {
+      setActionError("정답 보기 번호가 올바르지 않습니다.");
+      return;
+    }
     try {
       await apiRequest<{ ok?: boolean }>(`/api/admin/questions/${encodeURIComponent(String(editing.id || `q_${editing.no}`))}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify(editing),
+        body: JSON.stringify({ ...editing, options }),
       });
       setEditing(null);
       await loadStats();
@@ -426,8 +435,29 @@ export function AdminView({ accessToken }: AdminViewProps) {
       {editing && (
         <form className="admin-edit-form" onSubmit={saveQuestion}>
           <h3>문항 #{editing.no ?? editing.id} 수정</h3>
+          <div className="admin-inline-fields">
+            <label>분류<select value={editing.category === "anyone" ? "anyone" : "essential"} onChange={(event) => setEditing({ ...editing, category: event.target.value })}><option value="essential">필수 문제</option><option value="anyone">누구나 문제</option></select></label>
+            <label>난이도<select value={["하", "중", "상"].includes(editing.level || "") ? editing.level : "중"} onChange={(event) => setEditing({ ...editing, level: event.target.value })}><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
+          </div>
           <label>주제<input value={editing.topic || ""} onChange={(event) => setEditing({ ...editing, topic: event.target.value })} /></label>
           <label>문제<textarea value={editing.q || ""} onChange={(event) => setEditing({ ...editing, q: event.target.value })} /></label>
+          <fieldset className="admin-option-editor">
+            <legend>보기 및 정답</legend>
+            {(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4).map((option, index) => (
+              <label key={index}>
+                <input type="radio" name="editingAnswer" checked={editing.answer === index} onChange={() => setEditing({ ...editing, answer: index })} />
+                <input
+                  value={option}
+                  onChange={(event) => {
+                    const nextOptions = [...(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4)];
+                    nextOptions[index] = event.target.value;
+                    setEditing({ ...editing, options: nextOptions });
+                  }}
+                  placeholder={`보기 ${index + 1}${index < 2 ? " (필수)" : " (선택)"}`}
+                />
+              </label>
+            ))}
+          </fieldset>
           <label>해설<textarea value={editing.explain || ""} onChange={(event) => setEditing({ ...editing, explain: event.target.value })} /></label>
           <label>학습 정보<textarea value={editing.studyInfo || ""} onChange={(event) => setEditing({ ...editing, studyInfo: event.target.value })} /></label>
           <div>
