@@ -730,6 +730,184 @@
       line-height: 1.6;
     }
     .explain.show { display: block; }
+    .q-flip-scene {
+      perspective: 1400px;
+      margin-bottom: 12px;
+    }
+    .q-flip-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative;
+    }
+    .q-flip-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .q-flip-face {
+      grid-area: 1 / 1;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      min-width: 0;
+      margin-bottom: 0 !important;
+    }
+    .q-flip-front {
+      transform: rotateY(0deg) translateZ(1px);
+    }
+    .q-flip-back {
+      transform: rotateY(180deg) translateZ(1px);
+      display: flex;
+      flex-direction: column;
+    }
+    .q-flip-inner:not(.is-flipped) .q-flip-back {
+      pointer-events: none;
+    }
+    .q-flip-inner.is-flipped .q-flip-front {
+      pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .q-flip-inner {
+        transition: none;
+      }
+    }
+    .study-flip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      min-height: 28px;
+      padding: 3px 7px;
+      border-radius: 8px;
+      border: 1px solid var(--badge-info-border);
+      background: var(--badge-info-bg);
+      color: var(--badge-info-text);
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .study-flip-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .study-back-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .study-back-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--badge-info-bg);
+      border: 1px solid var(--badge-info-border);
+      color: var(--badge-info-text);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .study-back-meta {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .study-back-topic {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-strong);
+      line-height: 1.4;
+      margin-bottom: 6px;
+    }
+    .study-back-q-ref {
+      margin: 8px 0 12px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .study-back-q-ref-label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 3px;
+    }
+    .study-info-box {
+      flex: 1 1 auto;
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--primary);
+      margin-bottom: 14px;
+    }
+    .study-info-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 7px;
+    }
+    .study-info-text {
+      font-size: 0.92rem;
+      line-height: 1.68;
+      color: var(--text-strong);
+      white-space: pre-line;
+      word-break: keep-all;
+    }
+    .study-fallback-note {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .study-back-footer {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    .study-back-quiz-btn {
+      width: 100%;
+      min-height: 42px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: var(--on-primary);
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .study-back-quiz-btn:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
     .hidden { display: none !important; }
     .stats-summary {
       display: grid;
@@ -1962,7 +2140,8 @@
           <select id="daySelect" aria-label="일차 선택"></select>
           <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
           <div id="scoreWrongGroup" class="q-card-score-wrap">
-            <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기">📝 오답노트 <span class="wrong-note-count-badge" id="wrongCount">0</span></button>
+            <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>오답</span><span class="wrong-note-count-badge" id="wrongCount">0</span></button>
+            <span id="cardStudySlot" style="display:inline-flex; align-items:center;"></span>
             <span id="cardFavSlot" style="display:inline-flex; align-items:center;"></span>
             <span id="cardCommentSlot" style="display:inline-flex; align-items:center;"></span>
           </div>
@@ -2094,6 +2273,10 @@
         <div class="form-field">
           <label class="form-label" for="createExplain">정답 해설 (선택)</label>
           <textarea id="createExplain" placeholder="왜 해당 보기가 정답인지 간단한 해설을 남겨 주세요."></textarea>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="createStudyInfo">학습하기 정보 (선택)</label>
+          <textarea id="createStudyInfo" rows="2" placeholder="문제를 풀기 전 학습 카드에서 볼 수 있는 핵심 법리·판례 가이드를 입력해 주세요."></textarea>
         </div>
         <div id="createFeedback" class="hidden"></div>
         <div class="top-row">
@@ -2332,6 +2515,10 @@
       <div class="form-field">
         <label class="form-label" for="editExplain">정답 해설</label>
         <textarea id="editExplain" rows="3"></textarea>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="editStudyInfo">학습 정보 (studyInfo)</label>
+        <textarea id="editStudyInfo" rows="3" placeholder="퀴즈 카드 '학습하기' 뒷면에 표시될 핵심 법리·판례 요약"></textarea>
       </div>
       <div id="editFeedback" class="hidden"></div>
       <div class="top-row" style="justify-content:flex-end; margin-top:4px;">
@@ -3270,6 +3457,50 @@
 
     let currentQuizIndex = 0;
     let gradeWarningMsg = "";
+    let isStudyCardFlipped = false;
+    let serverBankMeta = { message: "", allSolved: false, hasNewQuestions: true };
+
+    function buildFallbackStudyHints(item) {
+      const text = String((item && item.q) || "") + " " + String((item && item.topic) || "");
+      const hints = [];
+      if (/말소기준권리/.test(text)) {
+        hints.push("• 말소기준권리(근저당·저당·압류·가압류·담보가등기·강제경매개시결정 중 최선순위)보다 앞서 성립한 권리는 인수, 뒤의 권리는 원칙적으로 매각으로 소멸합니다.");
+      }
+      if (/대항력/.test(text)) {
+        hints.push("• 주택임대차보호법상 대항력은 '주택의 인도(점유)'와 '주민등록(전입신고)'을 마친 다음 날 0시부터 제3자에게 효력이 발생합니다.");
+      }
+      if (/확정일자|우선변제/.test(text)) {
+        hints.push("• 확정일자 우선변제권은 대항요건과 확정일자를 모두 갖춘 날(전입익일과 확정일자 중 늦은 시점) 기준으로 후순위 권리자보다 우선 변제받습니다.");
+      }
+      if (/소액임차인|최우선변제/.test(text)) {
+        hints.push("• 소액임차인 최우선변제권은 첫 경매개시결정 등기 전에 대항요건을 갖추고 배당요구 종기까지 유지하며 적법하게 배당요구한 경우 일정 금액을 우선 배당받습니다.");
+      }
+      if (/배당요구/.test(text)) {
+        hints.push("• 배당요구 종기까지 배당요구가 필요한 권리(우선변제권 임차인·임의적 배당요구권자 등)인지, 당연배당 대상(경매신청 채권자·첫 경매개시결정 등기 전 근저당/가압류 등)인지 구분하세요.");
+      }
+      if (/근저당|저당/.test(text)) {
+        hints.push("• 선순위 근저당권은 실행 시 말소기준권리가 되며, 피담보채권 확정 시점과 채권최고액 범위가 배당 계산의 핵심입니다.");
+      }
+      if (/가압류|압류/.test(text)) {
+        hints.push("• 첫 경매개시결정 등기 전 가압류는 별도 배당요구 없이도 당연배당 대상이 되며, 전 소유자(매도인)의 가압류가 인수되는지 여부도 함께 점검해야 합니다.");
+      }
+      if (/가등기|가처분/.test(text)) {
+        hints.push("• 말소기준권리보다 앞선 소유권이전청구권 보전 가등기나 처분금지가처분은 매수인에게 인수될 수 있어 담보가등기인지 순위보전가등기인지 구별이 필수입니다.");
+      }
+      if (/유치권/.test(text)) {
+        hints.push("• 유치권은 등기 없이 점유와 견련성 있는 채권으로 성립하며, 경매개시결정(압류) 효력 발생 전 점유를 개시했는지 여부가 대항력 판단 기준입니다.");
+      }
+      if (/법정지상권/.test(text)) {
+        hints.push("• 법정지상권(민법 제366조 및 관습법)은 저당권 설정 당시 또는 매매 등 처분 당시 토지와 건물이 동일 소유였는지 여부가 핵심 성립 요건입니다.");
+      }
+      if (/전세권/.test(text)) {
+        hints.push("• 전세권은 등기부 을구에 설정되는 물권으로, 선순위 전세권자가 배당요구를 하거나 경매를 신청하면 소멸하고 그렇지 않으면 매수인에게 인수됩니다.");
+      }
+      if (hints.length === 0) {
+        hints.push("• 권리의 성립 시점(등기 접수일 vs 전입신고 익일 0시)을 시간순으로 나열해 말소기준권리와의 선·후순위를 먼저 판별해 보세요.");
+      }
+      return hints.join("\n");
+    }
 
     async function submitGradeBatch(payload, fallbackPayloads) {
       if (!payload || !Array.isArray(payload.answers) || payload.answers.length === 0) return;
@@ -3413,6 +3644,9 @@
 
       if (dayItems.length === 0) {
         currentQuizIndex = 0;
+        isStudyCardFlipped = false;
+        const emptyStudySlot = document.getElementById("cardStudySlot");
+        if (emptyStudySlot) emptyStudySlot.innerHTML = "";
         if (quizCategory === "favorites") {
           quizList.innerHTML =
             '<article class="q-card">' +
@@ -3424,9 +3658,10 @@
           if (goEssentialBtn) goEssentialBtn.addEventListener("click", function () { selectQuizCategory("essential"); });
         } else if (quizCategory === "anyone") {
           const isLevelFiltered = quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상";
+          const emptyMsg = serverBankMeta.message || (isLevelFiltered ? ("누구나 문제 중 난이도(" + esc(quizDiffMode) + ") 문항이 없습니다.") : "아직 등록된 누구나 문제가 없습니다.");
           quizList.innerHTML =
             '<article class="q-card">' +
-              '<div class="q-text" style="margin-bottom:6px;">' + (isLevelFiltered ? ("누구나 문제 중 난이도(" + esc(quizDiffMode) + ") 문항이 없습니다.") : "아직 등록된 누구나 문제가 없습니다.") + '</div>' +
+              '<div class="q-text" style="margin-bottom:6px;">' + esc(emptyMsg) + '</div>' +
               (isLevelFiltered
                 ? '<button type="button" class="btn-primary" id="emptyGoRankDiffBtn">내 랭크 맞춤으로 보기</button>'
                 : '<button type="button" class="btn-primary" id="emptyGoCreateBtn">첫 누구나 문제 등록하기</button>') +
@@ -3437,10 +3672,16 @@
           if (goBtn) goBtn.addEventListener("click", function () { switchMode("create"); });
         } else {
           const isLevelFiltered = quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상";
+          const isAllSolved = Boolean(serverBankMeta.allSolved);
+          const emptyMsg = isAllSolved
+            ? (serverBankMeta.message || "신규 문제가 없습니다. 현재 등록된 모든 문제를 이미 풀었습니다.")
+            : (serverBankMeta.message || (isLevelFiltered ? ("선택한 난이도(" + esc(quizDiffMode) + ")의 문항이 없습니다.") : "문항을 불러오지 못했습니다."));
           quizList.innerHTML =
             '<article class="q-card">' +
-              '<div class="q-text" style="margin-bottom:6px;">' + (isLevelFiltered ? ("선택한 난이도(" + esc(quizDiffMode) + ")의 문항이 없습니다.") : "문항을 불러오지 못했습니다.") + '</div>' +
-              (isLevelFiltered ? '<div class="sub-note" style="margin-top:0; margin-bottom:14px;">내 랭크 맞춤이나 전체 모드로 변경해 문제를 풀어 보세요.</div><button type="button" class="btn-primary" id="emptyGoRankDiffBtn">내 랭크 맞춤으로 보기</button>' : '') +
+              '<div class="q-text" style="margin-bottom:6px;">' + esc(emptyMsg) + '</div>' +
+              (isAllSolved
+                ? '<div class="sub-note" style="margin-top:0; margin-bottom:14px;">이미 풀이한 Day 일차를 선택하면 제출했던 내 답안과 해설을 다시 복습할 수 있습니다.</div>'
+                : (isLevelFiltered ? '<div class="sub-note" style="margin-top:0; margin-bottom:14px;">내 랭크 맞춤이나 전체 모드로 변경해 문제를 풀어 보세요.</div><button type="button" class="btn-primary" id="emptyGoRankDiffBtn">내 랭크 맞춤으로 보기</button>' : '')) +
             '</article>';
           const goRankBtn = document.getElementById("emptyGoRankDiffBtn");
           if (goRankBtn) goRankBtn.addEventListener("click", function () { selectQuizDiffMode("rank"); });
@@ -3556,6 +3797,7 @@
           '<div class="grade-strip">' + stripHtml + '</div>';
         summaryCard.querySelectorAll("[data-jump-idx]").forEach(function (chipBtn) {
           chipBtn.addEventListener("click", function () {
+            isStudyCardFlipped = false;
             currentQuizIndex = Number(chipBtn.getAttribute("data-jump-idx"));
             render();
           });
@@ -3592,9 +3834,23 @@
           '</div>')
         : '';
 
-      const card = document.createElement("article");
-      card.className = "q-card";
-      card.innerHTML =
+      const rawStudyInfo = typeof item.studyInfo === "string" ? item.studyInfo.trim() : "";
+      const studyGuideText = rawStudyInfo || buildFallbackStudyHints(item);
+      const studyGuideFallbackNote = rawStudyInfo
+        ? ""
+        : '<div class="study-fallback-note">이 문항의 전용 학습 정보(studyInfo)가 아직 등록되지 않아, 출제 주제 및 권리 키워드 기반 핵심 정리를 표시하고 있습니다.</div>';
+
+      const flipScene = document.createElement("div");
+      flipScene.className = "q-flip-scene";
+
+      const flipInner = document.createElement("div");
+      flipInner.id = "quizFlipInner";
+      flipInner.className = "q-flip-inner" + (isStudyCardFlipped ? " is-flipped" : "");
+
+      const frontCard = document.createElement("article");
+      frontCard.className = "q-card q-flip-face q-flip-front";
+      frontCard.setAttribute("aria-hidden", String(isStudyCardFlipped));
+      frontCard.innerHTML =
         '<div class="q-card-meta-row" id="cardMetaRow"></div>' +
         '<div class="quiz-progress-bar-wrap"><div class="quiz-progress-bar-fill" style="width:' + progressPct + '%"></div></div>' +
         '<div class="q-num"><span><span class="q-num-accent">문제 ' + (currentQuizIndex + 1) + " / " + dayItems.length + "</span> · " + esc(tag) + " · #" + entry.no + '</span><span>진행률 ' + Math.round(progressPct) + '%</span></div>' +
@@ -3604,7 +3860,40 @@
         unansweredHtml +
         '<div class="explain' + (showAnswerReveal ? " show" : "") + '">' + esc(item.explain || "해설이 등록되지 않은 문항입니다.") + explainStatusHtml + "</div>";
 
-      const cardMetaRow = card.querySelector("#cardMetaRow");
+      const backCard = document.createElement("article");
+      backCard.id = "quizStudyBackCard";
+      backCard.className = "q-card q-flip-face q-flip-back";
+      backCard.setAttribute("aria-hidden", String(!isStudyCardFlipped));
+      backCard.innerHTML =
+        '<div class="study-back-header">' +
+          '<span class="study-back-badge">📖 학습 정보 · 핵심 가이드</span>' +
+          '<span class="study-back-meta">문제 ' + (currentQuizIndex + 1) + ' / ' + dayItems.length + ' · #' + entry.no + (item.level ? ' · 난이도 ' + esc(item.level) : '') + '</span>' +
+        '</div>' +
+        '<div class="study-back-topic">' + esc(item.topic || catLabel) + '</div>' +
+        rightsBadgesHtml +
+        '<div class="study-back-q-ref">' +
+          '<span class="study-back-q-ref-label">출제 문항 확인</span>' +
+          esc(item.q) +
+        '</div>' +
+        '<div class="study-info-box">' +
+          '<div class="study-info-label">' + (rawStudyInfo ? '💡 핵심 법리 · 학습 포인트' : '💡 권리분석 핵심 개념 정리') + '</div>' +
+          '<div class="study-info-text">' + esc(studyGuideText) + '</div>' +
+          studyGuideFallbackNote +
+        '</div>' +
+        '<div class="study-back-footer">' +
+          '<button type="button" class="study-back-quiz-btn" id="flipToQuizBtn">✏️ 퀴즈 풀기 ↺</button>' +
+        '</div>';
+
+      const pencilIconSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>';
+      const cardStudySlot = document.getElementById("cardStudySlot");
+      if (cardStudySlot) {
+        cardStudySlot.innerHTML =
+          '<button type="button" class="study-flip-btn" id="flipToStudyBtn" aria-expanded="' + String(isStudyCardFlipped) + '" aria-controls="quizStudyBackCard" title="학습 정보 보기" aria-label="학습 정보 보기">' +
+            pencilIconSvg + '<span>학습</span>' +
+          '</button>';
+      }
+
+      const cardMetaRow = frontCard.querySelector("#cardMetaRow");
       if (cardMetaRow) {
         if (daySelect) cardMetaRow.appendChild(daySelect);
         if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
@@ -3612,7 +3901,7 @@
       }
 
       if (!showAnswerReveal) {
-        card.querySelectorAll(".opt-btn").forEach(function (btn) {
+        frontCard.querySelectorAll(".opt-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
             const picked = Number(btn.getAttribute("data-i"));
             answered[key] = picked;
@@ -3623,14 +3912,53 @@
         });
       }
 
-      card.querySelectorAll("[data-jump-idx]").forEach(function (jumpBtn) {
+      frontCard.querySelectorAll("[data-jump-idx]").forEach(function (jumpBtn) {
         jumpBtn.addEventListener("click", function () {
+          isStudyCardFlipped = false;
           currentQuizIndex = Number(jumpBtn.getAttribute("data-jump-idx"));
           render();
         });
       });
 
-      quizList.appendChild(card);
+      const flipToStudyBtn = frontCard.querySelector("#flipToStudyBtn");
+      const flipToQuizBtn = backCard.querySelector("#flipToQuizBtn");
+
+      function syncFlipCardAccessibility() {
+        frontCard.setAttribute("aria-hidden", String(isStudyCardFlipped));
+        backCard.setAttribute("aria-hidden", String(!isStudyCardFlipped));
+        if (isStudyCardFlipped) {
+          frontCard.setAttribute("inert", "");
+          backCard.removeAttribute("inert");
+        } else {
+          backCard.setAttribute("inert", "");
+          frontCard.removeAttribute("inert");
+        }
+        if (flipToStudyBtn) flipToStudyBtn.setAttribute("aria-expanded", String(isStudyCardFlipped));
+      }
+
+      function setCardFlippedState(nextFlipped) {
+        isStudyCardFlipped = Boolean(nextFlipped);
+        flipInner.classList.toggle("is-flipped", isStudyCardFlipped);
+        syncFlipCardAccessibility();
+      }
+
+      syncFlipCardAccessibility();
+
+      if (flipToStudyBtn) {
+        flipToStudyBtn.addEventListener("click", function () {
+          setCardFlippedState(true);
+        });
+      }
+      if (flipToQuizBtn) {
+        flipToQuizBtn.addEventListener("click", function () {
+          setCardFlippedState(false);
+        });
+      }
+
+      flipInner.appendChild(frontCard);
+      flipInner.appendChild(backCard);
+      flipScene.appendChild(flipInner);
+      quizList.appendChild(flipScene);
 
       if (qFavId && (!commentEntryCache || !commentEntryCache.loaded)) {
         fetchQuestionComments(qFavId, false);
@@ -3669,6 +3997,7 @@
 
       navBar.querySelector("#prevQuizBtn").addEventListener("click", function () {
         gradeWarningMsg = "";
+        isStudyCardFlipped = false;
         if (currentQuizIndex > 0) {
           currentQuizIndex--;
           render();
@@ -3679,6 +4008,7 @@
       navBar.querySelector("#nextQuizBtn").addEventListener("click", function () {
         if (!isLast) {
           gradeWarningMsg = "";
+          isStudyCardFlipped = false;
           currentQuizIndex++;
           render();
           scrollQuizTop();
@@ -3771,12 +4101,15 @@
       try { localStorage.setItem(QUIZ_DIFF_KEY, quizDiffMode); } catch (e) {}
       currentQuizIndex = 0;
       gradeWarningMsg = "";
+      isStudyCardFlipped = false;
       syncQuizDiffUI();
       loadBank();
     }
 
     async function loadBank() {
       const reqSeq = ++bankRequestSeq;
+      isStudyCardFlipped = false;
+      serverBankMeta = { message: "", allSolved: false, hasNewQuestions: true };
       const catNames = { all: "전체", essential: "필수 문제", anyone: "누구나 문제", favorites: "관심 문제" };
       if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " 문항을 불러오는 중...";
       syncQuizDiffUI();
@@ -3810,6 +4143,11 @@
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         bankIsServerSliced = !isFav;
         currentRankDifficulty = (!isFav && d && d.rankDifficulty) ? d.rankDifficulty : null;
+        serverBankMeta = {
+          message: d && typeof d.message === "string" ? d.message : "",
+          allSolved: Boolean(d && d.allSolved),
+          hasNewQuestions: d && typeof d.hasNewQuestions === "boolean" ? d.hasNewQuestions : true,
+        };
         if (arr && arr.length > 0) {
           if (isFav) {
             bank = arr.filter(function (q, idx) {
@@ -3860,13 +4198,16 @@
           }
         } else {
           bank = [];
-          if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.";
+          if (sourceLabel) {
+            sourceLabel.textContent = serverBankMeta.message || ((catNames[quizCategory] || "전체") + "에 등록된 문항이 없습니다.");
+          }
         }
       } catch (e) {
         if (reqSeq !== bankRequestSeq) return;
         bank = [];
         bankIsServerSliced = false;
         currentRankDifficulty = null;
+        serverBankMeta = { message: "", allSolved: false, hasNewQuestions: true };
         if (sourceLabel) sourceLabel.textContent = "문항 로드 실패 (" + e.message + ")";
       }
       if (currentQuizIndex >= bank.length) currentQuizIndex = 0;
@@ -4284,6 +4625,7 @@
 
     function selectQuizCategory(cat) {
       gradeWarningMsg = "";
+      isStudyCardFlipped = false;
       quizCategory = cat;
       currentQuizIndex = 0;
       document.querySelectorAll("[data-qcat]").forEach(function (b) {
@@ -4302,11 +4644,14 @@
       goSolveAnyoneBtn.classList.toggle("hidden", !showSolveBtn);
     }
 
+    const createStudyInfo = document.getElementById("createStudyInfo");
+
     createForm.addEventListener("submit", async function (e) {
       e.preventDefault();
       const topic = createTopic.value.trim();
       const qText = createQ.value.trim();
       const explain = createExplain.value.trim();
+      const studyInfo = createStudyInfo ? createStudyInfo.value.trim() : "";
       const level = createLevel.value || "중";
       const optInputs = Array.from(document.querySelectorAll(".create-opt-input"));
       const checkedRadio = document.querySelector('input[name="createAnswer"]:checked');
@@ -4339,18 +4684,20 @@
       createSubmitBtn.textContent = "등록 중...";
       createFeedback.className = "hidden";
       try {
+        const payload = {
+          userKey: getOrCreateUserKey(),
+          level: level,
+          topic: topic,
+          q: qText,
+          options: filteredOptions,
+          answer: mappedAnswer,
+          explain: explain,
+        };
+        if (studyInfo) payload.studyInfo = studyInfo;
         const res = await fetch(CREATE_ANYONE_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            userKey: getOrCreateUserKey(),
-            level: level,
-            topic: topic,
-            q: qText,
-            options: filteredOptions,
-            answer: mappedAnswer,
-            explain: explain,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
@@ -4424,7 +4771,7 @@
         if (kw) {
           items = items.filter(function (item) {
             const optsText = Array.isArray(item.options) ? item.options.join(" ") : "";
-            const hay = (String(item.id || "") + " " + String(item.no || "") + " " + (item.categoryLabel || "") + " " + (item.topic || "") + " " + (item.q || "") + " " + optsText + " " + (item.explain || "") + " " + (item.authorKey || "")).toLowerCase();
+            const hay = (String(item.id || "") + " " + String(item.no || "") + " " + (item.categoryLabel || "") + " " + (item.topic || "") + " " + (item.q || "") + " " + optsText + " " + (item.explain || "") + " " + (item.studyInfo || "") + " " + (item.authorKey || "")).toLowerCase();
             return hay.includes(kw);
           });
         }
@@ -4498,6 +4845,9 @@
             '</div>' +
           '</div>' +
           '<div class="q-text">' + esc(item.q) + '</div>' +
+          (item.studyInfo && String(item.studyInfo).trim()
+            ? '<div class="sub-note" style="margin:0 0 8px; padding:7px 10px; border-radius:8px; background:var(--surface); border-left:2px solid var(--primary); color:var(--text-soft);">📖 학습 정보: ' + esc(String(item.studyInfo).trim()) + '</div>'
+            : '') +
           '<div class="opts">' + optRows + '</div>' +
           unmatchedHtml;
 
@@ -4520,6 +4870,7 @@
     const editTopic = document.getElementById("editTopic");
     const editQ = document.getElementById("editQ");
     const editExplain = document.getElementById("editExplain");
+    const editStudyInfo = document.getElementById("editStudyInfo");
     const editFeedback = document.getElementById("editFeedback");
     const saveEditBtn = document.getElementById("saveEditBtn");
     const closeEditModalBtn = document.getElementById("closeEditModalBtn");
@@ -4555,6 +4906,7 @@
       if (editTopic) editTopic.value = item.topic || "";
       if (editQ) editQ.value = item.q || "";
       if (editExplain) editExplain.value = item.explain || "";
+      if (editStudyInfo) editStudyInfo.value = item.studyInfo || "";
 
       const opts = Array.isArray(item.options) ? item.options : [];
       const optInputs = Array.from(document.querySelectorAll(".edit-opt-input"));
@@ -4595,6 +4947,7 @@
         const topic = editTopic.value.trim();
         const qText = editQ.value.trim();
         const explain = editExplain.value.trim();
+        const studyInfo = editStudyInfo ? editStudyInfo.value.trim() : "";
         const level = editLevel.value || "중";
         const category = editCategory.value || "essential";
         const optInputs = Array.from(document.querySelectorAll(".edit-opt-input"));
@@ -4643,6 +4996,7 @@
               options: filteredOptions,
               answer: mappedAnswer,
               explain: explain,
+              studyInfo: studyInfo,
             }),
           });
           const data = await res.json().catch(function () { return {}; });
@@ -6448,6 +6802,7 @@
     if (daySelect) {
       daySelect.addEventListener("change", function (e) {
         gradeWarningMsg = "";
+        isStudyCardFlipped = false;
         activeDay = Number(e.target.value);
         currentQuizIndex = 0;
         if (quizCategory === "favorites") {
@@ -6466,6 +6821,7 @@
     if (resetDayBtn) {
       resetDayBtn.addEventListener("click", function () {
         gradeWarningMsg = "";
+        isStudyCardFlipped = false;
         const dayItems = pickQuestionsForDay(activeDay);
         dayItems.forEach(function (entry) {
           const k = getAnswerStorageKey(entry);
