@@ -60,6 +60,27 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undef
 const supabase: SupabaseClient | null =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
+const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
+
+function parseJwtPayload(token?: string) {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - base64.length % 4) % 4), "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as { sub?: string };
+  } catch {
+    return null;
+  }
+}
+
+function isAdminSession(session: Session | null) {
+  return parseJwtPayload(session?.access_token)?.sub === ADMIN_SUB;
+}
+
 function getAnonymousUserKey() {
   const stored = localStorage.getItem("auction_quiz_user_key");
   if (stored) return stored;
@@ -84,11 +105,11 @@ export default function App() {
   const [view, setView] = useState<"quiz" | "rank">("quiz");
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
   const [rankLoading, setRankLoading] = useState(false);
-  const [adminToken, setAdminToken] = useState("");
   const [resettingUserKey, setResettingUserKey] = useState("");
 
   const userKey = session?.user.id ?? anonymousUserKey;
-  const effectiveAdminToken = adminToken || session?.access_token;
+  const isAdmin = isAdminSession(session);
+  const effectiveAdminToken = isAdmin ? session?.access_token : "";
 
   useEffect(() => {
     if (!supabase) return;
@@ -346,15 +367,6 @@ export default function App() {
               <p className="rank-eyebrow"><Trophy size={16} /> 전체 랭킹</p>
               <h2>사용자 활동 관리</h2>
             </div>
-            <label className="admin-token">
-              <span>관리자 인증 토큰</span>
-              <input
-                type="password"
-                value={adminToken}
-                onChange={(event) => setAdminToken(event.target.value)}
-                placeholder={session ? "비워두면 로그인 세션 사용" : "Bearer 토큰"}
-              />
-            </label>
           </div>
 
           {rankLoading ? (
@@ -374,15 +386,17 @@ export default function App() {
                   <div className="rank-stat"><strong>{user.totalPoints ?? 0}P</strong><span>누적 점수</span></div>
                   <div className="rank-stat"><strong>{user.totalAnswered ?? 0}</strong><span>답변 수</span></div>
                   <div className="rank-stat"><strong>{user.accuracyRate ?? 0}%</strong><span>정답률</span></div>
-                  <button
-                    type="button"
-                    className="reset-user"
-                    onClick={() => void resetUserActivity(user.userKey)}
-                    disabled={resettingUserKey === user.userKey}
-                  >
-                    {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
-                    활동 초기화
-                  </button>
+                  {isAdmin && user.userKey !== session?.user.id && (
+                    <button
+                      type="button"
+                      className="reset-user"
+                      onClick={() => void resetUserActivity(user.userKey)}
+                      disabled={resettingUserKey === user.userKey}
+                    >
+                      {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
+                      활동 초기화
+                    </button>
+                  )}
                 </article>
               ))}
               {!leaderboard.length && (

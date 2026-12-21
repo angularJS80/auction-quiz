@@ -1800,6 +1800,22 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
+    .rank-lb-reset {
+      min-height: 30px;
+      padding: 5px 8px;
+      flex-shrink: 0;
+      color: var(--bad-text);
+      background: transparent;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .rank-lb-reset:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
     .rank-tier-row {
       display: flex;
       align-items: center;
@@ -2617,6 +2633,7 @@
     const RANK_ME_URL = API_BASE + "/api/rank/me";
     const RANK_TIERS_URL = API_BASE + "/api/rank/tiers";
     const RANK_LEADERBOARD_URL = API_BASE + "/api/rank/leaderboard";
+    const USER_RESET_ACTIVITY_URL = API_BASE + "/api/admin/users/reset-activity";
     const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
     const SUPABASE_KEY = "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
 
@@ -6596,6 +6613,11 @@
       const pos = Number(item.position || 0);
       const posCls = pos === 1 ? "top-1" : (pos === 2 ? "top-2" : (pos === 3 ? "top-3" : ""));
       const isMe = Boolean(myUserKey && item.userKey && String(item.userKey) === String(myUserKey));
+      const currentSub = getCurrentUserSub();
+      const canResetUser = isAdminUser() && item.userKey && String(item.userKey) !== String(currentSub);
+      const resetButton = canResetUser
+        ? ('<button type="button" class="rank-lb-reset" data-reset-user-key="' + esc(item.userKey) + '">활동 초기화</button>')
+        : "";
       return (
         '<div class="rank-lb-row' + (isMe ? ' is-me' : '') + '">' +
           '<span class="rank-lb-pos ' + posCls + '">' + (pos || "-") + '</span>' +
@@ -6605,6 +6627,7 @@
             '<div class="rank-lb-sub">Lv.' + lv + ' ' + esc(getTierNameOnly(tier)) + ' · 연속 ' + Number(item.currentStreak || 0) + '일 · 정답률 ' + Number(item.accuracyRate || 0) + '%</div>' +
           '</div>' +
           '<span class="rank-lb-pts">' + formatPointsNum(item.totalPoints || 0) + 'P</span>' +
+          resetButton +
         '</div>'
       );
     }
@@ -6684,12 +6707,60 @@
         rankModalBody.innerHTML = renderRankTabLeaderboard();
         const retryBtn = document.getElementById("retryLeaderboardBtn");
         if (retryBtn) retryBtn.addEventListener("click", function () { fetchRankLeaderboard(true); });
+        rankModalBody.querySelectorAll("[data-reset-user-key]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            void resetRankUserActivity(button.getAttribute("data-reset-user-key"));
+          });
+        });
       } else if (activeRankTab === "tiers") {
         rankModalBody.innerHTML = renderRankTabTiers();
       } else {
         rankModalBody.innerHTML = renderRankTabMe();
         const retryBtn = document.getElementById("retryRankMeBtn");
         if (retryBtn) retryBtn.addEventListener("click", function () { fetchMyRank(true); });
+      }
+    }
+
+    async function resetRankUserActivity(targetUserKey) {
+      if (!isAdminUser()) {
+        window.alert("관리자만 사용자 활동을 초기화할 수 있습니다.");
+        return;
+      }
+      if (!targetUserKey || targetUserKey === getCurrentUserSub()) return;
+      if (!window.confirm("이 사용자의 모든 활동을 회원가입 직후 상태로 초기화할까요?")) return;
+      if (!authSession || !authSession.access_token) {
+        window.alert("관리자 로그인이 필요합니다.");
+        return;
+      }
+
+      const button = rankModalBody && rankModalBody.querySelector('[data-reset-user-key="' + CSS.escape(targetUserKey) + '"]');
+      if (button) {
+        button.disabled = true;
+        button.textContent = "초기화 중...";
+      }
+
+      try {
+        const res = await fetch(USER_RESET_ACTIVITY_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + authSession.access_token
+          },
+          body: JSON.stringify({ userKey: targetUserKey })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || data.message || "사용자 활동 초기화에 실패했습니다.");
+        }
+
+        window.alert(data.message || "사용자 활동이 초기화되었습니다.");
+        await fetchRankLeaderboard(true);
+      } catch (err) {
+        window.alert(err && err.message ? err.message : "사용자 활동 초기화에 실패했습니다.");
+        if (button) {
+          button.disabled = false;
+          button.textContent = "활동 초기화";
+        }
       }
     }
 
