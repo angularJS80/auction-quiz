@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AuthControls } from "./AuthControls";
+import { ThemeControls } from "./ThemeControls";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
 type QuizCategory = "essential" | "anyone";
@@ -39,6 +40,7 @@ export function AppHeader({
       </div>
       <div className="topbar-actions">
         <AuthControls session={session} />
+        <ThemeControls />
         <nav className="view-tabs" aria-label="앱 화면">
           <button type="button" className={view === "quiz" ? "active" : ""} onClick={() => onViewChange("quiz")}>퀴즈</button>
           <button type="button" className={view === "rank" ? "active" : ""} onClick={() => onViewChange("rank")}>랭킹</button>
