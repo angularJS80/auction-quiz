@@ -7,6 +7,11 @@ type QuestionsResponse = {
   ok: boolean;
   questions?: QuizQuestion[];
   error?: string;
+  rankDifficulty?: {
+    applied?: boolean;
+    description?: string;
+    actualMix?: { easy?: number; medium?: number; hard?: number };
+  };
 };
 
 type UseQuizQuestionsOptions = {
@@ -34,6 +39,7 @@ export function useQuizQuestions({
 }: UseQuizQuestionsOptions) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
+  const [rankDifficulty, setRankDifficulty] = useState<QuestionsResponse["rankDifficulty"]>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +78,7 @@ export function useQuizQuestions({
           throw new Error(data.error || "문제를 불러오지 못했습니다.");
         }
         const loadedQuestions = data.questions ?? [];
+        setRankDifficulty(data.rankDifficulty);
         setQuestions(category === "favorites"
           ? loadedQuestions.filter((question) => favoriteIds.includes(question.id))
           : loadedQuestions);
@@ -89,5 +96,5 @@ export function useQuizQuestions({
     return () => controller.abort();
   }, [category, day, difficulty, favoriteIds, onError, onStart, reloadKey, session?.access_token, userKey]);
 
-  return { questions, setQuestions, loading };
+  return { questions, setQuestions, loading, rankDifficulty };
 }

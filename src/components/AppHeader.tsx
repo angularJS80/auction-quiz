@@ -20,6 +20,11 @@ type AppHeaderProps = {
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
   onResetDay: () => void;
+  rankDifficulty?: {
+    applied?: boolean;
+    description?: string;
+    actualMix?: { easy?: number; medium?: number; hard?: number };
+  };
 };
 
 export function AppHeader({
@@ -34,6 +39,7 @@ export function AppHeader({
   onCategoryChange,
   onDifficultyChange,
   onResetDay,
+  rankDifficulty,
 }: AppHeaderProps) {
   return (
     <header className="topbar">
@@ -87,6 +93,12 @@ export function AppHeader({
               </button>
             </div>
             <button type="button" className="reset-day-button" onClick={onResetDay}>다시풀기</button>
+            {difficulty === "rank" && rankDifficulty?.applied && (
+              <div className="rank-difficulty-summary">
+                하 {rankDifficulty.actualMix?.easy ?? 0} · 중 {rankDifficulty.actualMix?.medium ?? 0} · 상 {rankDifficulty.actualMix?.hard ?? 0}
+                {rankDifficulty.description ? ` · ${rankDifficulty.description}` : ""}
+              </div>
+            )}
           </>
         )}
       </div>

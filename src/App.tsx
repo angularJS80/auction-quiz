@@ -151,7 +151,7 @@ export default function App() {
     setNotice("");
     setSelectedIndexes({});
   }, []);
-  const { questions, setQuestions, loading } = useQuizQuestions({
+  const { questions, setQuestions, loading, rankDifficulty } = useQuizQuestions({
     day,
     category,
     difficulty,
@@ -237,6 +237,7 @@ export default function App() {
         onCategoryChange={setCategory}
         onDifficultyChange={setDifficulty}
         onResetDay={resetDay}
+        rankDifficulty={rankDifficulty}
       />
 
       <StatusAlerts error={error} notice={notice} />
