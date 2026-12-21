@@ -35,6 +35,8 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [aiMessage, setAiMessage] = useState("");
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [autoMinutes, setAutoMinutes] = useState(60);
+  const [studyAutoEnabled, setStudyAutoEnabled] = useState(false);
+  const [studyAutoMinutes, setStudyAutoMinutes] = useState(60);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,6 +103,48 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
+  async function loadStudyAutoConfig() {
+    if (!accessToken) return;
+    try {
+      const data = await apiRequest<{ enabled?: boolean; intervalMinutes?: number; config?: { enabled?: boolean; intervalMinutes?: number } }>(
+        "/api/admin/questions/study-info-auto-config",
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      setStudyAutoEnabled(data.enabled ?? data.config?.enabled ?? false);
+      setStudyAutoMinutes(data.intervalMinutes ?? data.config?.intervalMinutes ?? 60);
+    } catch {
+      // Older API deployments may not expose this optional endpoint.
+    }
+  }
+
+  async function saveStudyAutoConfig() {
+    if (!accessToken) return;
+    try {
+      await apiRequest<{ ok?: boolean }>("/api/admin/questions/study-info-auto-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ enabled: studyAutoEnabled, intervalMinutes: studyAutoMinutes }),
+      });
+      setAiMessage("학습정보 자동생성 설정을 저장했습니다.");
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "학습정보 자동생성 설정 저장에 실패했습니다.");
+    }
+  }
+
+  async function runStudyAutoNow() {
+    if (!accessToken) return;
+    try {
+      await apiRequest<{ ok?: boolean }>("/api/admin/questions/study-info-auto-config/run-now", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      setAiMessage("학습정보 자동생성을 1회 실행했습니다.");
+      await loadStats();
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "학습정보 자동생성 실행에 실패했습니다.");
+    }
+  }
+
   async function loadStats() {
     if (!accessToken) return;
     setLoading(true);
@@ -119,6 +163,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
   useEffect(() => {
     void loadStats();
     void loadAutoConfig();
+    void loadStudyAutoConfig();
   }, [accessToken]);
 
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
@@ -175,6 +220,13 @@ export function AdminView({ accessToken }: AdminViewProps) {
         <label>간격(분)<input type="number" min={1} value={autoMinutes} onChange={(event) => setAutoMinutes(Number(event.target.value) || 1)} /></label>
         <button type="button" onClick={() => void saveAutoConfig()}>설정 저장</button>
         <button type="button" onClick={() => void runAutoNow()}>지금 1회 실행</button>
+      </div>
+      <div className="admin-auto-config">
+        <h3>학습정보 자동생성 설정</h3>
+        <label><input type="checkbox" checked={studyAutoEnabled} onChange={(event) => setStudyAutoEnabled(event.target.checked)} /> 자동생성 사용</label>
+        <label>간격(분)<input type="number" min={1} value={studyAutoMinutes} onChange={(event) => setStudyAutoMinutes(Number(event.target.value) || 1)} /></label>
+        <button type="button" onClick={() => void saveStudyAutoConfig()}>설정 저장</button>
+        <button type="button" onClick={() => void runStudyAutoNow()}>지금 1회 실행</button>
       </div>
       {aiMessage && <p>{aiMessage}</p>}
       <div className="admin-summary">
