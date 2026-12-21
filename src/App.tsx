@@ -135,7 +135,6 @@ export default function App() {
       const params = new URLSearchParams({
         day: String(day),
         limit: "5",
-        excludeSolved: "false",
         matchRank: "false",
         userKey,
       });
@@ -259,7 +258,6 @@ export default function App() {
       const params = new URLSearchParams({
         day: String(day),
         limit: "5",
-        excludeSolved: "false",
         matchRank: "false",
         userKey,
       });

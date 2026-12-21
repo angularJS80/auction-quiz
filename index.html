@@ -3623,12 +3623,12 @@
           '<span>' + esc(rd.description || "") + esc(reusedText) + '</span>';
         strip.classList.remove("hidden");
       } else if (quizDiffMode === "rank") {
-        strip.innerHTML = '<span>내 랭크·점수에 맞춰 난이도 비율을 자동 배분하고 이미 푼 문제를 우선 제외합니다.</span>';
+        strip.innerHTML = '<span>내 랭크·점수에 맞춰 난이도 비율을 자동 배분해 출제합니다.</span>';
         strip.classList.remove("hidden");
       } else if (quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상") {
         strip.innerHTML =
           '<span class="rank-diff-strip-strong">난이도 고정: ' + esc(quizDiffMode) + '</span>' +
-          '<span>이미 푼 문항을 우선 제외하고 출제합니다.</span>';
+          '<span>선택한 난이도 기준으로 출제합니다.</span>';
         strip.classList.remove("hidden");
       } else {
         strip.innerHTML = '<span>랭크 맞춤 없이 기본 순서대로 5문항씩 출제합니다.</span>';
@@ -3661,16 +3661,13 @@
           const hasToken = Boolean(authSession && authSession.access_token);
           if (quizDiffMode === "rank") {
             params.set("matchRank", "true");
-            params.set("excludeSolved", "true");
             if (!hasToken) params.set("userKey", getOrCreateUserKey());
           } else if (quizDiffMode === "하" || quizDiffMode === "중" || quizDiffMode === "상") {
             params.set("level", quizDiffMode);
             params.set("matchRank", "false");
-            params.set("excludeSolved", "true");
             if (!hasToken) params.set("userKey", getOrCreateUserKey());
           } else {
             params.set("matchRank", "false");
-            params.set("excludeSolved", "false");
           }
         }
         const url = QUESTIONS_URL + "?" + params.toString();
