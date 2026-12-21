@@ -22,12 +22,18 @@ export function isAdminSession(session: Session | null) {
 }
 
 export function getAnonymousUserKey() {
-  const stored = localStorage.getItem("auction_quiz_user_key");
-  if (stored) return stored;
+  const stored = localStorage.getItem("auction_quiz_user_key_v1") ||
+    localStorage.getItem("auction_quiz_user_key");
+  if (stored) {
+    localStorage.setItem("auction_quiz_user_key_v1", stored);
+    localStorage.setItem("auction_quiz_user_key", stored);
+    return stored;
+  }
 
   const created = typeof crypto.randomUUID === "function"
-    ? `web-${crypto.randomUUID()}`
-    : `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    ? `u_${crypto.randomUUID()}`
+    : `u_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  localStorage.setItem("auction_quiz_user_key_v1", created);
   localStorage.setItem("auction_quiz_user_key", created);
   return created;
 }
