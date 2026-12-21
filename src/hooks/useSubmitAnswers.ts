@@ -120,6 +120,18 @@ export function useSubmitAnswers({
         // Server submission remains authoritative if legacy storage is unavailable.
       }
 
+      setQuestions(questions.map((question) => {
+        const answer = answers.find((item) => item.questionId === question.id);
+        if (!answer || typeof answer.selectedIndex !== "number") return question;
+        return {
+          ...question,
+          isSubmitted: true,
+          selectedOptionIndex: answer.selectedIndex,
+          selectedOption: question.options[answer.selectedIndex],
+          submissionIsCorrect: answer.selectedIndex === question.answer,
+        };
+      }));
+
       const params = new URLSearchParams({
         category: category === "favorites" ? "all" : category,
         day: String(day),
