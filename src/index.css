@@ -235,6 +235,32 @@ button {
   gap: 5px;
 }
 
+.admin-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.admin-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eaecf0;
+}
+
+.admin-progress span {
+  display: block;
+  height: 100%;
+  background: #12b76a;
+}
+
+.admin-auto-log {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
 .admin-error {
   color: #b42318;
 }
