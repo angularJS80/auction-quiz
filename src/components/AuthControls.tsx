@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
@@ -17,6 +17,16 @@ export function AuthControls({ session }: AuthControlsProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [nicknameMessage, setNicknameMessage] = useState("");
+  const [recoverySet, setRecoverySet] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (params.get("type") === "recovery") {
+      setRecoverySet(true);
+      setMode("recovery");
+      setOpen(true);
+    }
+  }, []);
 
   async function checkNickname() {
     const value = nickname.trim();
@@ -75,6 +85,34 @@ export function AuthControls({ session }: AuthControlsProps) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (recoverySet) {
+      if (!supabase || !session) {
+        setMessage("복구 세션이 만료되었습니다.");
+        return;
+      }
+      if (password.length < 6) {
+        setMessage("비밀번호는 6자 이상이어야 합니다.");
+        return;
+      }
+      if (password !== passwordConfirm) {
+        setMessage("비밀번호 확인이 일치하지 않습니다.");
+        return;
+      }
+      setBusy(true);
+      setMessage("");
+      try {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setMessage("새 비밀번호가 저장되었습니다.");
+        setRecoverySet(false);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch (caught) {
+        setMessage(caught instanceof Error ? caught.message : "비밀번호 변경에 실패했습니다.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (mode === "recovery") {
       await requestRecovery();
       return;
@@ -123,6 +161,25 @@ export function AuthControls({ session }: AuthControlsProps) {
   }
 
   if (session) {
+    if (recoverySet) {
+      return (
+        <div className="auth-controls">
+          <form className="auth-popover recovery-popover" onSubmit={submit}>
+            <h3>새 비밀번호 설정</h3>
+            <label>
+              새 비밀번호
+              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
+            </label>
+            <label>
+              새 비밀번호 확인
+              <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
+            </label>
+            {message && <p className="auth-message">{message}</p>}
+            <button type="submit" className="auth-submit" disabled={busy}>{busy ? "저장 중..." : "새 비밀번호 저장"}</button>
+          </form>
+        </div>
+      );
+    }
     const nicknameLabel =
       (session.user.user_metadata?.nickname as string | undefined) ||
       session.user.email ||
@@ -165,13 +222,13 @@ export function AuthControls({ session }: AuthControlsProps) {
             이메일
             <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
-          {mode !== "recovery" && (
+          {(mode !== "recovery" || recoverySet) && (
             <label>
               비밀번호
               <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
             </label>
           )}
-          {mode === "signup" && (
+          {(mode === "signup" || recoverySet) && (
             <label>
               비밀번호 확인
               <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
@@ -186,7 +243,7 @@ export function AuthControls({ session }: AuthControlsProps) {
           )}
           {message && <p className="auth-message">{message}</p>}
           <button type="submit" className="auth-submit" disabled={busy}>
-            {busy ? "처리 중..." : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
+            {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
           </button>
         </form>
       )}
