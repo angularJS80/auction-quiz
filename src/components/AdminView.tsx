@@ -37,6 +37,9 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [autoMinutes, setAutoMinutes] = useState(60);
   const [studyAutoEnabled, setStudyAutoEnabled] = useState(false);
   const [studyAutoMinutes, setStudyAutoMinutes] = useState(60);
+  const [shuffleOnlyZero, setShuffleOnlyZero] = useState(true);
+  const [shuffleExcludeZero, setShuffleExcludeZero] = useState(true);
+  const [shuffleMaxNo, setShuffleMaxNo] = useState("");
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,6 +148,34 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
+  async function runShuffle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accessToken) return;
+    const body: Record<string, boolean | number> = {
+      onlyAnswerZero: shuffleOnlyZero,
+      excludeZero: shuffleExcludeZero,
+    };
+    if (shuffleMaxNo.trim()) {
+      const maxNo = Number(shuffleMaxNo);
+      if (!Number.isInteger(maxNo) || maxNo < 1) {
+        setAiMessage("최대 문항 번호는 1 이상의 정수로 입력해 주세요.");
+        return;
+      }
+      body.maxNo = maxNo;
+    }
+    try {
+      const data = await apiRequest<{ updatedCount?: number }>("/api/admin/questions/shuffle-answers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(body),
+      });
+      setAiMessage(`정답 섞기 완료: ${data.updatedCount ?? 0}개 문항을 재배치했습니다.`);
+      await loadStats();
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "정답 섞기에 실패했습니다.");
+    }
+  }
+
   async function loadStats() {
     if (!accessToken) return;
     setLoading(true);
@@ -228,6 +259,13 @@ export function AdminView({ accessToken }: AdminViewProps) {
         <button type="button" onClick={() => void saveStudyAutoConfig()}>설정 저장</button>
         <button type="button" onClick={() => void runStudyAutoNow()}>지금 1회 실행</button>
       </div>
+      <form className="admin-ai-form" onSubmit={runShuffle}>
+        <h3>정답 섞기</h3>
+        <label><input type="checkbox" checked={shuffleOnlyZero} onChange={(event) => setShuffleOnlyZero(event.target.checked)} /> 정답 1번 문항만 대상</label>
+        <label><input type="checkbox" checked={shuffleExcludeZero} onChange={(event) => setShuffleExcludeZero(event.target.checked)} /> 정답 1번 제외</label>
+        <label>최대 문항 번호<input type="number" min={1} value={shuffleMaxNo} onChange={(event) => setShuffleMaxNo(event.target.value)} /></label>
+        <button type="submit">정답 번호 섞기 실행</button>
+      </form>
       {aiMessage && <p>{aiMessage}</p>}
       <div className="admin-summary">
         <div>문항 {summary?.totalQuestions ?? data?.total ?? data?.questions?.length ?? 0}</div>
