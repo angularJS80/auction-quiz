@@ -1,9 +1,9 @@
     const QUESTIONS_PER_DAY = 5;
-    const WRONG_KEY = "auction_365_wrong_daily5_v1";
-    const ANS_KEY = "auction_365_ans_daily5_v1";
-    const SUBMITTED_KEY = "auction_365_submitted_daily5_v1";
-    const GRADED_KEY = "auction_365_graded_daily5_v1";
-    const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
+    const WRONG_KEY = AuctionStorage.keys.wrong;
+    const ANS_KEY = AuctionStorage.keys.answers;
+    const SUBMITTED_KEY = AuctionStorage.keys.submitted;
+    const GRADED_KEY = AuctionStorage.keys.graded;
+    const USER_KEY_STORAGE = AuctionStorage.keys.userKey;
     const API_BASE = AuctionApi.baseUrl;
     const QUESTIONS_URL = API_BASE + "/api/db/questions";
     const CREATE_ANYONE_URL = API_BASE + "/api/questions";
@@ -30,12 +30,12 @@
       return ((diff - 1) % 365) + 1;
     }
 
-    const QUIZ_DIFF_KEY = "auction_365_quiz_diff_mode_v1";
-    const QUIZ_ACTIVE_DAY_KEY = "auction_quiz_active_day_v1";
+    const QUIZ_DIFF_KEY = AuctionStorage.keys.quizDiff;
+    const QUIZ_ACTIVE_DAY_KEY = AuctionStorage.keys.activeDay;
     const todayDay = 1;
     let activeDay = (function () {
       try {
-        const saved = parseInt(localStorage.getItem(QUIZ_ACTIVE_DAY_KEY) || "", 10);
+        const saved = parseInt(AuctionStorage.rawGet(AuctionStorage.local, QUIZ_ACTIVE_DAY_KEY) || "", 10);
         if (Number.isInteger(saved) && saved >= 1 && saved <= 365) return saved;
       } catch (e) {}
       return 1;
@@ -46,7 +46,7 @@
     let bankRequestSeq = 0;
     let quizDiffMode = (function () {
       try {
-        const saved = localStorage.getItem(QUIZ_DIFF_KEY);
+        const saved = AuctionStorage.rawGet(AuctionStorage.local, QUIZ_DIFF_KEY);
         if (saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상") return saved;
       } catch (e) {}
       return "rank";
@@ -63,91 +63,66 @@
     const wrongCount = document.getElementById("wrongCount");
 
     function readStorage(k, fallback) {
-      try {
-        const v = localStorage.getItem(k);
-        return v ? JSON.parse(v) : fallback;
-      } catch (e) {
-        return fallback;
-      }
+      return AuctionStorage.readJson(AuctionStorage.local, k, fallback);
     }
 
     function writeStorage(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
+      AuctionStorage.writeJson(AuctionStorage.local, k, v);
     }
 
     let authSession = null;
-    const AUTH_SESSION_STORAGE_KEY = "auction_quiz_auth_session_v1";
-    const AUTH_REMEMBER_STORAGE_KEY = "auction_quiz_auth_remember_v1";
-    const AUTH_OAUTH_REMEMBER_PENDING_KEY = "auction_quiz_auth_oauth_remember_pending_v1";
+    const AUTH_SESSION_STORAGE_KEY = AuctionStorage.keys.authSession;
+    const AUTH_REMEMBER_STORAGE_KEY = AuctionStorage.keys.authRemember;
+    const AUTH_OAUTH_REMEMBER_PENDING_KEY = AuctionStorage.keys.authOAuthPending;
     const AUTH_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
     let authRefreshTimer = null;
 
     function getRememberPreference() {
-      try {
-        return localStorage.getItem(AUTH_REMEMBER_STORAGE_KEY) === "1";
-      } catch (e) {
-        return false;
-      }
+      return AuctionStorage.rawGet(AuctionStorage.local, AUTH_REMEMBER_STORAGE_KEY) === "1";
     }
 
     function setRememberPreference(enabled) {
-      try {
-        if (enabled) {
-          localStorage.setItem(AUTH_REMEMBER_STORAGE_KEY, "1");
-        } else {
-          localStorage.removeItem(AUTH_REMEMBER_STORAGE_KEY);
-        }
-      } catch (e) {}
+      if (enabled) {
+        AuctionStorage.rawSet(AuctionStorage.local, AUTH_REMEMBER_STORAGE_KEY, "1");
+      } else {
+        AuctionStorage.remove(AuctionStorage.local, AUTH_REMEMBER_STORAGE_KEY);
+      }
     }
 
     function getAuthSessionStorage() {
-      return getRememberPreference() ? localStorage : sessionStorage;
+      return getRememberPreference() ? AuctionStorage.local : AuctionStorage.session;
     }
 
     function persistAuthSession() {
       try {
         if (authSession) {
-          getAuthSessionStorage().setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(authSession));
+          AuctionStorage.writeJson(getAuthSessionStorage(), AUTH_SESSION_STORAGE_KEY, authSession);
         }
       } catch (e) {}
     }
 
     function clearPersistedAuthSessions() {
-      try {
-        localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-        sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-      } catch (e) {}
+      AuctionStorage.remove(AuctionStorage.local, AUTH_SESSION_STORAGE_KEY);
+      AuctionStorage.remove(AuctionStorage.session, AUTH_SESSION_STORAGE_KEY);
     }
 
     function restoreAuthSession() {
-      try {
-        const raw = (getRememberPreference() ? localStorage : sessionStorage).getItem(AUTH_SESSION_STORAGE_KEY);
-        if (!raw) return false;
-        const session = JSON.parse(raw);
-        if (!session || !session.access_token || !session.user) return false;
-        authSession = session;
-        return true;
-      } catch (e) {
-        return false;
-      }
+      const session = AuctionStorage.readJson(getAuthSessionStorage(), AUTH_SESSION_STORAGE_KEY, null);
+      if (!session || !session.access_token || !session.user) return false;
+      authSession = session;
+      return true;
     }
 
     function getOrCreateUserKey() {
       if (authSession && authSession.user && authSession.user.id) {
         return "sb_" + authSession.user.id;
       }
-      try {
-        let key = localStorage.getItem(USER_KEY_STORAGE);
-        if (!key) {
-          key = "u_" + (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + "_" + Math.random().toString(36).slice(2, 10)));
-          localStorage.setItem(USER_KEY_STORAGE, key);
-        }
-        return key;
-      } catch (e) {
-        return "u_fallback";
+      let key = AuctionStorage.rawGet(AuctionStorage.local, USER_KEY_STORAGE);
+      if (!key) {
+        key = "u_" + (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + "_" + Math.random().toString(36).slice(2, 10)));
+        AuctionStorage.rawSet(AuctionStorage.local, USER_KEY_STORAGE, key);
       }
+      return key || "u_fallback";
     }
 
     function detectSource() {
@@ -660,7 +635,7 @@
         try {
           const bodyPayload = {};
           if (forceRegenerate) bodyPayload.force = true;
-          const res = await fetch(
+          const data = await AuctionApi.request(
             QUESTION_STUDY_INFO_BASE_URL + "/" + encodeURIComponent(qId) + "/study-info",
             {
               method: "POST",
@@ -668,10 +643,6 @@
               body: JSON.stringify(bodyPayload),
             }
           );
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data || data.ok === false) {
-            throw new Error((data && data.error) || ("HTTP " + res.status));
-          }
           const nextInfo = typeof data.studyInfo === "string" ? data.studyInfo.trim() : "";
           if (!nextInfo) {
             throw new Error("생성된 학습 정보가 비어 있습니다.");
@@ -1229,7 +1200,7 @@
             activeDay = 1;
           }
           currentQuizIndex = 0;
-          try { localStorage.setItem(QUIZ_ACTIVE_DAY_KEY, String(activeDay)); } catch (e) {}
+          AuctionStorage.rawSet(AuctionStorage.local, QUIZ_ACTIVE_DAY_KEY, activeDay);
           if (quizCategory === "favorites") {
             render();
           } else {
@@ -1297,7 +1268,7 @@
     function selectQuizDiffMode(mode) {
       const allowed = ["rank", "all", "하", "중", "상"];
       quizDiffMode = allowed.includes(mode) ? mode : "rank";
-      try { localStorage.setItem(QUIZ_DIFF_KEY, quizDiffMode); } catch (e) {}
+      AuctionStorage.rawSet(AuctionStorage.local, QUIZ_DIFF_KEY, quizDiffMode);
       currentQuizIndex = 0;
       gradeWarningMsg = "";
       isStudyCardFlipped = false;
@@ -1945,12 +1916,12 @@
     const menuToggleBtn = document.getElementById("menuToggleBtn");
     const closeMenuBtn = document.getElementById("closeMenuBtn");
 
-    const THEME_STORAGE_KEY = "auction_365_theme_v1";
+    const THEME_STORAGE_KEY = AuctionStorage.keys.theme;
     const ALLOWED_THEMES = ["default", "light", "sepia", "forest"];
 
     function getSavedTheme() {
       try {
-        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        const saved = AuctionStorage.rawGet(AuctionStorage.local, THEME_STORAGE_KEY);
         return ALLOWED_THEMES.includes(saved) ? saved : "default";
       } catch (e) {
         return "default";
@@ -1961,7 +1932,7 @@
       const next = ALLOWED_THEMES.includes(themeId) ? themeId : "default";
       document.documentElement.setAttribute("data-theme", next);
       if (persist) {
-        try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+        AuctionStorage.rawSet(AuctionStorage.local, THEME_STORAGE_KEY, next);
       }
       document.querySelectorAll("#themeOptionsGrid .theme-option-btn").forEach(function (btn) {
         const isMatch = btn.getAttribute("data-theme-id") === next;
@@ -2096,15 +2067,11 @@
           explain: explain,
         };
         if (studyInfo) payload.studyInfo = studyInfo;
-        const res = await fetch(CREATE_ANYONE_URL, {
+        const data = await AuctionApi.request(CREATE_ANYONE_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
         createForm.reset();
         createLevel.value = "중";
         showCreateFeedback(
@@ -2587,18 +2554,20 @@
       refreshStatsBtn.disabled = true;
       try {
         const primaryUrl = ADMIN_QUESTION_URL + "?" + buildAdminQuestionsQueryParams();
-        let r = await fetch(primaryUrl, { cache: "no-store", headers: getAuthHeaders() });
         let usedFallback = false;
-        if (r.status === 404 || r.status === 405 || r.status === 501) {
+        let d;
+        try {
+          d = await AuctionApi.request(primaryUrl, { cache: "no-store", headers: getAuthHeaders() });
+        } catch (primaryErr) {
+          if (primaryErr.status !== 404 && primaryErr.status !== 405 && primaryErr.status !== 501) {
+            throw primaryErr;
+          }
           usedFallback = true;
           const fallbackUrl = STATS_URL +
             "?category=" + encodeURIComponent(statsCategory) +
             "&source=" + encodeURIComponent(statsSource);
-          r = await fetch(fallbackUrl, { cache: "no-store", headers: getAuthHeaders() });
+          d = await AuctionApi.request(fallbackUrl, { cache: "no-store", headers: getAuthHeaders() });
         }
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const d = await r.json();
-        if (!d || !d.ok) throw new Error((d && d.error) || "응답 오류");
         if (reqSeq !== statsRequestSeq) return;
         d._usedClientFilterFallback = usedFallback;
         statsData = d;
@@ -3347,7 +3316,7 @@
       if (googleLoginBtn) googleLoginBtn.disabled = true;
       if (githubLoginBtn) githubLoginBtn.disabled = true;
       try {
-        sessionStorage.setItem(AUTH_OAUTH_REMEMBER_PENDING_KEY, authRememberMe && authRememberMe.checked ? "1" : "0");
+        AuctionStorage.rawSet(AuctionStorage.session, AUTH_OAUTH_REMEMBER_PENDING_KEY, authRememberMe && authRememberMe.checked ? "1" : "0");
       } catch (e) {}
       showAuthLoading(label + " 로그인 연결 중...", "인증 화면으로 이동하고 있습니다");
       const redirectTo = window.location.origin + window.location.pathname;
@@ -3843,8 +3812,8 @@
         authSession = { access_token: accessToken, refresh_token: refreshToken, user: user };
         let rememberOAuth = false;
         try {
-          rememberOAuth = sessionStorage.getItem(AUTH_OAUTH_REMEMBER_PENDING_KEY) === "1";
-          sessionStorage.removeItem(AUTH_OAUTH_REMEMBER_PENDING_KEY);
+          rememberOAuth = AuctionStorage.rawGet(AuctionStorage.session, AUTH_OAUTH_REMEMBER_PENDING_KEY) === "1";
+          AuctionStorage.remove(AuctionStorage.session, AUTH_OAUTH_REMEMBER_PENDING_KEY);
         } catch (e) {}
         setRememberPreference(rememberOAuth);
         try {
@@ -3948,15 +3917,11 @@
           if (level) body.level = level;
           if (topic) body.topic = topic;
 
-          const res = await fetch(ADMIN_QUESTION_URL + "/ai-generate", {
+          const data = await AuctionApi.request(ADMIN_QUESTION_URL + "/ai-generate", {
             method: "POST",
             headers: getAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify(body),
           });
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
 
           const genCount = data.generatedCount || data.questions?.length || count;
           closeAiModal();
@@ -4033,15 +3998,11 @@
             body.maxNo = parsedMax;
           }
 
-          const res = await fetch(ADMIN_QUESTION_URL + "/shuffle-answers", {
+          const data = await AuctionApi.request(ADMIN_QUESTION_URL + "/shuffle-answers", {
             method: "POST",
             headers: getAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify(body),
           });
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
 
           const after = data.distributionAfter || {};
           const distSummary = [0, 1, 2, 3]
@@ -4370,11 +4331,6 @@
           const payload = readAutoConfigPayload();
           await saveAutoConfigToServer(payload);
 
-          await AuctionApi.request(AI_AUTO_CONFIG_URL + "/run-now", {
-            method: "POST",
-            headers: getAuthHeaders(),
-          });
-
           const data = await AuctionApi.request(AI_AUTO_CONFIG_URL + "/run-now", {
             method: "POST",
             headers: getAuthHeaders(),
@@ -4530,11 +4486,7 @@
     async function loadStudyAutoConfig() {
       if (!isAdminUser()) return null;
       try {
-        const res = await fetch(STUDY_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
+        const data = await AuctionApi.request(STUDY_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
         applyStudyAutoConfigData(data);
         return data;
       } catch (err) {
@@ -4567,15 +4519,11 @@
     }
 
     async function saveStudyAutoConfigToServer(payload) {
-      const res = await fetch(STUDY_AUTO_CONFIG_URL, {
+      const data = await AuctionApi.request(STUDY_AUTO_CONFIG_URL, {
         method: "PUT",
         headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload),
       });
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || ("HTTP " + res.status));
-      }
       applyStudyAutoConfigData(data);
       return data;
     }
@@ -4659,15 +4607,11 @@
       studyAutoRunning = true;
       applyStudyAutoConfigUI(false);
       try {
-        const res = await fetch(ADMIN_STUDY_INFO_BATCH_URL, {
+        const data = await AuctionApi.request(ADMIN_STUDY_INFO_BATCH_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(reqBody),
         });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
 
         const items = Array.isArray(data.items) ? data.items : [];
         const genCount = Number(data.generatedCount ?? items.length) || 0;
@@ -4791,15 +4735,11 @@
           const payload = readStudyAutoFormValues();
           await saveStudyAutoConfigToServer(payload);
 
-          const res = await fetch(STUDY_AUTO_CONFIG_URL + "/run-now", {
+          const data = await AuctionApi.request(STUDY_AUTO_CONFIG_URL + "/run-now", {
             method: "POST",
             headers: getAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ model: payload.model, batchSize: payload.batchSize }),
           });
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
 
           const genCount = Number(data.updatedCount ?? data.generatedCount ?? (Array.isArray(data.items) ? data.items.length : 0)) || 0;
           if (Array.isArray(data.items)) {
@@ -4903,7 +4843,7 @@
         isStudyCardFlipped = false;
         activeDay = Number(e.target.value) || 1;
         currentQuizIndex = 0;
-        try { localStorage.setItem(QUIZ_ACTIVE_DAY_KEY, String(activeDay)); } catch (e) {}
+        AuctionStorage.rawSet(AuctionStorage.local, QUIZ_ACTIVE_DAY_KEY, activeDay);
         if (quizCategory === "favorites") {
           render();
         } else {
@@ -5929,7 +5869,7 @@
       }
 
       try {
-        const res = await fetch(USER_RESET_ACTIVITY_URL, {
+        const data = await AuctionApi.request(USER_RESET_ACTIVITY_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -5937,10 +5877,6 @@
           },
           body: JSON.stringify({ userKey: targetUserKey })
         });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || data.message || "사용자 활동 초기화에 실패했습니다.");
-        }
 
         window.alert(data.message || "사용자 활동이 초기화되었습니다.");
         await fetchRankLeaderboard(true);
