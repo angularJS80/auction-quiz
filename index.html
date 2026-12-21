@@ -1271,6 +1271,45 @@
       color: var(--bad-text);
       border: 1px solid rgba(239, 68, 68, 0.35);
     }
+    .nickname-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nickname-input-row input[type="text"] {
+      flex: 1;
+      min-width: 0;
+    }
+    .nickname-input-row button {
+      flex-shrink: 0;
+      white-space: nowrap;
+      min-height: 40px;
+    }
+    .nickname-check-msg {
+      margin-top: 4px;
+      font-size: 0.77rem;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+    .nickname-check-msg.ok { color: var(--ok-text); }
+    .nickname-check-msg.err { color: var(--bad-text); }
+    .nickname-check-msg.pending { color: var(--muted); }
+    .menu-nickname-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .menu-nickname-row.needs-setup {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: var(--primary-soft);
+    }
     .btn-primary {
       background: var(--primary);
       color: var(--on-primary);
@@ -2414,8 +2453,12 @@
             <input type="email" id="authEmail" autocomplete="email" placeholder="example@email.com" required />
           </div>
           <div class="form-field hidden" id="authNicknameWrap">
-            <label class="form-label" for="authNickname">닉네임 (선택)</label>
-            <input type="text" id="authNickname" autocomplete="nickname" placeholder="퀴즈에서 표시할 이름" />
+            <label class="form-label" for="authNickname">닉네임 (필수 · 2~20자)</label>
+            <div class="nickname-input-row">
+              <input type="text" id="authNickname" minlength="2" maxlength="20" autocomplete="nickname" placeholder="퀴즈·랭킹에 표시할 이름 (2~20자, @ 불가)" />
+              <button type="button" id="checkSignupNicknameBtn" class="btn-sm">중복확인</button>
+            </div>
+            <div id="authNicknameCheckMsg" class="nickname-check-msg hidden"></div>
           </div>
           <div class="form-field">
             <label class="form-label" id="authPasswordLabel" for="authPassword">비밀번호</label>
@@ -2546,6 +2589,10 @@
         <span id="menuAccountDisplay" class="sub-note" style="margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">게스트 모드로 이용 중</span>
         <button type="button" id="menuLoginBtn" class="btn-sm" style="white-space:nowrap;">로그인</button>
         <button type="button" id="menuLogoutBtn" class="btn-sm hidden" style="white-space:nowrap;">로그아웃</button>
+      </div>
+      <div id="menuNicknameRow" class="menu-nickname-row hidden">
+        <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted);">닉네임: <strong id="menuNicknameValue" style="color:var(--text);">미설정</strong></span>
+        <button type="button" id="menuEditNicknameBtn" class="btn-sm" style="min-height:28px; padding:3px 9px; font-size:0.75rem; white-space:nowrap; flex-shrink:0;">✏️ 변경</button>
       </div>
       <button type="button" id="menuRankCard" class="menu-rank-card" aria-label="내 랭크 상세 보기">
         <span class="menu-rank-emblem" id="menuRankEmblem"></span>
@@ -3016,6 +3063,33 @@
   </div>
 </div>
 
+<div id="nicknameModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="닉네임 설정">
+  <div class="center-modal" style="max-width:420px;">
+    <div class="top-row" style="margin-bottom:10px;">
+      <strong id="nicknameModalTitle">닉네임 설정</strong>
+      <button type="button" class="btn-sm" id="closeNicknameModalBtn">✕ 닫기</button>
+    </div>
+    <div class="sub-note" id="nicknameModalGuide" style="margin:0 0 12px;">
+      퀴즈 랭킹과 의견(댓글)에 표시될 닉네임을 2~20자로 입력해 주세요. (@ 포함 불가)
+    </div>
+    <form id="nicknameForm" class="form-stack">
+      <div class="form-field">
+        <label class="form-label" for="modalNicknameInput">닉네임 (2~20자)</label>
+        <div class="nickname-input-row">
+          <input type="text" id="modalNicknameInput" minlength="2" maxlength="20" autocomplete="nickname" placeholder="예: 경매고수123" required />
+          <button type="button" id="modalCheckNicknameBtn" class="btn-sm">중복확인</button>
+        </div>
+        <div id="modalNicknameCheckMsg" class="nickname-check-msg hidden"></div>
+      </div>
+      <div id="nicknameModalFeedback" class="hidden"></div>
+      <div class="top-row" style="justify-content:flex-end; gap:8px; margin-top:4px;">
+        <button type="button" class="btn-ghost" id="cancelNicknameModalBtn">취소</button>
+        <button type="submit" class="btn-primary" id="saveNicknameBtn">닉네임 저장</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="authLoadingOverlay" class="auth-loading-overlay" role="status" aria-live="polite" aria-label="로그인 처리 중">
   <div class="auth-loading-card">
     <div class="auth-spinner" aria-hidden="true"></div>
@@ -3039,6 +3113,10 @@
     const FAVORITES_URL = API_BASE + "/api/favorites";
     const QUESTION_FAVORITE_BASE_URL = API_BASE + "/api/questions";
     const QUESTION_STUDY_INFO_BASE_URL = API_BASE + "/api/questions";
+    const AUTH_ME_URL = API_BASE + "/api/me";
+    const NICKNAME_CHECK_URL = API_BASE + "/api/nicknames/check";
+    const PROFILE_URL = API_BASE + "/api/profile";
+    const PROFILE_NICKNAME_URL = API_BASE + "/api/profile/nickname";
     const RANK_ME_URL = API_BASE + "/api/rank/me";
     const RANK_TIERS_URL = API_BASE + "/api/rank/tiers";
     const RANK_LEADERBOARD_URL = API_BASE + "/api/rank/leaderboard";
@@ -4579,10 +4657,188 @@
       authRefreshTimer = setInterval(refreshAuthSession, AUTH_REFRESH_INTERVAL_MS);
     }
 
+    let userProfileState = {
+      loaded: false,
+      nickname: "",
+      displayName: "",
+      needsNickname: false,
+      nicknameStatus: "GUEST",
+      suggestedNickname: "",
+      nicknameMessage: "",
+    };
+    let lastNicknamePromptedUserId = "";
+    let signupNicknameCheckResult = { checkedValue: "", available: false, message: "" };
+    let signupNicknameDebounce = null;
+    let modalNicknameCheckResult = { checkedValue: "", available: false, message: "" };
+    let modalNicknameDebounce = null;
+
+    function resetUserProfileState() {
+      userProfileState = {
+        loaded: false,
+        nickname: "",
+        displayName: "",
+        needsNickname: false,
+        nicknameStatus: "GUEST",
+        suggestedNickname: "",
+        nicknameMessage: "",
+      };
+      lastNicknamePromptedUserId = "";
+    }
+
+    function validateNicknameLocal(raw) {
+      const val = String(raw || "").trim();
+      if (!val) {
+        return { valid: false, value: "", message: "닉네임을 입력해 주세요." };
+      }
+      if (val.length < 2 || val.length > 20) {
+        return { valid: false, value: val, message: "닉네임은 2자 이상 20자 이하로 입력해 주세요." };
+      }
+      if (/@/.test(val)) {
+        return { valid: false, value: val, message: "이메일 형식(@)은 닉네임으로 사용할 수 없습니다." };
+      }
+      return { valid: true, value: val, message: "" };
+    }
+
+    async function checkNicknameAvailability(raw, opts) {
+      const local = validateNicknameLocal(raw);
+      if (!local.valid) {
+        return { ok: true, valid: false, available: false, isMine: false, message: local.message, nickname: local.value };
+      }
+      const res = await fetch(NICKNAME_CHECK_URL + "?nickname=" + encodeURIComponent(local.value), {
+        method: "GET",
+        cache: "no-store",
+        headers: (opts && opts.withAuth === false) ? {} : getAuthHeaders(),
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        throw new Error((data && data.error) || ("닉네임 확인 실패 (HTTP " + res.status + ")"));
+      }
+      return data;
+    }
+
+    async function saveProfileNickname(raw) {
+      const local = validateNicknameLocal(raw);
+      if (!local.valid) {
+        throw new Error(local.message);
+      }
+      const res = await fetch(PROFILE_NICKNAME_URL, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ nickname: local.value }),
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || data.ok === false) {
+        throw new Error((data && (data.error || data.message)) || ("닉네임 저장 실패 (HTTP " + res.status + ")"));
+      }
+      const savedNick = String(data.nickname || local.value).trim();
+      userProfileState = Object.assign({}, userProfileState, {
+        loaded: true,
+        nickname: savedNick,
+        displayName: savedNick,
+        needsNickname: false,
+        nicknameStatus: data.nicknameStatus || "SET",
+        nicknameMessage: "",
+      });
+      if (authSession && authSession.user) {
+        authSession.user.user_metadata = Object.assign({}, authSession.user.user_metadata || {}, { nickname: savedNick });
+        persistAuthSession();
+      }
+      Object.keys(questionCommentsCache).forEach(function (k) {
+        delete questionCommentsCache[k];
+      });
+      updateAuthUI();
+      if (typeof fetchMyRank === "function") fetchMyRank(true);
+      if (rankModal && rankModal.classList.contains("open") && typeof fetchRankLeaderboard === "function") {
+        fetchRankLeaderboard(true);
+      }
+      if (commentsModal && commentsModal.classList.contains("open") && activeCommentQid) {
+        fetchQuestionComments(activeCommentQid, true);
+      }
+      return data;
+    }
+
+    async function syncUserProfileFromBackend(opts) {
+      const token = authSession && authSession.access_token ? authSession.access_token : "";
+      const userId = authSession && authSession.user && authSession.user.id ? String(authSession.user.id) : "";
+      if (!token || !userId) {
+        resetUserProfileState();
+        updateAuthUI();
+        return null;
+      }
+      try {
+        const res = await fetch(AUTH_ME_URL, {
+          method: "GET",
+          cache: "no-store",
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) return null;
+        const me = await res.json();
+        if (!authSession || authSession.access_token !== token) return null;
+
+        let nextNick = me && me.nickname ? String(me.nickname).trim() : "";
+        let needsNick = Boolean(me && me.needsNickname);
+        let nickStatus = String((me && me.nicknameStatus) || (nextNick ? "SET" : "REQUIRED"));
+        const suggested = me && me.suggestedNickname ? String(me.suggestedNickname).trim() : "";
+        const nickMsg = me && me.nicknameMessage ? String(me.nicknameMessage).trim() : "";
+
+        // 이메일 회원가입 시 user_metadata에 담아둔 닉네임이 있고 백엔드 DB에 아직 미등록이면 자동 등록 시도
+        const metaNick = (authSession.user && authSession.user.user_metadata && authSession.user.user_metadata.nickname)
+          ? String(authSession.user.user_metadata.nickname).trim()
+          : "";
+        if (!nextNick && needsNick && nickStatus === "REQUIRED" && metaNick && validateNicknameLocal(metaNick).valid) {
+          try {
+            const saved = await saveProfileNickname(metaNick);
+            if (saved && saved.nickname) {
+              nextNick = String(saved.nickname).trim();
+              needsNick = false;
+              nickStatus = "SET";
+            }
+          } catch (autoErr) {
+            // 중복 등 저장 불가 시 아래에서 닉네임 설정 모달 유도
+          }
+        }
+
+        userProfileState = {
+          loaded: true,
+          nickname: nextNick,
+          displayName: String((me && me.displayName) || nextNick || ""),
+          needsNickname: needsNick,
+          nicknameStatus: nickStatus,
+          suggestedNickname: suggested || (!nextNick ? metaNick : ""),
+          nicknameMessage: nickMsg,
+        };
+
+        if (nextNick && authSession && authSession.user) {
+          const prevMeta = authSession.user.user_metadata && authSession.user.user_metadata.nickname
+            ? String(authSession.user.user_metadata.nickname).trim()
+            : "";
+          if (prevMeta !== nextNick) {
+            authSession.user.user_metadata = Object.assign({}, authSession.user.user_metadata || {}, { nickname: nextNick });
+            persistAuthSession();
+          }
+        }
+
+        updateAuthUI();
+
+        if (userProfileState.needsNickname && !(opts && opts.skipPrompt) && lastNicknamePromptedUserId !== userId) {
+          lastNicknamePromptedUserId = userId;
+          openNicknameModal(true);
+        }
+        return me;
+      } catch (err) {
+        return null;
+      }
+    }
+
     function updateAuthUI() {
       const user = authSession && authSession.user ? authSession.user : null;
+      const menuNicknameRow = document.getElementById("menuNicknameRow");
+      const menuNicknameValue = document.getElementById("menuNicknameValue");
+      const menuEditNicknameBtn = document.getElementById("menuEditNicknameBtn");
       if (user) {
-        const nick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
+        const profileNick = userProfileState.nickname ? String(userProfileState.nickname).trim() : "";
+        const metaNick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
+        const nick = profileNick || metaNick;
         const emailPrefix = user.email ? user.email.split("@")[0] : "";
         const shortName = nick || emailPrefix || "내 계정";
         const display = nick ? (nick + " (" + (user.email || "") + ")") : (user.email || "로그인 사용자");
@@ -4597,6 +4853,16 @@
         if (menuAccountDisplay) menuAccountDisplay.textContent = display;
         if (menuLoginBtn) menuLoginBtn.classList.add("hidden");
         if (menuLogoutBtn) menuLogoutBtn.classList.remove("hidden");
+        if (menuNicknameRow) {
+          menuNicknameRow.classList.remove("hidden");
+          menuNicknameRow.classList.toggle("needs-setup", Boolean(userProfileState.needsNickname));
+        }
+        if (menuNicknameValue) {
+          menuNicknameValue.textContent = nick || "미설정";
+        }
+        if (menuEditNicknameBtn) {
+          menuEditNicknameBtn.textContent = userProfileState.needsNickname ? "⚠️ 닉네임 등록" : "✏️ 변경";
+        }
 
         if (authStatusText) {
           authStatusText.textContent = "";
@@ -4628,6 +4894,10 @@
         if (menuAccountDisplay) menuAccountDisplay.textContent = "게스트 모드로 이용 중";
         if (menuLoginBtn) menuLoginBtn.classList.remove("hidden");
         if (menuLogoutBtn) menuLogoutBtn.classList.add("hidden");
+        if (menuNicknameRow) {
+          menuNicknameRow.classList.add("hidden");
+          menuNicknameRow.classList.remove("needs-setup");
+        }
 
         if (authStatusText) authStatusText.textContent = "게스트 모드로 이용 중";
         if (authGuestActions) authGuestActions.classList.remove("hidden");
@@ -4729,6 +4999,15 @@
       authForm.classList.toggle("hidden", isRecovery);
       recoveryForm.classList.toggle("hidden", !isRecovery);
       authNicknameWrap.classList.toggle("hidden", !isSignup);
+      if (authNickname) {
+        authNickname.required = isSignup;
+      }
+      const authNicknameCheckMsgEl = document.getElementById("authNicknameCheckMsg");
+      if (authNicknameCheckMsgEl && !isSignup) {
+        authNicknameCheckMsgEl.className = "nickname-check-msg hidden";
+        authNicknameCheckMsgEl.textContent = "";
+      }
+      signupNicknameCheckResult = { checkedValue: "", available: false, message: "" };
       authPasswordConfirmWrap.classList.toggle("hidden", !isSignup);
       authPasswordConfirm.required = isSignup;
       authForgotBtn.classList.toggle("hidden", !isLogin);
@@ -4741,7 +5020,7 @@
       }
       authHeaderSub.textContent = isRecovery
         ? "이메일 링크로 인증되었습니다. 새 비밀번호를 설정해 주세요."
-        : (isSignup ? "새 계정을 만들면 인증 메일이 발송됩니다." : "");
+        : (isSignup ? "사용하실 닉네임과 이메일·비밀번호를 입력해 가입해 주세요." : "");
       authFeedback.className = "hidden";
       recoveryFeedback.className = "hidden";
     }
@@ -6201,6 +6480,252 @@
       });
     }
 
+    const checkSignupNicknameBtn = document.getElementById("checkSignupNicknameBtn");
+    const authNicknameCheckMsg = document.getElementById("authNicknameCheckMsg");
+
+    function setSignupNicknameCheckMsg(status, text) {
+      if (!authNicknameCheckMsg) return;
+      if (!text) {
+        authNicknameCheckMsg.className = "nickname-check-msg hidden";
+        authNicknameCheckMsg.textContent = "";
+        return;
+      }
+      authNicknameCheckMsg.className = "nickname-check-msg " + (status || "pending");
+      authNicknameCheckMsg.textContent = text;
+    }
+
+    async function runSignupNicknameCheck(showPending) {
+      const val = authNickname ? authNickname.value.trim() : "";
+      const local = validateNicknameLocal(val);
+      if (!local.valid) {
+        signupNicknameCheckResult = { checkedValue: val, available: false, message: local.message };
+        if (val) {
+          setSignupNicknameCheckMsg("err", local.message);
+        } else {
+          setSignupNicknameCheckMsg("", "");
+        }
+        return false;
+      }
+      if (showPending) {
+        setSignupNicknameCheckMsg("pending", "닉네임 사용 가능 여부를 확인 중...");
+      }
+      if (checkSignupNicknameBtn) checkSignupNicknameBtn.disabled = true;
+      try {
+        const res = await checkNicknameAvailability(local.value, { withAuth: false });
+        const ok = Boolean(res && res.valid && res.available);
+        const msg = (res && res.message) || (ok ? "사용 가능한 닉네임입니다." : "이미 사용 중이거나 사용할 수 없는 닉네임입니다.");
+        signupNicknameCheckResult = { checkedValue: local.value, available: ok, message: msg };
+        setSignupNicknameCheckMsg(ok ? "ok" : "err", msg);
+        return ok;
+      } catch (err) {
+        signupNicknameCheckResult = { checkedValue: local.value, available: false, message: err.message };
+        setSignupNicknameCheckMsg("err", err.message);
+        return false;
+      } finally {
+        if (checkSignupNicknameBtn) checkSignupNicknameBtn.disabled = false;
+      }
+    }
+
+    if (checkSignupNicknameBtn) {
+      checkSignupNicknameBtn.addEventListener("click", function () {
+        runSignupNicknameCheck(true);
+      });
+    }
+    if (authNickname) {
+      authNickname.addEventListener("input", function () {
+        signupNicknameCheckResult = { checkedValue: "", available: false, message: "" };
+        if (signupNicknameDebounce) clearTimeout(signupNicknameDebounce);
+        const val = authNickname.value.trim();
+        if (!val) {
+          setSignupNicknameCheckMsg("", "");
+          return;
+        }
+        const local = validateNicknameLocal(val);
+        if (!local.valid) {
+          setSignupNicknameCheckMsg("err", local.message);
+          return;
+        }
+        setSignupNicknameCheckMsg("pending", "사용 가능 여부 확인 중...");
+        signupNicknameDebounce = setTimeout(function () {
+          runSignupNicknameCheck(false);
+        }, 420);
+      });
+    }
+
+    const nicknameModal = document.getElementById("nicknameModal");
+    const nicknameModalTitle = document.getElementById("nicknameModalTitle");
+    const nicknameModalGuide = document.getElementById("nicknameModalGuide");
+    const nicknameForm = document.getElementById("nicknameForm");
+    const modalNicknameInput = document.getElementById("modalNicknameInput");
+    const modalCheckNicknameBtn = document.getElementById("modalCheckNicknameBtn");
+    const modalNicknameCheckMsg = document.getElementById("modalNicknameCheckMsg");
+    const nicknameModalFeedback = document.getElementById("nicknameModalFeedback");
+    const saveNicknameBtn = document.getElementById("saveNicknameBtn");
+    const closeNicknameModalBtn = document.getElementById("closeNicknameModalBtn");
+    const cancelNicknameModalBtn = document.getElementById("cancelNicknameModalBtn");
+    const menuEditNicknameBtn = document.getElementById("menuEditNicknameBtn");
+
+    function setModalNicknameCheckMsg(status, text) {
+      if (!modalNicknameCheckMsg) return;
+      if (!text) {
+        modalNicknameCheckMsg.className = "nickname-check-msg hidden";
+        modalNicknameCheckMsg.textContent = "";
+        return;
+      }
+      modalNicknameCheckMsg.className = "nickname-check-msg " + (status || "pending");
+      modalNicknameCheckMsg.textContent = text;
+    }
+
+    function showNicknameModalFeedback(type, text) {
+      if (!nicknameModalFeedback) return;
+      if (!text) {
+        nicknameModalFeedback.className = "hidden";
+        nicknameModalFeedback.textContent = "";
+        return;
+      }
+      nicknameModalFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      nicknameModalFeedback.textContent = text;
+    }
+
+    async function runModalNicknameCheck(showPending) {
+      const val = modalNicknameInput ? modalNicknameInput.value.trim() : "";
+      const local = validateNicknameLocal(val);
+      if (!local.valid) {
+        modalNicknameCheckResult = { checkedValue: val, available: false, message: local.message };
+        if (val) setModalNicknameCheckMsg("err", local.message);
+        else setModalNicknameCheckMsg("", "");
+        return false;
+      }
+      if (showPending) {
+        setModalNicknameCheckMsg("pending", "닉네임 사용 가능 여부를 확인 중...");
+      }
+      if (modalCheckNicknameBtn) modalCheckNicknameBtn.disabled = true;
+      try {
+        const res = await checkNicknameAvailability(local.value, { withAuth: true });
+        const ok = Boolean(res && res.valid && res.available);
+        const msg = (res && res.message) || (ok ? "사용 가능한 닉네임입니다." : "이미 사용 중이거나 사용할 수 없는 닉네임입니다.");
+        modalNicknameCheckResult = { checkedValue: local.value, available: ok, message: msg };
+        setModalNicknameCheckMsg(ok ? "ok" : "err", msg);
+        return ok;
+      } catch (err) {
+        modalNicknameCheckResult = { checkedValue: local.value, available: false, message: err.message };
+        setModalNicknameCheckMsg("err", err.message);
+        return false;
+      } finally {
+        if (modalCheckNicknameBtn) modalCheckNicknameBtn.disabled = false;
+      }
+    }
+
+    function openNicknameModal(isSetupRequired) {
+      if (!nicknameModal || !authSession || !authSession.user) return;
+      const requiredMode = Boolean(isSetupRequired || userProfileState.needsNickname);
+      if (nicknameModalTitle) {
+        nicknameModalTitle.textContent = requiredMode ? "닉네임 등록" : "닉네임 변경";
+      }
+      if (nicknameModalGuide) {
+        nicknameModalGuide.textContent = (requiredMode && userProfileState.nicknameMessage)
+          ? userProfileState.nicknameMessage
+          : "퀴즈 랭킹과 의견(댓글)에 표시될 닉네임을 2~20자로 입력해 주세요. (@ 포함 불가)";
+      }
+      if (cancelNicknameModalBtn) {
+        cancelNicknameModalBtn.textContent = requiredMode ? "나중에" : "취소";
+      }
+      const initialVal = userProfileState.nickname || userProfileState.suggestedNickname || (authSession.user.user_metadata && authSession.user.user_metadata.nickname) || "";
+      if (modalNicknameInput) {
+        modalNicknameInput.value = initialVal;
+      }
+      modalNicknameCheckResult = { checkedValue: "", available: false, message: "" };
+      setModalNicknameCheckMsg("", "");
+      showNicknameModalFeedback("", "");
+      nicknameModal.classList.add("open");
+      if (initialVal) {
+        runModalNicknameCheck(false);
+      }
+      setTimeout(function () {
+        if (modalNicknameInput) modalNicknameInput.focus();
+      }, 60);
+    }
+
+    function closeNicknameModal() {
+      if (nicknameModal) nicknameModal.classList.remove("open");
+    }
+
+    if (menuEditNicknameBtn) {
+      menuEditNicknameBtn.addEventListener("click", function () {
+        if (menuModal) menuModal.classList.remove("open");
+        openNicknameModal(userProfileState.needsNickname);
+      });
+    }
+    if (closeNicknameModalBtn) closeNicknameModalBtn.addEventListener("click", closeNicknameModal);
+    if (cancelNicknameModalBtn) cancelNicknameModalBtn.addEventListener("click", closeNicknameModal);
+    if (nicknameModal) {
+      nicknameModal.addEventListener("click", function (e) {
+        if (e.target === nicknameModal) closeNicknameModal();
+      });
+    }
+    if (modalCheckNicknameBtn) {
+      modalCheckNicknameBtn.addEventListener("click", function () {
+        runModalNicknameCheck(true);
+      });
+    }
+    if (modalNicknameInput) {
+      modalNicknameInput.addEventListener("input", function () {
+        modalNicknameCheckResult = { checkedValue: "", available: false, message: "" };
+        showNicknameModalFeedback("", "");
+        if (modalNicknameDebounce) clearTimeout(modalNicknameDebounce);
+        const val = modalNicknameInput.value.trim();
+        if (!val) {
+          setModalNicknameCheckMsg("", "");
+          return;
+        }
+        const local = validateNicknameLocal(val);
+        if (!local.valid) {
+          setModalNicknameCheckMsg("err", local.message);
+          return;
+        }
+        setModalNicknameCheckMsg("pending", "사용 가능 여부 확인 중...");
+        modalNicknameDebounce = setTimeout(function () {
+          runModalNicknameCheck(false);
+        }, 420);
+      });
+    }
+    if (nicknameForm) {
+      nicknameForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const rawNick = modalNicknameInput ? modalNicknameInput.value.trim() : "";
+        const local = validateNicknameLocal(rawNick);
+        if (!local.valid) {
+          setModalNicknameCheckMsg("err", local.message);
+          showNicknameModalFeedback("err", local.message);
+          if (modalNicknameInput) modalNicknameInput.focus();
+          return;
+        }
+        if (saveNicknameBtn) {
+          saveNicknameBtn.disabled = true;
+          saveNicknameBtn.textContent = "저장 중...";
+        }
+        showNicknameModalFeedback("", "");
+        try {
+          const ok = await runModalNicknameCheck(false);
+          if (!ok) {
+            throw new Error(modalNicknameCheckResult.message || "이미 사용 중이거나 사용할 수 없는 닉네임입니다.");
+          }
+          const saved = await saveProfileNickname(local.value);
+          showNicknameModalFeedback("ok", (saved && saved.message) || "닉네임이 저장되었습니다.");
+          setTimeout(function () {
+            closeNicknameModal();
+          }, 500);
+        } catch (err) {
+          showNicknameModalFeedback("err", err && err.message ? err.message : "닉네임 저장 실패");
+        } finally {
+          if (saveNicknameBtn) {
+            saveNicknameBtn.disabled = false;
+            saveNicknameBtn.textContent = "닉네임 저장";
+          }
+        }
+      });
+    }
+
     authForm.addEventListener("submit", async function (e) {
       e.preventDefault();
       const email = authEmail.value.trim();
@@ -6210,9 +6735,18 @@
         showAuthFeedback("err", "이메일과 비밀번호를 입력해 주세요.");
         return;
       }
-      if (authMode === "signup" && password !== authPasswordConfirm.value) {
-        showAuthFeedback("err", "비밀번호 확인이 일치하지 않습니다.");
-        return;
+      if (authMode === "signup") {
+        const localNick = validateNicknameLocal(nickname);
+        if (!localNick.valid) {
+          setSignupNicknameCheckMsg("err", localNick.message);
+          showAuthFeedback("err", localNick.message);
+          if (authNickname) authNickname.focus();
+          return;
+        }
+        if (password !== authPasswordConfirm.value) {
+          showAuthFeedback("err", "비밀번호 확인이 일치하지 않습니다.");
+          return;
+        }
       }
 
       authSubmitBtn.disabled = true;
@@ -6238,10 +6772,20 @@
           updateAuthUI();
           startAuthRefreshTimer();
           switchMode("quiz");
+          syncUserProfileFromBackend();
         } else {
+          const nickAvailable = (signupNicknameCheckResult.checkedValue === nickname && signupNicknameCheckResult.available)
+            ? true
+            : await runSignupNicknameCheck(true);
+          if (!nickAvailable) {
+            throw new Error(signupNicknameCheckResult.message || "이미 사용 중이거나 사용할 수 없는 닉네임입니다.");
+          }
           const redirectTo = window.location.origin + window.location.pathname;
-          const signupBody = { email: email, password: password };
-          if (nickname) signupBody.data = { nickname: nickname };
+          const signupBody = {
+            email: email,
+            password: password,
+            data: { nickname: nickname },
+          };
           const data = await supabaseAuthRequest("/signup?redirect_to=" + encodeURIComponent(redirectTo), {
             method: "POST",
             body: signupBody,
@@ -6257,12 +6801,20 @@
               (getRememberPreference() ? sessionStorage : localStorage).removeItem(AUTH_SESSION_STORAGE_KEY);
             } catch (e) {}
             persistAuthSession();
+            try {
+              await saveProfileNickname(nickname);
+            } catch (nickSaveErr) {
+              console.warn("가입 직후 닉네임 등록 재시도 예정:", nickSaveErr);
+            }
             authForm.reset();
+            setSignupNicknameCheckMsg("", "");
             updateAuthUI();
             startAuthRefreshTimer();
             switchMode("quiz");
+            syncUserProfileFromBackend();
           } else {
             authForm.reset();
+            setSignupNicknameCheckMsg("", "");
             showAuthFeedback("ok", "회원가입이 완료되었습니다. 입력하신 이메일로 발송된 인증 링크를 클릭한 뒤 로그인해 주세요.");
           }
         }
@@ -6334,6 +6886,8 @@
     async function logout() {
       const token = authSession && authSession.access_token ? authSession.access_token : "";
       authSession = null;
+      resetUserProfileState();
+      closeNicknameModal();
       if (authRefreshTimer) {
         clearInterval(authRefreshTimer);
         authRefreshTimer = null;
@@ -6405,6 +6959,8 @@
         if (hashType === "recovery") {
           setAuthMode("recovery");
           switchMode("auth");
+        } else {
+          await syncUserProfileFromBackend();
         }
       } catch (err) {
         setAuthMode("login");
@@ -7149,6 +7705,9 @@
     }
 
     function getCurrentUserDisplayName() {
+      if (userProfileState && userProfileState.nickname) {
+        return String(userProfileState.nickname).trim();
+      }
       const user = authSession && authSession.user ? authSession.user : null;
       if (!user) return "";
       const nick = user.user_metadata && user.user_metadata.nickname ? String(user.user_metadata.nickname).trim() : "";
@@ -8165,6 +8724,7 @@
       renderWrong();
       await handleAuthHashOnLoad();
       startAuthRefreshTimer();
+      await syncUserProfileFromBackend();
       fetchMyRank(true);
       loadBank();
     })();
