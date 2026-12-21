@@ -5,10 +5,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle } from "lucide-react";
 import { apiRequest } from "./api";
+import { getAnonymousUserKey, isAdminSession } from "./auth";
+import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
+import { StatusAlerts } from "./components/StatusAlerts";
+import { SubmitBar } from "./components/SubmitBar";
 import type {
   LeaderboardUser,
   QuizQuestion,
@@ -30,38 +33,6 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const supabase: SupabaseClient | null =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
-
-const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
-
-function parseJwtPayload(token?: string) {
-  if (!token) return null;
-  const parts = token.split(".");
-  if (parts.length < 2) return null;
-  try {
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(base64.length + ((4 - base64.length % 4) % 4), "=");
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as { sub?: string };
-  } catch {
-    return null;
-  }
-}
-
-function isAdminSession(session: Session | null) {
-  return parseJwtPayload(session?.access_token)?.sub === ADMIN_SUB;
-}
-
-function getAnonymousUserKey() {
-  const stored = localStorage.getItem("auction_quiz_user_key");
-  if (stored) return stored;
-
-  const created = typeof crypto.randomUUID === "function"
-    ? `web-${crypto.randomUUID()}`
-    : `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  localStorage.setItem("auction_quiz_user_key", created);
-  return created;
-}
 
 export default function App() {
   const [day, setDay] = useState(1);
@@ -277,52 +248,14 @@ export default function App() {
 
   return (
     <main className="quiz-page">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">AUCTION QUIZ</p>
-          <h1>일일 권리분석 퀴즈</h1>
-        </div>
-        <div className="topbar-actions">
-          <nav className="view-tabs" aria-label="앱 화면">
-            <button type="button" className={view === "quiz" ? "active" : ""} onClick={() => setView("quiz")}>퀴즈</button>
-            <button type="button" className={view === "rank" ? "active" : ""} onClick={() => setView("rank")}>랭킹</button>
-          </nav>
-          {view === "quiz" && (
-            <div className="day-picker" aria-label="퀴즈 일차 선택">
-              <button type="button" onClick={() => changeDay(day - 1)} disabled={day === 1} aria-label="이전 일차">
-                <ChevronLeft size={18} />
-              </button>
-              <label>
-                <span>일차</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={day}
-                  onChange={(event) => changeDay(Number(event.target.value) || 1)}
-                />
-                <strong>/ 365</strong>
-              </label>
-              <button type="button" onClick={() => changeDay(day + 1)} disabled={day === 365} aria-label="다음 일차">
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
+      <AppHeader
+        view={view}
+        day={day}
+        onViewChange={setView}
+        onDayChange={changeDay}
+      />
 
-      {error && (
-        <div className="alert error" role="alert">
-          <CircleAlert size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-      {notice && (
-        <div className="alert success" role="status">
-          <CheckCircle2 size={18} />
-          <span>{notice}</span>
-        </div>
-      )}
+      <StatusAlerts error={error} notice={notice} />
 
       {view === "rank" ? (
         <RankView
@@ -344,13 +277,12 @@ export default function App() {
       )}
 
       {view === "quiz" && questions.some((question) => !question.isSubmitted) && (
-        <footer className="submit-bar">
-          <p><strong>{answeredCount}</strong> / {questions.length}문항 응답</p>
-          <button type="button" onClick={() => void submitAnswers()} disabled={submitting}>
-            {submitting ? <LoaderCircle className="spin" size={18} /> : null}
-            답안 제출
-          </button>
-        </footer>
+        <SubmitBar
+          answeredCount={answeredCount}
+          totalCount={questions.length}
+          submitting={submitting}
+          onSubmit={() => void submitAnswers()}
+        />
       )}
     </main>
   );

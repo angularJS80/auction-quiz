@@ -1,0 +1,33 @@
+import type { Session } from "@supabase/supabase-js";
+
+const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
+
+export function parseJwtPayload(token?: string) {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - base64.length % 4) % 4), "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as { sub?: string };
+  } catch {
+    return null;
+  }
+}
+
+export function isAdminSession(session: Session | null) {
+  return parseJwtPayload(session?.access_token)?.sub === ADMIN_SUB;
+}
+
+export function getAnonymousUserKey() {
+  const stored = localStorage.getItem("auction_quiz_user_key");
+  if (stored) return stored;
+
+  const created = typeof crypto.randomUUID === "function"
+    ? `web-${crypto.randomUUID()}`
+    : `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  localStorage.setItem("auction_quiz_user_key", created);
+  return created;
+}
