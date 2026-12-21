@@ -23,12 +23,18 @@ import type {
 } from "./types";
 
 export default function App() {
-  const [day, setDay] = useState(1);
+  const [day, setDay] = useState(() => {
+    const saved = Number.parseInt(localStorage.getItem("auction_quiz_active_day_v1") || "1", 10);
+    return Number.isInteger(saved) && saved >= 1 && saved <= 365 ? saved : 1;
+  });
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [category, setCategory] = useState<"essential" | "anyone" | "favorites">("essential");
-  const [difficulty, setDifficulty] = useState<"rank" | "all" | "하" | "중" | "상">("rank");
+  const [difficulty, setDifficulty] = useState<"rank" | "all" | "하" | "중" | "상">(() => {
+    const saved = localStorage.getItem("auction_365_quiz_diff_mode_v1");
+    return saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상" ? saved : "rank";
+  });
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [quizReloadKey, setQuizReloadKey] = useState(0);
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
@@ -212,7 +218,9 @@ export default function App() {
   );
 
   function changeDay(nextDay: number) {
-    setDay(Math.min(365, Math.max(1, nextDay)));
+    const next = Math.min(365, Math.max(1, nextDay));
+    setDay(next);
+    localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
 
   function resetDay() {
@@ -222,6 +230,10 @@ export default function App() {
     setError("");
     setQuizReloadKey((current) => current + 1);
   }
+
+  useEffect(() => {
+    localStorage.setItem("auction_365_quiz_diff_mode_v1", difficulty);
+  }, [difficulty]);
 
   function selectOption(question: QuizQuestion, index: number) {
     if (question.isSubmitted) return;
