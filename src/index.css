@@ -387,6 +387,77 @@ button {
   position: relative;
 }
 
+.menu-drawer-controls {
+  position: relative;
+}
+
+.menu-toggle {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #344054;
+  color: #fff;
+  font-weight: 900;
+}
+
+.drawer-overlay {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  background: rgb(16 24 40 / 45%);
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(360px, 88vw);
+  height: 100%;
+  padding: 18px;
+  overflow-y: auto;
+  background: #fff;
+  box-shadow: -20px 0 50px rgb(16 24 40 / 22%);
+}
+
+.drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.drawer section {
+  padding: 14px 0;
+  border-top: 1px solid #eaecf0;
+}
+
+.drawer section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.drawer-view-buttons {
+  display: grid;
+  gap: 6px;
+}
+
+.drawer-view-buttons button,
+.drawer section > button {
+  min-height: 36px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+  padding: 0 10px;
+  font-weight: 700;
+}
+
+.drawer-view-buttons button.active {
+  background: #344054;
+  color: #fff;
+}
+
 .theme-toggle {
   height: 36px;
   padding: 0 10px;
