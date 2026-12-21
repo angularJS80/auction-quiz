@@ -191,15 +191,12 @@
 
     async function sendSubmission(payload, opts) {
       try {
-        const res = await fetch(SUBMIT_URL, {
+        await AuctionApi.request(SUBMIT_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload),
           keepalive: Boolean(opts && opts.keepalive),
         });
-        if (!res.ok) {
-          console.warn("제출 API 응답 오류:", res.status);
-        }
       } catch (err) {
         console.warn("제출 API 전송 실패:", err);
       }
@@ -324,13 +321,11 @@
       lastSyncedFavToken = token;
       favoriteSyncPromise = (async function () {
         try {
-          const res = await fetch(FAVORITES_URL, {
+          const data = await AuctionApi.request(FAVORITES_URL, {
             method: "GET",
             cache: "no-store",
             headers: getAuthHeaders(),
           });
-          if (!res.ok) return;
-          const data = await res.json();
           const list = Array.isArray(data && data.favoriteIds)
             ? data.favoriteIds
             : (Array.isArray(data && data.favorites) ? data.favorites : null);
@@ -400,7 +395,7 @@
       if (!authSession || !authSession.access_token || !authSession.user) return;
       const userId = authSession.user.id;
       try {
-        const res = await fetch(
+        const data = await AuctionApi.request(
           QUESTION_FAVORITE_BASE_URL + "/" + encodeURIComponent(qid) + "/favorite",
           {
             method: "POST",
@@ -408,10 +403,6 @@
             body: JSON.stringify({ favorite: shouldFavorite }),
           }
         );
-        if (!res.ok) {
-          throw new Error("HTTP " + res.status);
-        }
-        const data = await res.json();
         if (data && typeof data.favoriteCount === "number" && Number.isFinite(data.favoriteCount)) {
           bank.forEach(function (q, idx) {
             if (getQuestionFavId(q, idx) === qid) {
@@ -712,18 +703,11 @@
     async function submitGradeBatch(payload, fallbackPayloads) {
       if (!payload || !Array.isArray(payload.answers) || payload.answers.length === 0) return;
       try {
-        const res = await fetch(GRADE_URL, {
+        const data = await AuctionApi.request(GRADE_URL, {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload),
         });
-        if (!res.ok) {
-          throw new Error("HTTP " + res.status);
-        }
-        const data = await res.json();
-        if (!data || data.ok === false) {
-          throw new Error((data && data.error) || "일괄 채점 응답 오류");
-        }
         if (typeof applyRankPayload === "function" && data.rank) {
           applyRankPayload(data.rank);
         } else if (typeof fetchMyRank === "function") {
@@ -1349,12 +1333,10 @@
           }
         }
         const url = QUESTIONS_URL + "?" + params.toString();
-        const [r] = await Promise.all([
-          fetch(url, { cache: "no-store", headers: getAuthHeaders() }),
+        const [d] = await Promise.all([
+          AuctionApi.request(url, { cache: "no-store", headers: getAuthHeaders() }),
           isFav ? syncFavoritesFromBackend(true, { fromLoadBank: true }) : Promise.resolve(),
         ]);
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const d = await r.json();
         if (reqSeq !== bankRequestSeq) return;
         const arr = Array.isArray(d) ? d : (Array.isArray(d && d.questions) ? d.questions : null);
         bankIsServerSliced = !isFav;
@@ -1625,16 +1607,15 @@
       if (!local.valid) {
         return { ok: true, valid: false, available: false, isMine: false, message: local.message, nickname: local.value };
       }
-      const res = await fetch(NICKNAME_CHECK_URL + "?nickname=" + encodeURIComponent(local.value), {
-        method: "GET",
-        cache: "no-store",
-        headers: (opts && opts.withAuth === false) ? {} : getAuthHeaders(),
-      });
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok) {
-        throw new Error((data && data.error) || ("닉네임 확인 실패 (HTTP " + res.status + ")"));
+      try {
+        return await AuctionApi.request(NICKNAME_CHECK_URL + "?nickname=" + encodeURIComponent(local.value), {
+          method: "GET",
+          cache: "no-store",
+          headers: (opts && opts.withAuth === false) ? {} : getAuthHeaders(),
+        });
+      } catch (err) {
+        throw new Error("닉네임 확인 실패 (" + (err && err.message ? err.message : "오류") + ")");
       }
-      return data;
     }
 
     async function saveProfileNickname(raw) {
@@ -1642,14 +1623,15 @@
       if (!local.valid) {
         throw new Error(local.message);
       }
-      const res = await fetch(PROFILE_NICKNAME_URL, {
-        method: "PUT",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ nickname: local.value }),
-      });
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok || data.ok === false) {
-        throw new Error((data && (data.error || data.message)) || ("닉네임 저장 실패 (HTTP " + res.status + ")"));
+      let data;
+      try {
+        data = await AuctionApi.request(PROFILE_NICKNAME_URL, {
+          method: "PUT",
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ nickname: local.value }),
+        });
+      } catch (err) {
+        throw new Error("닉네임 저장 실패 (" + (err && err.message ? err.message : "오류") + ")");
       }
       const savedNick = String(data.nickname || local.value).trim();
       userProfileState = Object.assign({}, userProfileState, {
@@ -1687,13 +1669,11 @@
         return null;
       }
       try {
-        const res = await fetch(AUTH_ME_URL, {
+        const me = await AuctionApi.request(AUTH_ME_URL, {
           method: "GET",
           cache: "no-store",
           headers: getAuthHeaders(),
         });
-        if (!res.ok) return null;
-        const me = await res.json();
         if (!authSession || authSession.access_token !== token) return null;
 
         let nextNick = me && me.nickname ? String(me.nickname).trim() : "";
@@ -2407,7 +2387,7 @@
         saveEditBtn.textContent = "저장 중...";
         editFeedback.className = "hidden";
         try {
-          const res = await fetch(ADMIN_QUESTION_URL + "/" + encodeURIComponent(qId), {
+          await AuctionApi.request(ADMIN_QUESTION_URL + "/" + encodeURIComponent(qId), {
             method: "PATCH",
             headers: getAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
@@ -2421,10 +2401,6 @@
               studyInfo: studyInfo,
             }),
           });
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
           const editedNo = editingQuestionItem.no;
           closeEditModal();
           showManageFeedback("ok", "문항 #" + editedNo + " 수정이 저장되었습니다.");
@@ -2477,17 +2453,10 @@
         confirmDeleteBtn.textContent = "삭제 중...";
         if (deleteFeedback) deleteFeedback.className = "hidden";
         try {
-          const res = await fetch(ADMIN_QUESTION_URL + "/" + encodeURIComponent(qId), {
+          await AuctionApi.request(ADMIN_QUESTION_URL + "/" + encodeURIComponent(qId), {
             method: "DELETE",
             headers: getAuthHeaders(),
           });
-          if (res.status === 404 || res.status === 405 || res.status === 501) {
-            throw new Error("UNSUPPORTED_DELETE_API:" + res.status);
-          }
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || (data && data.ok === false)) {
-            throw new Error((data && data.error) || ("HTTP " + res.status));
-          }
           closeDeleteModal();
           showManageFeedback("ok", "문항 #" + qNo + " 이(가) 삭제되었습니다.");
           await loadStats();
@@ -2496,7 +2465,7 @@
           const msg = String(err && err.message ? err.message : err);
           if (deleteFeedback) {
             deleteFeedback.className = "form-msg err";
-            if (err instanceof TypeError || msg.startsWith("UNSUPPORTED_DELETE_API")) {
+            if (err instanceof TypeError || err.status === 404 || err.status === 405 || err.status === 501) {
               deleteFeedback.textContent = "현재 백엔드 API에 문제 삭제 엔드포인트(DELETE /api/admin/questions/:id 및 CORS DELETE 허용)가 구현되어 있지 않습니다. 백엔드에 삭제 API를 추가해 주세요.";
             } else {
               deleteFeedback.textContent = "문제 삭제 실패: " + msg;
@@ -3184,12 +3153,10 @@
               qParams.set("limit", String(QUESTIONS_PER_DAY));
               qParams.set("matchRank", "true");
 
-              const qRes = await fetch(QUESTIONS_URL + "?" + qParams.toString(), {
+              const qJson = await AuctionApi.request(QUESTIONS_URL + "?" + qParams.toString(), {
                 cache: "no-store",
                 headers: { Authorization: "Bearer " + autoSubmitIssuedAuth.accessToken },
               });
-              if (!qRes.ok) throw new Error("문제 조회 실패 HTTP " + qRes.status);
-              const qJson = await qRes.json();
               const questions = Array.isArray(qJson) ? qJson : (Array.isArray(qJson && qJson.questions) ? qJson.questions : []);
 
               if (questions.length === 0) {
@@ -3220,7 +3187,9 @@
                     };
                   });
 
-                  const gRes = await fetch(GRADE_URL, {
+                  let gJson;
+                  try {
+                    gJson = await AuctionApi.request(GRADE_URL, {
                     method: "POST",
                     headers: {
                       "Content-Type": "application/json",
@@ -3233,10 +3202,9 @@
                       source: "web",
                       answers: answers,
                     }),
-                  });
-                  const gJson = await gRes.json().catch(function () { return {}; });
-                  if (!gRes.ok || gJson.ok === false) {
-                    throw new Error(gJson.error || ("채점 제출 실패 HTTP " + gRes.status));
+                    });
+                  } catch (gradeErr) {
+                    throw new Error("채점 제출 실패 (" + (gradeErr && gradeErr.message ? gradeErr.message : "오류") + ")");
                   }
 
                   submittedDays++;
@@ -4178,9 +4146,8 @@
     async function fetchAiModels() {
       if (!isAdminUser()) return;
       try {
-        const res = await fetch(AI_MODELS_URL, { cache: "no-store", headers: getAuthHeaders() });
-        const data = await res.json().catch(function () { return {}; });
-        if (res.ok && data.ok && Array.isArray(data.models) && data.models.length > 0) {
+        const data = await AuctionApi.request(AI_MODELS_URL, { cache: "no-store", headers: getAuthHeaders() });
+        if (data.ok && Array.isArray(data.models) && data.models.length > 0) {
           populateModelSelects(data.models);
         }
       } catch (e) {
@@ -4275,11 +4242,7 @@
     async function loadAutoConfig() {
       if (!isAdminUser()) return null;
       try {
-        const res = await fetch(AI_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
+        const data = await AuctionApi.request(AI_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
         applyAutoConfigData(data);
         return data;
       } catch (err) {
@@ -4358,15 +4321,11 @@
     }
 
     async function saveAutoConfigToServer(payload) {
-      const res = await fetch(AI_AUTO_CONFIG_URL, {
+      const data = await AuctionApi.request(AI_AUTO_CONFIG_URL, {
         method: "PUT",
         headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload),
       });
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || ("HTTP " + res.status));
-      }
       applyAutoConfigData(data);
       return data;
     }
@@ -4411,15 +4370,15 @@
           const payload = readAutoConfigPayload();
           await saveAutoConfigToServer(payload);
 
-          const res = await fetch(AI_AUTO_CONFIG_URL + "/run-now", {
+          await AuctionApi.request(AI_AUTO_CONFIG_URL + "/run-now", {
             method: "POST",
             headers: getAuthHeaders(),
           });
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
 
+          const data = await AuctionApi.request(AI_AUTO_CONFIG_URL + "/run-now", {
+            method: "POST",
+            headers: getAuthHeaders(),
+          });
           const genCount = data.generatedCount ?? (data.questions ? data.questions.length : payload.count);
           if (autoCfgFeedback) {
             autoCfgFeedback.className = "form-msg ok";
@@ -5278,14 +5237,10 @@
         renderCommentsModalBody();
       }
       try {
-        const res = await fetch(
+        const data = await AuctionApi.request(
           API_BASE + "/api/questions/" + encodeURIComponent(qid) + "/comments",
           { method: "GET", cache: "no-store", headers: getAuthHeaders() }
         );
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
         const list = Array.isArray(data.comments) ? data.comments : [];
         questionCommentsCache[qid] = {
           loaded: true,
@@ -5314,14 +5269,10 @@
       if (!commentId || !activeCommentQid) return;
       showCommentFeedback("", "");
       try {
-        const res = await fetch(
+        await AuctionApi.request(
           COMMENTS_DELETE_BASE_URL + "/" + encodeURIComponent(String(commentId)),
           { method: "DELETE", headers: getAuthHeaders() }
         );
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
         pendingDeleteCommentId = null;
         if (replyParentId === commentId) {
           setReplyTarget(null, "");
@@ -5403,7 +5354,7 @@
         }
         showCommentFeedback("", "");
         try {
-          const res = await fetch(
+          const data = await AuctionApi.request(
             API_BASE + "/api/questions/" + encodeURIComponent(activeCommentQid) + "/comments",
             {
               method: "POST",
@@ -5411,10 +5362,6 @@
               body: JSON.stringify(body),
             }
           );
-          const data = await res.json().catch(function () { return {}; });
-          if (!res.ok || data.ok === false) {
-            throw new Error(data.error || ("HTTP " + res.status));
-          }
           if (commentContentInput) commentContentInput.value = "";
           setReplyTarget(null, "");
           await fetchQuestionComments(activeCommentQid, true);
