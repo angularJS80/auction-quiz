@@ -267,6 +267,14 @@ export default function App() {
   function selectOption(question: QuizQuestion, index: number) {
     if (question.isSubmitted) return;
     setSelectedIndexes((current) => ({ ...current, [question.id]: index }));
+    try {
+      const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+      const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
+      answers[storageKey] = index;
+      localStorage.setItem("auction_365_ans_daily5_v1", JSON.stringify(answers));
+    } catch {
+      // Selection state remains available in React even if legacy storage is unavailable.
+    }
   }
 
   return (

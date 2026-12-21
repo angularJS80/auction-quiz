@@ -92,6 +92,22 @@ export function useSubmitAnswers({
       onNotice("답안이 제출되었습니다.");
       setSelectedIndexes({});
 
+      try {
+        const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
+        const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+        answers.forEach((answer) => {
+          const question = questions.find((item) => item.id === answer.questionId);
+          if (!question) return;
+          const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+          if (typeof answer.selectedIndex === "number") submitted[storageKey] = answer.selectedIndex;
+          graded[storageKey] = true;
+        });
+        localStorage.setItem("auction_365_submitted_daily5_v1", JSON.stringify(submitted));
+        localStorage.setItem("auction_365_graded_daily5_v1", JSON.stringify(graded));
+      } catch {
+        // Server submission remains authoritative if legacy storage is unavailable.
+      }
+
       const params = new URLSearchParams({
         category: category === "favorites" ? "all" : category,
         day: String(day),
