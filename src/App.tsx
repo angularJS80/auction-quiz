@@ -240,6 +240,23 @@ export default function App() {
     setSelectedIndexes({});
     setNotice("");
     setError("");
+    try {
+      const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
+      const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
+      const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+      [answers, submitted, graded].forEach((records) => {
+        Object.keys(records).forEach((key) => {
+          if (category === "favorites" ? key.startsWith("fav_") : (key === String(day) || key.startsWith(`${day}_`))) {
+            delete records[key];
+          }
+        });
+      });
+      localStorage.setItem("auction_365_ans_daily5_v1", JSON.stringify(answers));
+      localStorage.setItem("auction_365_submitted_daily5_v1", JSON.stringify(submitted));
+      localStorage.setItem("auction_365_graded_daily5_v1", JSON.stringify(graded));
+    } catch {
+      // Reload the questions even if legacy records are malformed.
+    }
     setQuizReloadKey((current) => current + 1);
   }
 
