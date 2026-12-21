@@ -93,7 +93,7 @@ export function QuizView({
         const submittedIndex = question.selectedOptionIndex;
         const chosenIndex = question.isSubmitted
           ? (typeof submittedIndex === "number" ? submittedIndex : -1)
-          : selectedIndexes[question.id];
+          : (selectedIndexes[question.id] ?? (typeof submittedIndex === "number" ? submittedIndex : undefined));
         const correctIndex = question.answer;
 
         return (

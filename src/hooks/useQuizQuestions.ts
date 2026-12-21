@@ -88,12 +88,18 @@ export function useQuizQuestions({
         try {
           const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
           const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+          const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
           compatibleQuestions = compatibleQuestions.map((question, index) => {
             const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
             const legacyKey = `${day}_${index}`;
             const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
             const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
-            if (!isGraded || typeof selected !== "number") return question;
+            const pendingSelected = answers?.[storageKey] ?? answers?.[legacyKey];
+            if (!isGraded) {
+              if (typeof pendingSelected !== "number") return question;
+              return { ...question, selectedOptionIndex: pendingSelected, selectedOption: question.options[pendingSelected] };
+            }
+            if (typeof selected !== "number") return question;
             return {
               ...question,
               isSubmitted: true,
