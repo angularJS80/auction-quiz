@@ -16,6 +16,15 @@ export function ThemeControls() {
     const initial = themes.some(([id]) => id === saved) ? saved : "default";
     setTheme(initial);
     document.documentElement.setAttribute("data-theme", initial);
+
+    function syncTheme(event: StorageEvent) {
+      if (event.key !== "auction_365_theme_v1") return;
+      const next = themes.some(([id]) => id === event.newValue) ? (event.newValue || "default") : "default";
+      setTheme(next);
+      document.documentElement.setAttribute("data-theme", next);
+    }
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
   }, []);
 
   function chooseTheme(nextTheme: string) {
