@@ -397,6 +397,29 @@ button {
   font-weight: 800;
 }
 
+.auth-profile-nickname {
+  display: grid;
+  grid-template-columns: minmax(100px, 150px) auto;
+  gap: 6px;
+}
+
+.auth-profile-nickname input,
+.auth-profile-nickname button {
+  height: 36px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.auth-profile-nickname input {
+  padding: 0 8px;
+}
+
+.auth-profile-nickname button {
+  padding: 0 8px;
+  font-weight: 800;
+}
+
 .oauth-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

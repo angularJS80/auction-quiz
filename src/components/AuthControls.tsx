@@ -83,6 +83,34 @@ export function AuthControls({ session }: AuthControlsProps) {
     }
   }
 
+  async function saveNicknameProfile() {
+    if (!session || !supabase) return;
+    const value = nickname.trim();
+    if (value.length < 2 || value.length > 20 || value.includes("@")) {
+      setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      return;
+    }
+    setBusy(true);
+    setNicknameMessage("");
+    try {
+      await apiRequest<{ nickname?: string }>("/api/profile/nickname", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ nickname: value }),
+      });
+      const { error } = await supabase.auth.updateUser({ data: { nickname: value } });
+      if (error) throw error;
+      setNicknameMessage("닉네임을 저장했습니다.");
+    } catch (caught) {
+      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (recoverySet) {
@@ -187,6 +215,18 @@ export function AuthControls({ session }: AuthControlsProps) {
     return (
       <div className="auth-controls">
         <span className="auth-user">{nicknameLabel}</span>
+        <form className="auth-profile-nickname" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
+          <input
+            aria-label="닉네임"
+            value={nickname}
+            onChange={(event) => setNickname(event.target.value)}
+            placeholder="닉네임"
+            minLength={2}
+            maxLength={20}
+          />
+          <button type="submit" disabled={busy}>닉네임 저장</button>
+        </form>
+        {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
         <button type="button" className="auth-button" onClick={() => void signOut()} disabled={busy}>
           로그아웃
         </button>
