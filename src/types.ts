@@ -1,0 +1,45 @@
+export type QuizQuestion = {
+  id: string;
+  no: number;
+  category?: string;
+  categoryLabel?: string;
+  level?: string;
+  topic?: string;
+  q: string;
+  options: string[];
+  answer?: number;
+  explain?: string;
+  isSubmitted?: boolean;
+  selectedOption?: string;
+  selectedOptionIndex?: number | null;
+  submittedAt?: string;
+  submissionIsCorrect?: boolean;
+};
+
+export type QuestionsResponse = {
+  ok: boolean;
+  questions?: QuizQuestion[];
+  error?: string;
+};
+
+export type LeaderboardUser = {
+  position: number;
+  userKey: string;
+  displayName?: string;
+  totalPoints?: number;
+  tier?: {
+    key?: string;
+    label?: string;
+  };
+  currentStreak?: number;
+  longestStreak?: number;
+  totalAnswered?: number;
+  totalCorrect?: number;
+  accuracyRate?: number;
+};
+
+export type LeaderboardResponse = {
+  ok: boolean;
+  leaderboard?: LeaderboardUser[];
+  error?: string;
+};

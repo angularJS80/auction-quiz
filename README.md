@@ -1,6 +1,16 @@
 # auction-quiz
 일일 주택 경매 권리분석 퀴즈 프론트엔드
 
+## 프런트엔드 진입점
+
+- `/index.html`: 현재 운영 중인 바닐라 JavaScript 앱의 기본 진입점입니다.
+- `/react.html`: 점진 이전을 위한 별도 React 프리뷰 진입점입니다.
+- `npm run dev`: 바닐라 앱 개발 서버를 실행합니다.
+- `npm run dev:react`: React 프리뷰를 별도 포트로 실행합니다.
+- `npm run build:pages`: 바닐라 앱과 React 프리뷰를 모두 빌드합니다.
+
+React 프리뷰는 `/react.html`로 직접 접근하며, 기본 `/` 경로는 바닐라 앱을 유지합니다.
+
 ## 사용자 인증 (`Supabase Auth`)
 
 - **Project URL**: `https://glbthfxfitadxwimmdat.supabase.co`

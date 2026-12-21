@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Auction Quiz React Preview</title>
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem("auction_365_theme_v1");
+          if (theme && ["default", "light", "sepia", "forest"].indexOf(theme) !== -1) {
+            document.documentElement.setAttribute("data-theme", theme);
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/styles/theme.css" />
   </head>
   <body>
     <div id="root"></div>

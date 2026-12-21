@@ -6,47 +6,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RotateCcw, Trophy } from "lucide-react";
-
-const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
-
-type QuizQuestion = {
-  id: string;
-  no: number;
-  category?: string;
-  categoryLabel?: string;
-  level?: string;
-  topic?: string;
-  q: string;
-  options: string[];
-  answer?: number;
-  explain?: string;
-  isSubmitted?: boolean;
-  selectedOption?: string;
-  selectedOptionIndex?: number | null;
-  submittedAt?: string;
-  submissionIsCorrect?: boolean;
-};
+import { API_BASE } from "./api";
+import type {
+  LeaderboardUser,
+  QuizQuestion,
+} from "./types";
 
 type QuestionsResponse = {
   ok: boolean;
   questions?: QuizQuestion[];
   error?: string;
-};
-
-type LeaderboardUser = {
-  position: number;
-  userKey: string;
-  displayName?: string;
-  totalPoints?: number;
-  tier?: {
-    key?: string;
-    label?: string;
-  };
-  currentStreak?: number;
-  longestStreak?: number;
-  totalAnswered?: number;
-  totalCorrect?: number;
-  accuracyRate?: number;
 };
 
 type LeaderboardResponse = {
