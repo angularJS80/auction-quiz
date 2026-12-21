@@ -46,7 +46,19 @@ export default function App() {
   const [replyParentId, setReplyParentId] = useState<string | number | null>(null);
   const [wrongNotes, setWrongNotes] = useState<Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>>(() => {
     try {
-      return JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
+      const parsed = JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((note) => note && typeof note === "object")
+        .map((note) => ({
+          day: Number(note.day) || 0,
+          no: Number(note.no) || 0,
+          q: String(note.q || ""),
+          picked: String(note.picked || ""),
+          ans: String(note.ans || ""),
+          ex: typeof note.ex === "string" ? note.ex : undefined,
+        }))
+        .filter((note) => note.no > 0);
     } catch {
       return [];
     }
