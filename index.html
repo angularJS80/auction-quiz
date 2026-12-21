@@ -405,18 +405,17 @@
     }
     .q-card-meta-row {
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-end;
       align-items: center;
       gap: 5px;
-      flex-wrap: wrap;
       margin-bottom: 8px;
     }
     .day-select-wrap {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 2px 8px;
-      border-radius: 9px;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 8px;
       background: var(--surface-elevated);
       border: 1px solid var(--border);
       transition: all 0.2s ease;
@@ -431,8 +430,8 @@
       border-color: rgba(16, 185, 129, 0.45);
     }
     .day-today-indicator {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: var(--muted);
       opacity: 0.35;
@@ -454,17 +453,17 @@
       background: transparent !important;
       padding: 0 2px !important;
       font-size: 0.78rem !important;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text);
       cursor: pointer;
       outline: none;
       min-height: auto !important;
       max-width: none !important;
       width: auto !important;
+      font-family: inherit;
     }
     .day-select-wrap.is-today select {
       color: var(--emerald);
-      font-weight: 700;
     }
     .q-card-score-wrap {
       display: inline-flex;
@@ -2306,19 +2305,21 @@
 
     <div class="app-content">
       <div id="quizHeaderArea">
-        <div class="day-controls" style="margin-top:0; margin-bottom:10px; flex-direction:row; justify-content:space-between; align-items:center; gap:6px; flex-wrap:nowrap;">
+        <div class="day-controls" style="margin-top:0; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
           <div class="seg-group" role="group" aria-label="문제 분류" style="display:inline-flex; padding:2px; border-radius:9px; min-width:0;">
             <button type="button" class="seg-btn active" data-qcat="essential" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">필수 문제</button>
             <button type="button" class="seg-btn" data-qcat="anyone" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">누구나 문제</button>
             <button type="button" class="seg-btn hidden" id="favCatBtn" data-qcat="favorites" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">★ 관심 <span id="favCountBadge" style="font-variant-numeric:tabular-nums;">0</span></button>
           </div>
-          <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
+          <div id="dayNavCluster" style="display:inline-flex; align-items:center; gap:5px; margin-left:auto;">
+            <div id="daySelectWrap" class="day-select-wrap">
+              <span class="day-today-indicator" id="dayTodayIndicator" aria-hidden="true" title="오늘의 데이"></span>
+              <select id="daySelect" aria-label="일차 선택"></select>
+            </div>
+            <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
+          </div>
         </div>
         <div id="quizMetaVault" class="hidden">
-          <div id="daySelectWrap" class="day-select-wrap">
-            <span class="day-today-indicator" id="dayTodayIndicator" aria-hidden="true" title="오늘의 데이"></span>
-            <select id="daySelect" aria-label="일차 선택"></select>
-          </div>
           <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
           <div id="scoreWrongGroup" class="q-card-score-wrap">
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>오답</span><span class="wrong-note-count-badge" id="wrongCount">0</span></button>
@@ -3264,9 +3265,15 @@
     }
 
     const QUIZ_DIFF_KEY = "auction_365_quiz_diff_mode_v1";
-    const now = new Date();
-    const todayDay = getDay365(now);
-    let activeDay = todayDay;
+    const QUIZ_ACTIVE_DAY_KEY = "auction_quiz_active_day_v1";
+    const todayDay = 1;
+    let activeDay = (function () {
+      try {
+        const saved = parseInt(localStorage.getItem(QUIZ_ACTIVE_DAY_KEY) || "", 10);
+        if (Number.isInteger(saved) && saved >= 1 && saved <= 365) return saved;
+      } catch (e) {}
+      return 1;
+    })();
     let bank = [];
     let bankIsServerSliced = false;
     let currentRankDifficulty = null;
@@ -3441,11 +3448,9 @@
       const op = document.createElement("option");
       op.value = String(i);
       op.title = i + "일차";
+      op.textContent = "D" + i;
       if (i === todayDay) {
-        op.textContent = "● D" + i;
         op.style.fontWeight = "bold";
-      } else {
-        op.textContent = "D" + i;
       }
       daySelect.appendChild(op);
     }
@@ -4063,8 +4068,6 @@
       const scoreWrongGroup = document.getElementById("scoreWrongGroup");
       const quickCreateAnyoneBtn = document.getElementById("quickCreateAnyoneBtn");
       if (quizMetaVault) {
-        if (daySelectWrap) quizMetaVault.appendChild(daySelectWrap);
-        else if (daySelect) quizMetaVault.appendChild(daySelect);
         if (quickCreateAnyoneBtn) quizMetaVault.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) quizMetaVault.appendChild(scoreWrongGroup);
       }
@@ -4075,16 +4078,13 @@
       if (daySelectWrap) {
         daySelectWrap.classList.toggle("is-today", isToday);
         daySelectWrap.classList.toggle("hidden", quizCategory !== "essential");
-        daySelectWrap.title = (isToday ? "오늘의 문제 · " : "") + activeDay + "일차 (D" + activeDay + ")";
-      } else if (daySelect) {
-        daySelect.classList.toggle("is-today", isToday);
-        daySelect.classList.toggle("hidden", quizCategory !== "essential");
-        daySelect.title = activeDay + "일차 (D" + activeDay + ")";
+        daySelectWrap.title = (isToday ? "시작 1일차 (오늘) · " : "") + "D" + activeDay;
       }
       if (dayTodayIndicator) {
         dayTodayIndicator.classList.toggle("active", isToday);
-        dayTodayIndicator.title = isToday ? "오늘의 문제 (" + activeDay + "일차)" : (activeDay + "일차 (D" + activeDay + ")");
+        dayTodayIndicator.title = isToday ? "D1 (오늘)" : ("D" + activeDay);
       }
+
       if (quickCreateAnyoneBtn) {
         quickCreateAnyoneBtn.classList.toggle("hidden", quizCategory !== "anyone");
       }
@@ -4338,8 +4338,6 @@
 
       const cardMetaRow = frontCard.querySelector("#cardMetaRow");
       if (cardMetaRow) {
-        if (daySelectWrap) cardMetaRow.appendChild(daySelectWrap);
-        else if (daySelect) cardMetaRow.appendChild(daySelect);
         if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
         if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
       }
@@ -4481,6 +4479,7 @@
             activeDay = 1;
           }
           currentQuizIndex = 0;
+          try { localStorage.setItem(QUIZ_ACTIVE_DAY_KEY, String(activeDay)); } catch (e) {}
           if (quizCategory === "favorites") {
             render();
           } else {
@@ -5290,8 +5289,6 @@
       });
       if (daySelectWrap) {
         daySelectWrap.classList.toggle("hidden", cat !== "essential");
-      } else if (daySelect) {
-        daySelect.classList.toggle("hidden", cat !== "essential");
       }
       if (menuModal) menuModal.classList.remove("open");
       loadBank();
@@ -8173,12 +8170,15 @@
       });
     }
 
+
+
     if (daySelect) {
       daySelect.addEventListener("change", function (e) {
         gradeWarningMsg = "";
         isStudyCardFlipped = false;
-        activeDay = Number(e.target.value);
+        activeDay = Number(e.target.value) || 1;
         currentQuizIndex = 0;
+        try { localStorage.setItem(QUIZ_ACTIVE_DAY_KEY, String(activeDay)); } catch (e) {}
         if (quizCategory === "favorites") {
           render();
         } else {
