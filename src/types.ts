@@ -3,6 +3,7 @@ export type QuizQuestion = {
   no: number;
   category?: string;
   categoryLabel?: string;
+  source?: string;
   level?: string;
   topic?: string;
   q: string;

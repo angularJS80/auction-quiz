@@ -945,6 +945,12 @@ h1 {
   white-space: nowrap;
 }
 
+.question-source {
+  color: #667085;
+  font-size: 11px;
+  white-space: normal;
+}
+
 .submitted {
   flex: none;
   padding: 5px 9px;

@@ -102,6 +102,11 @@ export function QuizView({
               <div>
                 <span className="question-number">Q{questionIndex + 1}</span>
                 {question.topic && <span className="topic">{question.topic}</span>}
+                <span className="question-source">
+                  {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
+                  {question.level ? ` · 난이도 ${question.level}` : ""}
+                  {question.source ? ` · ${question.source}` : ""}
+                </span>
               </div>
                 <div>
                   <button
