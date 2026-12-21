@@ -162,6 +162,44 @@ button {
   border-radius: 8px;
 }
 
+.admin-page {
+  width: min(980px, calc(100% - 32px));
+  margin: 24px auto;
+}
+
+.admin-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.admin-summary div {
+  padding: 16px;
+  border: 1px solid #e3e6ed;
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 800;
+}
+
+.admin-question-list {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-question-list article {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #eaecf0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.admin-error {
+  color: #b42318;
+}
+
 .topbar {
   display: flex;
   align-items: center;

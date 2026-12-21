@@ -10,6 +10,7 @@ import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
 import { StatusAlerts } from "./components/StatusAlerts";
 import { SubmitBar } from "./components/SubmitBar";
+import { AdminView } from "./components/AdminView";
 import { apiRequest } from "./api";
 import { useSupabaseSession } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
@@ -42,7 +43,7 @@ export default function App() {
   });
   const session = useSupabaseSession();
   const [anonymousUserKey] = useState(getAnonymousUserKey);
-  const [view, setView] = useState<"quiz" | "rank">("quiz");
+  const [view, setView] = useState<"quiz" | "rank" | "admin">("quiz");
   const userKey = session?.user.id ?? anonymousUserKey;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
@@ -188,6 +189,7 @@ export default function App() {
         category={category}
         difficulty={difficulty}
         session={session}
+        isAdmin={isAdmin}
         onViewChange={setView}
         onDayChange={changeDay}
         onCategoryChange={setCategory}
@@ -196,7 +198,9 @@ export default function App() {
 
       <StatusAlerts error={error} notice={notice} />
 
-      {view === "rank" ? (
+      {view === "admin" ? (
+        <AdminView accessToken={session?.access_token} />
+      ) : view === "rank" ? (
         <RankView
           loading={rankLoading}
           users={leaderboard}
@@ -240,9 +244,9 @@ export default function App() {
         </section>
       )}
 
-      <button type="button" className="wrong-notes-button" onClick={() => setWrongOpen(true)}>
+      {view === "quiz" && <button type="button" className="wrong-notes-button" onClick={() => setWrongOpen(true)}>
         오답노트 ({wrongNotes.length})
-      </button>
+      </button>}
       {wrongOpen && (
         <section className="wrong-notes-panel" role="dialog" aria-modal="true" aria-label="오답노트">
           <div className="wrong-notes-heading">

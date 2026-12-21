@@ -2,7 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 
-type AppView = "quiz" | "rank";
+type AppView = "quiz" | "rank" | "admin";
 type QuizCategory = "essential" | "anyone";
 type QuizDifficulty = "rank" | "하" | "중" | "상";
 
@@ -12,6 +12,7 @@ type AppHeaderProps = {
   category: QuizCategory;
   difficulty: QuizDifficulty;
   session: Session | null;
+  isAdmin: boolean;
   onViewChange: (view: AppView) => void;
   onDayChange: (day: number) => void;
   onCategoryChange: (category: QuizCategory) => void;
@@ -24,6 +25,7 @@ export function AppHeader({
   category,
   difficulty,
   session,
+  isAdmin,
   onViewChange,
   onDayChange,
   onCategoryChange,
@@ -40,6 +42,7 @@ export function AppHeader({
         <nav className="view-tabs" aria-label="앱 화면">
           <button type="button" className={view === "quiz" ? "active" : ""} onClick={() => onViewChange("quiz")}>퀴즈</button>
           <button type="button" className={view === "rank" ? "active" : ""} onClick={() => onViewChange("rank")}>랭킹</button>
+          {isAdmin && <button type="button" className={view === "admin" ? "active" : ""} onClick={() => onViewChange("admin")}>관리자</button>}
         </nav>
         {view === "quiz" && (
           <>
