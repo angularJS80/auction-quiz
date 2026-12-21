@@ -14,6 +14,7 @@ type UseSubmitAnswersOptions = {
   setSelectedIndexes: (indexes: Record<string, number>) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
+  onWrongAnswers: (day: number, notes: Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
 };
 
 export function useSubmitAnswers({
@@ -27,6 +28,7 @@ export function useSubmitAnswers({
   setSelectedIndexes,
   onError,
   onNotice,
+  onWrongAnswers,
 }: UseSubmitAnswersOptions) {
   const [submitting, setSubmitting] = useState(false);
 
@@ -52,6 +54,21 @@ export function useSubmitAnswers({
       setSubmitting(false);
       return;
     }
+
+    const wrongAnswers = questions
+      .filter((question) => !question.isSubmitted)
+      .flatMap((question) => {
+        const selectedIndex = selectedIndexes[question.id];
+        if (selectedIndex === undefined || selectedIndex === question.answer) return [];
+        return [{
+          day,
+          no: question.no,
+          q: question.q,
+          picked: question.options[selectedIndex] ?? "",
+          ans: typeof question.answer === "number" ? (question.options[question.answer] ?? "") : "",
+          ex: question.explain,
+        }];
+      });
 
     const headers: HeadersInit = { "Content-Type": "application/json" };
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
@@ -86,6 +103,13 @@ export function useSubmitAnswers({
         { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
       );
       if (reloadData.ok) setQuestions(reloadData.questions ?? []);
+      onWrongAnswers(
+        day,
+        wrongAnswers,
+        questions
+          .filter((question) => !question.isSubmitted && selectedIndexes[question.id] === question.answer)
+          .map((question) => question.no),
+      );
     } catch (caught) {
       onError(caught instanceof Error ? caught.message : "답안 제출에 실패했습니다.");
     } finally {

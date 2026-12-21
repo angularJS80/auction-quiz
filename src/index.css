@@ -39,6 +39,65 @@ button {
   padding-bottom: 112px;
 }
 
+.wrong-notes-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #d0d5dd;
+  border-radius: 999px;
+  background: #fff;
+  color: #344054;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+}
+
+.wrong-notes-panel {
+  position: fixed;
+  z-index: 30;
+  right: 24px;
+  bottom: 76px;
+  width: min(420px, calc(100vw - 48px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid #e3e6ed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgb(16 24 40 / 22%);
+}
+
+.wrong-notes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wrong-notes-heading h2 {
+  margin: 0;
+}
+
+.wrong-notes-panel article {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #eaecf0;
+  border-radius: 10px;
+}
+
+.favorite-button {
+  margin-right: 8px;
+  border: 0;
+  background: transparent;
+  color: #667085;
+  font-weight: 800;
+}
+
+.favorite-button.active {
+  color: #b54708;
+}
+
 .topbar {
   display: flex;
   align-items: center;

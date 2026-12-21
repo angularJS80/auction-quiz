@@ -6,6 +6,8 @@ type QuizViewProps = {
   loading: boolean;
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
+  favoriteIds: string[];
+  onToggleFavorite: (question: QuizQuestion) => void;
   onSelectOption: (question: QuizQuestion, index: number) => void;
 };
 
@@ -14,6 +16,8 @@ export function QuizView({
   loading,
   questions,
   selectedIndexes,
+  favoriteIds,
+  onToggleFavorite,
   onSelectOption,
 }: QuizViewProps) {
   if (loading) {
@@ -41,11 +45,21 @@ export function QuizView({
                 <span className="question-number">Q{questionIndex + 1}</span>
                 {question.topic && <span className="topic">{question.topic}</span>}
               </div>
-              {question.isSubmitted && (
-                <span className={`submitted ${question.submissionIsCorrect ? "correct" : "wrong"}`}>
-                  {question.submissionIsCorrect ? "정답" : "오답"}
-                </span>
-              )}
+                <div>
+                  <button
+                    type="button"
+                    className={favoriteIds.includes(question.id) ? "favorite-button active" : "favorite-button"}
+                    onClick={() => onToggleFavorite(question)}
+                    aria-label="관심 문제"
+                  >
+                    {favoriteIds.includes(question.id) ? "★ 관심" : "☆ 관심"}
+                  </button>
+                  {question.isSubmitted && (
+                    <span className={`submitted ${question.submissionIsCorrect ? "correct" : "wrong"}`}>
+                      {question.submissionIsCorrect ? "정답" : "오답"}
+                    </span>
+                  )}
+                </div>
             </div>
             <h2>{question.q}</h2>
             <div className="options">
