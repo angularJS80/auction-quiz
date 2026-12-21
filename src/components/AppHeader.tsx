@@ -90,6 +90,7 @@ export function AppHeader({
                   ))}
                 </select>
                 <strong>/ 365</strong>
+                {day === 1 && <span className="today-day-label">오늘</span>}
               </label>
               <button type="button" onClick={() => onDayChange(day === 365 ? 1 : day + 1)} aria-label="다음 일차">
                 <ChevronRight size={18} />
