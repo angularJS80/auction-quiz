@@ -50,6 +50,11 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [autoSubmitRunning, setAutoSubmitRunning] = useState(false);
   const [autoSubmitLog, setAutoSubmitLog] = useState("");
   const [autoSubmitProgress, setAutoSubmitProgress] = useState(0);
+  const [statsSearch, setStatsSearch] = useState("");
+  const [statsTopic, setStatsTopic] = useState("");
+  const [statsLevelFilter, setStatsLevelFilter] = useState("");
+  const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
+  const [statsSort, setStatsSort] = useState("no_asc");
 
   async function runAdminAutoSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -383,6 +388,35 @@ export function AdminView({ accessToken }: AdminViewProps) {
         {autoSubmitLog && <pre className="admin-auto-log">{autoSubmitLog}</pre>}
       </form>
       {aiMessage && <p>{aiMessage}</p>}
+      <div className="admin-filter-panel">
+        <input
+          type="search"
+          value={statsSearch}
+          onChange={(event) => setStatsSearch(event.target.value)}
+          placeholder="문제·주제·보기·해설 통합 검색"
+        />
+        <input
+          value={statsTopic}
+          onChange={(event) => setStatsTopic(event.target.value)}
+          placeholder="주제 필터"
+        />
+        <select value={statsLevelFilter} onChange={(event) => setStatsLevelFilter(event.target.value)}>
+          <option value="">난이도 전체</option>
+          <option value="하">하</option>
+          <option value="중">중</option>
+          <option value="상">상</option>
+        </select>
+        <select value={statsCategoryFilter} onChange={(event) => setStatsCategoryFilter(event.target.value)}>
+          <option value="all">분류 전체</option>
+          <option value="essential">필수</option>
+          <option value="anyone">누구나</option>
+        </select>
+        <select value={statsSort} onChange={(event) => setStatsSort(event.target.value)}>
+          <option value="no_asc">번호 오름차순</option>
+          <option value="no_desc">번호 내림차순</option>
+          <option value="topic_asc">주제순</option>
+        </select>
+      </div>
       <div className="admin-summary">
         <div>문항 {summary?.totalQuestions ?? data?.total ?? data?.questions?.length ?? 0}</div>
         <div>누적 답변 {summary?.totalSubmissions ?? 0}</div>
@@ -404,7 +438,23 @@ export function AdminView({ accessToken }: AdminViewProps) {
       )}
 
       <div className="admin-question-list">
-        {(data?.questions ?? []).map((question) => (
+        {(data?.questions ?? [])
+          .filter((question) => {
+            const haystack = [question.no, question.topic, question.q, question.explain, ...(question.options ?? [])]
+              .map((value) => String(value ?? "").toLowerCase())
+              .join(" ");
+            return (!statsSearch || haystack.includes(statsSearch.trim().toLowerCase()))
+              && (!statsTopic || String(question.topic || "").toLowerCase().includes(statsTopic.trim().toLowerCase()))
+              && (!statsLevelFilter || question.level === statsLevelFilter)
+              && (statsCategoryFilter === "all" || question.category === statsCategoryFilter);
+          })
+          .slice()
+          .sort((a, b) => {
+            if (statsSort === "no_desc") return (b.no ?? 0) - (a.no ?? 0);
+            if (statsSort === "topic_asc") return String(a.topic || "").localeCompare(String(b.topic || ""));
+            return (a.no ?? 0) - (b.no ?? 0);
+          })
+          .map((question) => (
           <article key={question.id ?? question.no}>
             <strong>#{question.no ?? question.id}</strong>
             <span>{question.topic || "-"}</span>
@@ -414,7 +464,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
               <button type="button" onClick={() => void deleteQuestion(question)}>삭제</button>
             </div>
           </article>
-        ))}
+          ))}
       </div>
     </section>
   );

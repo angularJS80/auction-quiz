@@ -233,6 +233,22 @@ button {
   margin: 16px 0;
 }
 
+.admin-filter-panel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.admin-filter-panel input,
+.admin-filter-panel select {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+}
+
 .admin-summary div {
   padding: 16px;
   border: 1px solid #e3e6ed;
