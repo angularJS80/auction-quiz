@@ -10,6 +10,8 @@
 - `npm run build:pages`: 바닐라 앱과 React 프리뷰를 모두 빌드합니다.
 
 React 프리뷰는 `/react.html`로 직접 접근하며, 기본 `/` 경로는 바닐라 앱을 유지합니다.
+React 프리뷰는 바닐라 앱과 공용 테마 및 분할 CSS(`public/styles/theme.css`, `layout.css`, `components.css`)를 사용합니다.
+React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로 나뉘어 점진 이전 중입니다.
 
 ## 사용자 인증 (`Supabase Auth`)
 

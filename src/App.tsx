@@ -5,8 +5,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RotateCcw, Trophy } from "lucide-react";
-import { API_BASE } from "./api";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle } from "lucide-react";
+import { apiRequest } from "./api";
+import { QuizView } from "./components/QuizView";
+import { RankView } from "./components/RankView";
 import type {
   LeaderboardUser,
   QuizQuestion,
@@ -109,12 +111,11 @@ export default function App() {
       });
 
       try {
-        const response = await fetch(`${API_BASE}/api/db/questions?${params}`, {
+        const data = await apiRequest<QuestionsResponse>(`/api/db/questions?${params}`, {
           headers,
           signal: controller.signal,
         });
-        const data = (await response.json()) as QuestionsResponse;
-        if (!response.ok || !data.ok) {
+        if (!data.ok) {
           throw new Error(data.error || "문제를 불러오지 못했습니다.");
         }
 
@@ -142,11 +143,10 @@ export default function App() {
       setError("");
 
       try {
-        const response = await fetch(`${API_BASE}/api/rank/leaderboard?limit=100`, {
+        const data = await apiRequest<LeaderboardResponse>("/api/rank/leaderboard?limit=100", {
           signal: controller.signal,
         });
-        const data = (await response.json()) as LeaderboardResponse;
-        if (!response.ok || !data.ok) {
+        if (!data.ok) {
           throw new Error(data.error || "랭킹을 불러오지 못했습니다.");
         }
         setLeaderboard(data.leaderboard ?? []);
@@ -205,7 +205,7 @@ export default function App() {
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
     try {
-      const response = await fetch(`${API_BASE}/api/grade`, {
+      const data = await apiRequest<{ ok?: boolean; error?: string }>("/api/grade", {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -216,8 +216,7 @@ export default function App() {
           answers,
         }),
       });
-      const data = await response.json() as { ok?: boolean; error?: string };
-      if (!response.ok || !data.ok) {
+      if (!data.ok) {
         throw new Error(data.error || "답안 제출에 실패했습니다.");
       }
 
@@ -230,9 +229,8 @@ export default function App() {
         matchRank: "false",
         userKey,
       });
-      const reloadResponse = await fetch(`${API_BASE}/api/db/questions?${params}`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
-      const reloadData = (await reloadResponse.json()) as QuestionsResponse;
-      if (reloadResponse.ok && reloadData.ok) setQuestions(reloadData.questions ?? []);
+      const reloadData = await apiRequest<QuestionsResponse>(`/api/db/questions?${params}`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
+      if (reloadData.ok) setQuestions(reloadData.questions ?? []);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "답안 제출에 실패했습니다.");
     } finally {
@@ -252,7 +250,7 @@ export default function App() {
     setNotice("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/admin/users/reset-activity`, {
+      const data = await apiRequest<{ ok?: boolean; error?: string; message?: string }>("/api/admin/users/reset-activity", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -260,8 +258,7 @@ export default function App() {
         },
         body: JSON.stringify({ userKey: targetUserKey }),
       });
-      const data = await response.json() as { ok?: boolean; error?: string; message?: string };
-      if (!response.ok || !data.ok) {
+      if (!data.ok) {
         throw new Error(data.error || data.message || "사용자 활동 초기화에 실패했습니다.");
       }
 
@@ -328,121 +325,22 @@ export default function App() {
       )}
 
       {view === "rank" ? (
-        <section className="rank-page">
-          <div className="rank-heading">
-            <div>
-              <p className="rank-eyebrow"><Trophy size={16} /> 전체 랭킹</p>
-              <h2>사용자 활동 관리</h2>
-            </div>
-          </div>
-
-          {rankLoading ? (
-            <section className="loading">
-              <LoaderCircle className="spin" size={28} />
-              <p>랭킹을 불러오는 중...</p>
-            </section>
-          ) : (
-            <div className="rank-list">
-              {leaderboard.map((user) => (
-                <article className="rank-row" key={user.userKey}>
-                  <strong className="rank-position">{user.position}</strong>
-                  <div className="rank-user">
-                    <strong>{user.displayName || user.userKey}</strong>
-                    <span>{user.tier?.label || user.tier?.key || "티어 없음"}</span>
-                  </div>
-                  <div className="rank-stat"><strong>{user.totalPoints ?? 0}P</strong><span>누적 점수</span></div>
-                  <div className="rank-stat"><strong>{user.totalAnswered ?? 0}</strong><span>답변 수</span></div>
-                  <div className="rank-stat"><strong>{user.accuracyRate ?? 0}%</strong><span>정답률</span></div>
-                  {isAdmin && user.userKey !== session?.user.id && (
-                    <button
-                      type="button"
-                      className="reset-user"
-                      onClick={() => void resetUserActivity(user.userKey)}
-                      disabled={resettingUserKey === user.userKey}
-                    >
-                      {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
-                      활동 초기화
-                    </button>
-                  )}
-                </article>
-              ))}
-              {!leaderboard.length && (
-                <section className="empty"><p>표시할 랭킹 사용자가 없습니다.</p></section>
-              )}
-            </div>
-          )}
-        </section>
-      ) : loading ? (
-        <section className="loading">
-          <LoaderCircle className="spin" size={28} />
-          <p>{day}일차 문제를 불러오는 중...</p>
-        </section>
+        <RankView
+          loading={rankLoading}
+          users={leaderboard}
+          isAdmin={isAdmin}
+          currentUserId={session?.user.id}
+          resettingUserKey={resettingUserKey}
+          onResetUser={(userKey) => void resetUserActivity(userKey)}
+        />
       ) : (
-        <section className="quiz-list">
-          {questions.map((question, questionIndex) => {
-            const submittedIndex = question.selectedOptionIndex;
-            const chosenIndex = question.isSubmitted
-              ? (typeof submittedIndex === "number" ? submittedIndex : -1)
-              : selectedIndexes[question.id];
-            const correctIndex = question.answer;
-
-            return (
-              <article className="question-card" key={question.id}>
-                <div className="question-heading">
-                  <div>
-                    <span className="question-number">Q{questionIndex + 1}</span>
-                    {question.topic && <span className="topic">{question.topic}</span>}
-                  </div>
-                  {question.isSubmitted && (
-                    <span className={`submitted ${question.submissionIsCorrect ? "correct" : "wrong"}`}>
-                      {question.submissionIsCorrect ? "정답" : "오답"}
-                    </span>
-                  )}
-                </div>
-                <h2>{question.q}</h2>
-                <div className="options">
-                  {question.options.map((option, optionIndex) => {
-                    const isChosen = chosenIndex === optionIndex;
-                    const isCorrect = question.isSubmitted && correctIndex === optionIndex;
-                    const isWrongChoice = question.isSubmitted && isChosen && correctIndex !== optionIndex;
-                    return (
-                      <button
-                        type="button"
-                        key={`${question.id}-${optionIndex}`}
-                        className={[
-                          "option",
-                          isChosen ? "chosen" : "",
-                          isCorrect ? "correct" : "",
-                          isWrongChoice ? "wrong" : "",
-                        ].join(" ")}
-                        onClick={() => selectOption(question, optionIndex)}
-                        disabled={question.isSubmitted}
-                      >
-                        <span className="option-index">{optionIndex + 1}</span>
-                        <span>{option}</span>
-                        {isCorrect && <CheckCircle2 className="option-icon" size={18} />}
-                      </button>
-                    );
-                  })}
-                </div>
-                {question.isSubmitted && (
-                  <div className="answer-review">
-                    <p><strong>선택한 답:</strong> {question.selectedOption ?? question.options[chosenIndex] ?? "-"}</p>
-                    {typeof correctIndex === "number" && (
-                      <p><strong>정답:</strong> {question.options[correctIndex]}</p>
-                    )}
-                    {question.explain && <p className="explanation">{question.explain}</p>}
-                  </div>
-                )}
-              </article>
-            );
-          })}
-          {!questions.length && (
-            <section className="empty">
-              <p>이 일차에 표시할 문제가 없습니다.</p>
-            </section>
-          )}
-        </section>
+        <QuizView
+          day={day}
+          loading={loading}
+          questions={questions}
+          selectedIndexes={selectedIndexes}
+          onSelectOption={selectOption}
+        />
       )}
 
       {view === "quiz" && questions.some((question) => !question.isSubmitted) && (

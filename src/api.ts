@@ -5,9 +5,9 @@ export async function apiRequest<T>(
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
-  const data = await response.json() as T & { error?: string };
-  if (!response.ok) {
-    throw new Error(data.error || `HTTP ${response.status}`);
+  const data = await response.json() as T & { ok?: boolean; error?: string; message?: string };
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error || data.message || `HTTP ${response.status}`);
   }
   return data;
 }
