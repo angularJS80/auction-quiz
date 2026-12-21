@@ -18,6 +18,10 @@ export function useSupabaseSession(): Session | null {
       if (disposed) return;
       if (data.session) {
         setSession(data.session);
+        try {
+          localStorage.removeItem("auction_quiz_auth_session_v1");
+          sessionStorage.removeItem("auction_quiz_auth_session_v1");
+        } catch {}
         return;
       }
 
@@ -33,6 +37,10 @@ export function useSupabaseSession(): Session | null {
           });
           if (!error && migrated.session) {
             setSession(migrated.session);
+            try {
+              localStorage.removeItem("auction_quiz_auth_session_v1");
+              sessionStorage.removeItem("auction_quiz_auth_session_v1");
+            } catch {}
             return;
           }
         } catch {
@@ -42,6 +50,12 @@ export function useSupabaseSession(): Session | null {
     });
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      if (nextSession) {
+        try {
+          localStorage.removeItem("auction_quiz_auth_session_v1");
+          sessionStorage.removeItem("auction_quiz_auth_session_v1");
+        } catch {}
+      }
     });
 
     return () => {
