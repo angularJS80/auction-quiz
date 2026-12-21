@@ -6,7 +6,7 @@ import { MenuDrawer } from "./MenuDrawer";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
 type QuizCategory = "essential" | "anyone" | "favorites";
-type QuizDifficulty = "rank" | "하" | "중" | "상";
+type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 type AppHeaderProps = {
   view: AppView;
@@ -68,6 +68,7 @@ export function AppHeader({
               <span>난이도</span>
               <select value={difficulty} onChange={(event) => onDifficultyChange(event.target.value as QuizDifficulty)}>
                 <option value="rank">랭크 맞춤</option>
+                <option value="all">전체</option>
                 <option value="하">하</option>
                 <option value="중">중</option>
                 <option value="상">상</option>

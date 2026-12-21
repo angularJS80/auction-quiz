@@ -17,7 +17,7 @@ type QuestionsResponse = {
 type UseQuizQuestionsOptions = {
   day: number;
   category: "essential" | "anyone" | "favorites";
-  difficulty: "rank" | "하" | "중" | "상";
+  difficulty: "rank" | "all" | "하" | "중" | "상";
   session: Session | null;
   userKey: string;
   favoriteIds: string[];
@@ -61,6 +61,8 @@ export function useQuizQuestions({
       if (difficulty === "rank") {
         params.set("matchRank", "true");
         if (!session?.access_token) params.set("userKey", userKey);
+      } else if (difficulty === "all") {
+        params.set("matchRank", "false");
       } else if (difficulty === "하" || difficulty === "중" || difficulty === "상") {
         params.set("level", difficulty);
         params.set("matchRank", "false");
