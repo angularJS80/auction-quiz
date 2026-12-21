@@ -79,6 +79,17 @@ button {
   margin: 0;
 }
 
+.wrong-notes-heading > div,
+.wrong-note-item-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wrong-note-item-heading {
+  justify-content: space-between;
+}
+
 .wrong-notes-panel article {
   margin-top: 12px;
   padding: 12px;

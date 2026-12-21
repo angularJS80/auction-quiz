@@ -116,6 +116,20 @@ export default function App() {
    }
   }
 
+  function clearWrongNotes() {
+   if (!window.confirm("오답노트 전체를 삭제하시겠습니까?")) return;
+   setWrongNotes([]);
+   localStorage.removeItem("auction_365_wrong_daily5_v1");
+  }
+
+  function deleteWrongNote(index: number) {
+   setWrongNotes((current) => {
+     const next = current.filter((_, noteIndex) => noteIndex !== index);
+     localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
+     return next;
+   });
+  }
+
   const onQuizLoadStart = useCallback(() => {
     setNotice("");
     setSelectedIndexes({});
@@ -255,11 +269,17 @@ export default function App() {
         <section className="wrong-notes-panel" role="dialog" aria-modal="true" aria-label="오답노트">
           <div className="wrong-notes-heading">
             <h2>오답노트</h2>
-            <button type="button" onClick={() => setWrongOpen(false)}>닫기</button>
+            <div>
+              {wrongNotes.length > 0 && <button type="button" onClick={clearWrongNotes}>전체 삭제</button>}
+              <button type="button" onClick={() => setWrongOpen(false)}>닫기</button>
+            </div>
           </div>
           {wrongNotes.length ? wrongNotes.map((note, index) => (
             <article key={`${note.day}-${note.no}-${index}`}>
-              <strong>{note.day}일차 #{note.no}</strong>
+              <div className="wrong-note-item-heading">
+                <strong>{note.day}일차 #{note.no}</strong>
+                <button type="button" onClick={() => deleteWrongNote(index)}>삭제</button>
+              </div>
               <p>{note.q}</p>
               <p>선택: {note.picked}</p>
               <p>정답: {note.ans}</p>
