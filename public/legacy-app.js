@@ -4,7 +4,7 @@
     const SUBMITTED_KEY = "auction_365_submitted_daily5_v1";
     const GRADED_KEY = "auction_365_graded_daily5_v1";
     const USER_KEY_STORAGE = "auction_quiz_user_key_v1";
-    const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
+    const API_BASE = AuctionApi.baseUrl;
     const QUESTIONS_URL = API_BASE + "/api/db/questions";
     const CREATE_ANYONE_URL = API_BASE + "/api/questions";
     const STATS_URL = API_BASE + "/api/admin/questions/stats";
@@ -5693,11 +5693,7 @@
       try {
         const hasToken = Boolean(authSession && authSession.access_token);
         const url = hasToken ? RANK_ME_URL : (RANK_ME_URL + "?userKey=" + encodeURIComponent(getOrCreateUserKey()));
-        const res = await fetch(url, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
+        const data = await AuctionApi.request(url, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
         myRankState.rank = data.rank || null;
         if (Array.isArray(data.tiers) && data.tiers.length > 0) myRankState.tiers = data.tiers;
         if (data.rules && typeof data.rules === "object") myRankState.rules = data.rules;
@@ -5724,11 +5720,7 @@
       try {
         const hasToken = Boolean(authSession && authSession.access_token);
         const qs = hasToken ? "?limit=20" : ("?limit=20&userKey=" + encodeURIComponent(getOrCreateUserKey()));
-        const res = await fetch(RANK_LEADERBOARD_URL + qs, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || ("HTTP " + res.status));
-        }
+        const data = await AuctionApi.request(RANK_LEADERBOARD_URL + qs, { method: "GET", cache: "no-store", headers: getAuthHeaders() });
         leaderboardState.totalUsers = Number(data.totalUsers || 0);
         leaderboardState.items = Array.isArray(data.leaderboard) ? data.leaderboard : [];
         leaderboardState.myRank = data.myRank || null;
@@ -6016,9 +6008,7 @@
 
     async function fetchRankTiers() {
       try {
-        const res = await fetch(RANK_TIERS_URL, { method: "GET", cache: "no-store" });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) return;
+        const data = await AuctionApi.request(RANK_TIERS_URL, { method: "GET", cache: "no-store" });
         if (Array.isArray(data.tiers) && data.tiers.length > 0) myRankState.tiers = data.tiers;
         if (data.rules && typeof data.rules === "object") myRankState.rules = data.rules;
         if (rankModal && rankModal.classList.contains("open") && activeRankTab === "tiers") {
