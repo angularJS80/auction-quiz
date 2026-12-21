@@ -858,11 +858,41 @@
     .study-info-label {
       display: flex;
       align-items: center;
-      gap: 5px;
+      justify-content: space-between;
+      gap: 8px;
       font-size: 0.79rem;
       font-weight: 700;
       color: var(--primary);
       margin-bottom: 7px;
+    }
+    .study-info-label-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .study-regen-btn {
+      min-height: 24px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .study-regen-btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .study-regen-btn:disabled {
+      opacity: 0.55;
+      cursor: wait;
     }
     .study-info-text {
       font-size: 0.92rem;
@@ -870,6 +900,68 @@
       color: var(--text-strong);
       white-space: pre-line;
       word-break: keep-all;
+    }
+    .study-loading-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0;
+      color: var(--text);
+    }
+    .study-spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(245, 158, 11, 0.22);
+      border-top-color: var(--primary);
+      flex-shrink: 0;
+      animation: authSpin 0.75s linear infinite;
+    }
+    .study-loading-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .study-loading-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .study-loading-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .study-error-box {
+      margin-bottom: 10px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--bad-bg);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--bad-text);
+      font-size: 0.8rem;
+      line-height: 1.45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .study-retry-btn {
+      min-height: 28px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid currentColor;
+      background: transparent;
+      color: inherit;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .study-retry-btn:hover {
+      background: rgba(239, 68, 68, 0.12);
     }
     .study-fallback-note {
       margin-top: 10px;
@@ -2946,6 +3038,7 @@
     const GRADE_URL = API_BASE + "/api/grade";
     const FAVORITES_URL = API_BASE + "/api/favorites";
     const QUESTION_FAVORITE_BASE_URL = API_BASE + "/api/questions";
+    const QUESTION_STUDY_INFO_BASE_URL = API_BASE + "/api/questions";
     const RANK_ME_URL = API_BASE + "/api/rank/me";
     const RANK_TIERS_URL = API_BASE + "/api/rank/tiers";
     const RANK_LEADERBOARD_URL = API_BASE + "/api/rank/leaderboard";
@@ -3502,6 +3595,130 @@
       return hints.join("\n");
     }
 
+    const studyInfoInFlight = {};
+    const studyInfoErrorMap = {};
+
+    function buildStudyInfoBoxInnerHtml(item, qId) {
+      const rawStudyInfo = item && typeof item.studyInfo === "string" ? item.studyInfo.trim() : "";
+      const isLoading = Boolean(qId && studyInfoInFlight[qId]);
+      const errMsg = qId ? (studyInfoErrorMap[qId] || "") : "";
+      const canRegen = isAdminUser() && Boolean(qId);
+
+      if (isLoading) {
+        return (
+          '<div class="study-info-label"><span class="study-info-label-main">✨ AI 학습 정보 생성 중</span></div>' +
+          '<div class="study-loading-wrap" role="status" aria-live="polite">' +
+            '<div class="study-spinner" aria-hidden="true"></div>' +
+            '<div class="study-loading-copy">' +
+              '<span class="study-loading-title">AI가 이 문항의 핵심 학습 정보를 만들고 있습니다...</span>' +
+              '<span class="study-loading-sub">생성된 학습 정보는 DB에 저장되어 다음부터 바로 표시됩니다.</span>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      if (rawStudyInfo) {
+        const regenBtnHtml = canRegen
+          ? '<button type="button" class="study-regen-btn" id="regenStudyInfoBtn" title="AI로 학습 정보 다시 생성">↻ AI 재생성</button>'
+          : '';
+        return (
+          '<div class="study-info-label">' +
+            '<span class="study-info-label-main">💡 핵심 법리 · 학습 포인트</span>' +
+            regenBtnHtml +
+          '</div>' +
+          '<div class="study-info-text">' + esc(rawStudyInfo) + '</div>'
+        );
+      }
+
+      const errHtml = errMsg
+        ? ('<div class="study-error-box">' +
+            '<span>학습 정보를 불러오지 못했습니다: ' + esc(errMsg) + '</span>' +
+            '<button type="button" class="study-retry-btn" id="retryStudyInfoBtn">↻ 다시 요청</button>' +
+          '</div>')
+        : '';
+
+      return (
+        '<div class="study-info-label">' +
+          '<span class="study-info-label-main">💡 권리분석 핵심 개념 정리</span>' +
+          (qId ? '<button type="button" class="study-regen-btn" id="retryStudyInfoBtn">✨ AI 학습정보 생성</button>' : '') +
+        '</div>' +
+        errHtml +
+        '<div class="study-info-text">' + esc(buildFallbackStudyHints(item)) + '</div>' +
+        '<div class="study-fallback-note">전용 학습 정보가 아직 없어 출제 주제·키워드 기반 핵심 정리를 함께 표시하고 있습니다.</div>'
+      );
+    }
+
+    function refreshStudyInfoBoxDom(item, qId) {
+      const backEl = document.getElementById("quizStudyBackCard");
+      const boxEl = document.getElementById("studyInfoBox");
+      if (!backEl || !boxEl) return;
+      if (backEl.getAttribute("data-study-qid") !== String(qId)) return;
+      boxEl.innerHTML = buildStudyInfoBoxInnerHtml(item, qId);
+      const retryBtn = boxEl.querySelector("#retryStudyInfoBtn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function () {
+          ensureQuestionStudyInfo(item, qId, false);
+        });
+      }
+      const regenBtn = boxEl.querySelector("#regenStudyInfoBtn");
+      if (regenBtn) {
+        regenBtn.addEventListener("click", function () {
+          ensureQuestionStudyInfo(item, qId, true);
+        });
+      }
+    }
+
+    async function ensureQuestionStudyInfo(item, qId, forceRegenerate) {
+      if (!item || !qId) return null;
+      const existing = typeof item.studyInfo === "string" ? item.studyInfo.trim() : "";
+      if (existing && !forceRegenerate) return existing;
+      if (studyInfoInFlight[qId]) return studyInfoInFlight[qId];
+
+      delete studyInfoErrorMap[qId];
+      const reqPromise = (async function () {
+        try {
+          const bodyPayload = {};
+          if (forceRegenerate) bodyPayload.force = true;
+          const res = await fetch(
+            QUESTION_STUDY_INFO_BASE_URL + "/" + encodeURIComponent(qId) + "/study-info",
+            {
+              method: "POST",
+              headers: getAuthHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify(bodyPayload),
+            }
+          );
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data || data.ok === false) {
+            throw new Error((data && data.error) || ("HTTP " + res.status));
+          }
+          const nextInfo = typeof data.studyInfo === "string" ? data.studyInfo.trim() : "";
+          if (!nextInfo) {
+            throw new Error("생성된 학습 정보가 비어 있습니다.");
+          }
+          item.studyInfo = nextInfo;
+          if (Array.isArray(bank)) {
+            bank.forEach(function (q, idx) {
+              if (getQuestionFavId(q, idx) === qId) {
+                q.studyInfo = nextInfo;
+              }
+            });
+          }
+          delete studyInfoErrorMap[qId];
+          return nextInfo;
+        } catch (err) {
+          studyInfoErrorMap[qId] = err && err.message ? err.message : "요청 실패";
+          return null;
+        } finally {
+          delete studyInfoInFlight[qId];
+          refreshStudyInfoBoxDom(item, qId);
+        }
+      })();
+
+      studyInfoInFlight[qId] = reqPromise;
+      refreshStudyInfoBoxDom(item, qId);
+      return reqPromise;
+    }
+
     async function submitGradeBatch(payload, fallbackPayloads) {
       if (!payload || !Array.isArray(payload.answers) || payload.answers.length === 0) return;
       try {
@@ -3834,12 +4051,6 @@
           '</div>')
         : '';
 
-      const rawStudyInfo = typeof item.studyInfo === "string" ? item.studyInfo.trim() : "";
-      const studyGuideText = rawStudyInfo || buildFallbackStudyHints(item);
-      const studyGuideFallbackNote = rawStudyInfo
-        ? ""
-        : '<div class="study-fallback-note">이 문항의 전용 학습 정보(studyInfo)가 아직 등록되지 않아, 출제 주제 및 권리 키워드 기반 핵심 정리를 표시하고 있습니다.</div>';
-
       const flipScene = document.createElement("div");
       flipScene.className = "q-flip-scene";
 
@@ -3862,6 +4073,7 @@
 
       const backCard = document.createElement("article");
       backCard.id = "quizStudyBackCard";
+      backCard.setAttribute("data-study-qid", qFavId);
       backCard.className = "q-card q-flip-face q-flip-back";
       backCard.setAttribute("aria-hidden", String(!isStudyCardFlipped));
       backCard.innerHTML =
@@ -3875,10 +4087,8 @@
           '<span class="study-back-q-ref-label">출제 문항 확인</span>' +
           esc(item.q) +
         '</div>' +
-        '<div class="study-info-box">' +
-          '<div class="study-info-label">' + (rawStudyInfo ? '💡 핵심 법리 · 학습 포인트' : '💡 권리분석 핵심 개념 정리') + '</div>' +
-          '<div class="study-info-text">' + esc(studyGuideText) + '</div>' +
-          studyGuideFallbackNote +
+        '<div class="study-info-box" id="studyInfoBox">' +
+          buildStudyInfoBoxInnerHtml(item, qFavId) +
         '</div>' +
         '<div class="study-back-footer">' +
           '<button type="button" class="study-back-quiz-btn" id="flipToQuizBtn">✏️ 퀴즈 풀기 ↺</button>' +
@@ -3947,6 +4157,10 @@
       if (flipToStudyBtn) {
         flipToStudyBtn.addEventListener("click", function () {
           setCardFlippedState(true);
+          const hasStudy = item && typeof item.studyInfo === "string" && item.studyInfo.trim();
+          if (!hasStudy && qFavId) {
+            ensureQuestionStudyInfo(item, qFavId, false);
+          }
         });
       }
       if (flipToQuizBtn) {
@@ -3959,6 +4173,8 @@
       flipInner.appendChild(backCard);
       flipScene.appendChild(flipInner);
       quizList.appendChild(flipScene);
+
+      refreshStudyInfoBoxDom(item, qFavId);
 
       if (qFavId && (!commentEntryCache || !commentEntryCache.loaded)) {
         fetchQuestionComments(qFavId, false);
@@ -4120,6 +4336,7 @@
         if (!isFav) {
           params.set("day", String(activeDay));
           params.set("limit", String(QUESTIONS_PER_DAY));
+          params.set("autoStudyInfo", "false");
           const hasToken = Boolean(authSession && authSession.access_token);
           if (quizDiffMode === "rank") {
             params.set("matchRank", "true");
