@@ -90,6 +90,7 @@ export default function App() {
         day={day}
         category={category}
         difficulty={difficulty}
+        session={session}
         onViewChange={setView}
         onDayChange={changeDay}
         onCategoryChange={setCategory}
