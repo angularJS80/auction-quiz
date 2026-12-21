@@ -265,6 +265,42 @@ button {
   color: #b42318;
 }
 
+.create-question-page {
+  width: min(760px, calc(100% - 32px));
+  margin: 24px auto;
+}
+
+.create-question-page form {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e3e6ed;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.create-question-page form > label,
+.create-question-page fieldset {
+  display: grid;
+  gap: 6px;
+}
+
+.create-question-page input,
+.create-question-page select,
+.create-question-page textarea {
+  min-height: 38px;
+  padding: 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+}
+
+.create-option-row {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
 .topbar {
   display: flex;
   align-items: center;

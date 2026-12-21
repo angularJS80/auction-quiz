@@ -11,6 +11,7 @@ import { RankView } from "./components/RankView";
 import { StatusAlerts } from "./components/StatusAlerts";
 import { SubmitBar } from "./components/SubmitBar";
 import { AdminView } from "./components/AdminView";
+import { CreateQuestionView } from "./components/CreateQuestionView";
 import { apiRequest } from "./api";
 import { useSupabaseSession } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
@@ -43,7 +44,7 @@ export default function App() {
   });
   const session = useSupabaseSession();
   const [anonymousUserKey] = useState(getAnonymousUserKey);
-  const [view, setView] = useState<"quiz" | "rank" | "admin">("quiz");
+  const [view, setView] = useState<"quiz" | "rank" | "admin" | "create">("quiz");
   const userKey = session?.user.id ?? anonymousUserKey;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
@@ -198,7 +199,9 @@ export default function App() {
 
       <StatusAlerts error={error} notice={notice} />
 
-      {view === "admin" ? (
+      {view === "create" ? (
+        <CreateQuestionView userKey={userKey} accessToken={session?.access_token} onCreated={() => setCategory("anyone")} />
+      ) : view === "admin" ? (
         <AdminView accessToken={session?.access_token} />
       ) : view === "rank" ? (
         <RankView
