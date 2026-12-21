@@ -80,13 +80,15 @@ export function AppHeader({
               </button>
               <label>
                 <span>일차</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
+                <select
                   value={day}
                   onChange={(event) => onDayChange(Number(event.target.value) || 1)}
-                />
+                  aria-label="일차 선택"
+                >
+                  {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
+                    <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
+                  ))}
+                </select>
                 <strong>/ 365</strong>
               </label>
               <button type="button" onClick={() => onDayChange(day === 365 ? 1 : day + 1)} aria-label="다음 일차">

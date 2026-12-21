@@ -813,6 +813,15 @@ h1 {
   font-size: 13px;
 }
 
+.day-picker select {
+  height: 34px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  font-weight: 800;
+}
+
 .day-picker label strong {
   color: #98a2b3;
   font-size: 12px;
