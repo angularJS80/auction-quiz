@@ -9,6 +9,7 @@ export type QuizQuestion = {
   options: string[];
   answer?: number;
   explain?: string;
+  studyInfo?: string;
   isSubmitted?: boolean;
   selectedOption?: string;
   selectedOptionIndex?: number | null;

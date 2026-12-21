@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { CheckCircle2, LoaderCircle } from "lucide-react";
 import type { QuizQuestion } from "../types";
+import { apiRequest } from "../api";
 
 type QuizViewProps = {
   day: number;
@@ -9,7 +11,55 @@ type QuizViewProps = {
   favoriteIds: string[];
   onToggleFavorite: (question: QuizQuestion) => void;
   onSelectOption: (question: QuizQuestion, index: number) => void;
+  accessToken?: string;
+  onOpenComments: (question: QuizQuestion) => void;
 };
+
+function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessToken?: string }) {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(question.studyInfo || "");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function generate(force = false) {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest<{ studyInfo?: string }>(
+        `/api/questions/${encodeURIComponent(question.id)}/study-info`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify({ force }),
+        },
+      );
+      setInfo(data.studyInfo || "");
+      if (!data.studyInfo) throw new Error("생성된 학습 정보가 없습니다.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "학습 정보를 불러오지 못했습니다.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="study-panel">
+      <button type="button" onClick={() => setOpen((current) => !current)}>학습하기</button>
+      {open && (
+        <div>
+          {loading ? <p>학습 정보를 생성하는 중...</p> : <p>{info || "등록된 학습 정보가 없습니다."}</p>}
+          {error && <p className="study-error">{error}</p>}
+          <button type="button" disabled={loading} onClick={() => void generate(Boolean(info))}>
+            {info ? "AI 재생성" : "AI 학습정보 생성"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function QuizView({
   day,
@@ -19,6 +69,8 @@ export function QuizView({
   favoriteIds,
   onToggleFavorite,
   onSelectOption,
+  accessToken,
+  onOpenComments,
 }: QuizViewProps) {
   if (loading) {
     return (
@@ -54,6 +106,7 @@ export function QuizView({
                   >
                     {favoriteIds.includes(question.id) ? "★ 관심" : "☆ 관심"}
                   </button>
+                  <button type="button" className="comment-button" onClick={() => onOpenComments(question)}>의견</button>
                   {question.isSubmitted && (
                     <span className={`submitted ${question.submissionIsCorrect ? "correct" : "wrong"}`}>
                       {question.submissionIsCorrect ? "정답" : "오답"}
@@ -62,6 +115,7 @@ export function QuizView({
                 </div>
             </div>
             <h2>{question.q}</h2>
+            <StudyPanel question={question} accessToken={accessToken} />
             <div className="options">
               {question.options.map((option, optionIndex) => {
                 const isChosen = chosenIndex === optionIndex;

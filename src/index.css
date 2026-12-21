@@ -98,6 +98,70 @@ button {
   color: #b54708;
 }
 
+.study-panel {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.study-error {
+  color: #b42318;
+}
+
+.comment-button {
+  margin-right: 8px;
+  border: 0;
+  background: transparent;
+  color: #667085;
+  font-weight: 800;
+}
+
+.comments-panel {
+  position: fixed;
+  z-index: 40;
+  right: 24px;
+  top: 96px;
+  width: min(460px, calc(100vw - 48px));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid #e3e6ed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgb(16 24 40 / 22%);
+}
+
+.comments-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.comments-heading h2 {
+  margin: 0;
+}
+
+.comments-panel article {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #eaecf0;
+  border-radius: 10px;
+}
+
+.comments-panel form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.comments-panel textarea {
+  min-height: 84px;
+  padding: 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+}
+
 .topbar {
   display: flex;
   align-items: center;

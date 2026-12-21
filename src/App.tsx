@@ -29,6 +29,10 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<"rank" | "하" | "중" | "상">("rank");
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [wrongOpen, setWrongOpen] = useState(false);
+  const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
+  const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string }>>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentContent, setCommentContent] = useState("");
   const [wrongNotes, setWrongNotes] = useState<Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>>(() => {
     try {
       return JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
@@ -67,6 +71,47 @@ export default function App() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "관심 문제 변경에 실패했습니다.");
     }
+  }
+
+  async function openComments(question: QuizQuestion) {
+   setActiveCommentQuestion(question);
+   setCommentsLoading(true);
+   try {
+     const data = await apiRequest<{ comments?: Array<{ id: string | number; content: string; authorName?: string }> }>(
+       `/api/questions/${encodeURIComponent(question.id)}/comments`,
+     );
+     setComments(data.comments ?? []);
+   } catch (caught) {
+     setError(caught instanceof Error ? caught.message : "의견을 불러오지 못했습니다.");
+     setComments([]);
+   } finally {
+     setCommentsLoading(false);
+  }
+  }
+
+  async function submitComment(event: React.FormEvent) {
+   event.preventDefault();
+   if (!activeCommentQuestion || !session?.access_token || !commentContent.trim()) return;
+   try {
+     await apiRequest<{ ok?: boolean }>(
+       `/api/questions/${encodeURIComponent(activeCommentQuestion.id)}/comments`,
+       {
+         method: "POST",
+         headers: {
+           "Content-Type": "application/json",
+           Authorization: `Bearer ${session.access_token}`,
+         },
+         body: JSON.stringify({
+           content: commentContent.trim(),
+           authorName: (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "익명",
+         }),
+       },
+     );
+     setCommentContent("");
+     await openComments(activeCommentQuestion);
+   } catch (caught) {
+     setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
+   }
   }
 
   const onQuizLoadStart = useCallback(() => {
@@ -169,7 +214,30 @@ export default function App() {
           favoriteIds={favoriteIds}
           onToggleFavorite={(question) => void toggleFavorite(question.id)}
           onSelectOption={selectOption}
+          accessToken={session?.access_token}
+          onOpenComments={(question) => void openComments(question)}
         />
+      )}
+
+      {activeCommentQuestion && (
+        <section className="comments-panel" role="dialog" aria-modal="true" aria-label="의견">
+          <div className="comments-heading">
+            <h2>의견 · #{activeCommentQuestion.no}</h2>
+            <button type="button" onClick={() => setActiveCommentQuestion(null)}>닫기</button>
+          </div>
+          {commentsLoading ? <p>불러오는 중...</p> : comments.length ? comments.map((comment) => (
+            <article key={comment.id}>
+              <strong>{comment.authorName || "익명"}</strong>
+              <p>{comment.content}</p>
+            </article>
+          )) : <p>등록된 의견이 없습니다.</p>}
+          {session ? (
+            <form onSubmit={submitComment}>
+              <textarea value={commentContent} onChange={(event) => setCommentContent(event.target.value)} required />
+              <button type="submit">의견 등록</button>
+            </form>
+          ) : <p>의견을 등록하려면 로그인해 주세요.</p>}
+        </section>
       )}
 
       <button type="button" className="wrong-notes-button" onClick={() => setWrongOpen(true)}>
