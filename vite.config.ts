@@ -11,6 +11,7 @@ export default defineConfig(() => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           react: path.resolve(__dirname, 'react.html'),
+          legacy: path.resolve(__dirname, 'legacy.html'),
         },
       },
     },

@@ -3,13 +3,15 @@
 
 ## 프런트엔드 진입점
 
-- `/index.html`: 현재 운영 중인 바닐라 JavaScript 앱의 기본 진입점입니다.
-- `/react.html`: 점진 이전을 위한 별도 React 프리뷰 진입점입니다.
-- `npm run dev`: 바닐라 앱 개발 서버를 실행합니다.
+- `/index.html`: React 기본 진입점입니다.
+- `/react.html`: React 프리뷰 진입점입니다.
+- `/legacy.html`: 기존 바닐라 JavaScript 앱을 보존한 대체 진입점입니다.
+- `npm run dev`: React 기본 진입점 개발 서버를 실행합니다.
 - `npm run dev:react`: React 프리뷰를 별도 포트로 실행합니다.
-- `npm run build:pages`: 바닐라 앱과 React 프리뷰를 모두 빌드합니다.
+- `npm run dev:legacy`: 바닐라 앱을 별도 포트로 실행합니다.
+- `npm run build:pages`: React 기본/프리뷰와 바닐라 진입점을 모두 빌드합니다.
 
-React 프리뷰는 `/react.html`로 직접 접근하며, 기본 `/` 경로는 바닐라 앱을 유지합니다.
+기본 `/` 경로는 React 앱을 사용하며, 기존 바닐라 앱은 `/legacy.html`로 접근할 수 있습니다.
 React 프리뷰는 바닐라 앱과 공용 테마 및 분할 CSS(`public/styles/theme.css`, `layout.css`, `components.css`)를 사용합니다.
 React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로 나뉘어 점진 이전 중입니다.
 
