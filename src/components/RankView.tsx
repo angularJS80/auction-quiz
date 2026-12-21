@@ -8,6 +8,7 @@ type RankViewProps = {
   currentUserId?: string;
   resettingUserKey: string;
   onResetUser: (userKey: string) => void;
+  rules?: Record<string, unknown> | null;
 };
 
 export function RankView({
@@ -17,6 +18,7 @@ export function RankView({
   currentUserId,
   resettingUserKey,
   onResetUser,
+  rules,
 }: RankViewProps) {
   return (
     <section className="rank-page">
@@ -26,6 +28,12 @@ export function RankView({
           <h2>사용자 활동 관리</h2>
         </div>
       </div>
+      {rules && (
+        <details className="rank-rules">
+          <summary>랭크 규칙</summary>
+          <pre>{JSON.stringify(rules, null, 2)}</pre>
+        </details>
+      )}
 
       {loading ? (
         <section className="loading">

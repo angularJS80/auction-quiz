@@ -75,6 +75,21 @@ button {
   justify-content: space-between;
 }
 
+.rank-rules {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #e3e6ed;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.rank-rules pre {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
 .wrong-notes-heading h2 {
   margin: 0;
 }

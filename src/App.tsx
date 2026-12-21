@@ -31,6 +31,7 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<"rank" | "하" | "중" | "상">("rank");
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [quizReloadKey, setQuizReloadKey] = useState(0);
+  const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
   const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }>>([]);
@@ -56,6 +57,10 @@ export default function App() {
       headers: { Authorization: `Bearer ${session.access_token}` },
     }).then((data) => setFavoriteIds((data.favoriteIds ?? []).map(String))).catch(() => {});
   }, [session?.access_token]);
+
+  useEffect(() => {
+    void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
+  }, []);
 
   async function toggleFavorite(questionId: string) {
     const shouldFavorite = !favoriteIds.includes(questionId);
@@ -254,6 +259,7 @@ export default function App() {
           currentUserId={session?.user.id}
           resettingUserKey={resettingUserKey}
           onResetUser={(userKey) => void resetUserActivity(userKey)}
+          rules={rankRules}
         />
       ) : (
         <QuizView
