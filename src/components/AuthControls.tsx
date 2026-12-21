@@ -185,6 +185,12 @@ export function AuthControls({ session }: AuthControlsProps) {
     if (!supabase) return;
     setBusy(true);
     await supabase.auth.signOut();
+    try {
+      localStorage.removeItem("auction_quiz_auth_session_v1");
+      sessionStorage.removeItem("auction_quiz_auth_session_v1");
+      localStorage.removeItem("auction_quiz_auth_remember_v1");
+      sessionStorage.removeItem("auction_quiz_auth_oauth_remember_pending_v1");
+    } catch {}
     setBusy(false);
   }
 
