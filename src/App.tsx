@@ -38,6 +38,11 @@ export default function App() {
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [quizReloadKey, setQuizReloadKey] = useState(0);
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
+  const [rankMe, setRankMe] = useState<{
+    totalPoints?: number;
+    position?: number | null;
+    tier?: { label?: string; key?: string };
+  } | null>(null);
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
   const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }>>([]);
@@ -91,6 +96,16 @@ export default function App() {
   useEffect(() => {
     void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const path = session?.access_token
+      ? "/api/rank/me"
+      : `/api/rank/me?userKey=${encodeURIComponent(userKey)}`;
+    void apiRequest<{ rank?: typeof rankMe }>(
+      path,
+      session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
+    ).then((data) => setRankMe(data.rank ?? null)).catch(() => setRankMe(null));
+  }, [session?.access_token, userKey]);
 
   async function toggleFavorite(questionId: string) {
     const shouldFavorite = !favoriteIds.includes(questionId);
@@ -312,6 +327,7 @@ export default function App() {
         onDifficultyChange={setDifficulty}
         onResetDay={resetDay}
         rankDifficulty={rankDifficulty}
+        rankMe={rankMe}
       />
 
       <StatusAlerts error={error} notice={notice} />

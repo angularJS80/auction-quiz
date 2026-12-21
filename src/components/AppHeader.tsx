@@ -25,6 +25,11 @@ type AppHeaderProps = {
     description?: string;
     actualMix?: { easy?: number; medium?: number; hard?: number };
   };
+  rankMe?: {
+    totalPoints?: number;
+    position?: number | null;
+    tier?: { label?: string; key?: string };
+  } | null;
 };
 
 export function AppHeader({
@@ -40,12 +45,19 @@ export function AppHeader({
   onDifficultyChange,
   onResetDay,
   rankDifficulty,
+  rankMe,
 }: AppHeaderProps) {
   return (
     <header className="topbar">
       <div>
         <p className="eyebrow">AUCTION QUIZ</p>
         <h1>일일 권리분석 퀴즈</h1>
+        {rankMe && (
+          <p className="header-rank-summary">
+            {rankMe.tier?.label || rankMe.tier?.key || "Lv1"} · {rankMe.totalPoints ?? 0}P
+            {rankMe.position ? ` · ${rankMe.position}위` : ""}
+          </p>
+        )}
       </div>
       <div className="topbar-actions">
         <AuthControls session={session} />
