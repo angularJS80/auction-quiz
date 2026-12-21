@@ -62,7 +62,7 @@ export function AppHeader({
       <div className="topbar-actions">
         <AuthControls session={session} />
         <ThemeControls />
-        <MenuDrawer view={view} session={session} isAdmin={isAdmin} onViewChange={onViewChange} />
+        <MenuDrawer view={view} session={session} isAdmin={isAdmin} rankMe={rankMe} onViewChange={onViewChange} />
         <nav className="view-tabs" aria-label="앱 화면">
           <button type="button" className={view === "quiz" ? "active" : ""} onClick={() => onViewChange("quiz")}>퀴즈</button>
           <button type="button" className={view === "rank" ? "active" : ""} onClick={() => onViewChange("rank")}>랭킹</button>

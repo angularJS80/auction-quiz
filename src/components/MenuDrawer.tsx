@@ -7,6 +7,11 @@ type MenuDrawerProps = {
   view: AppView;
   session: Session | null;
   isAdmin: boolean;
+  rankMe?: {
+    totalPoints?: number;
+    position?: number | null;
+    tier?: { label?: string; key?: string };
+  } | null;
   onViewChange: (view: AppView) => void;
 };
 
@@ -14,6 +19,7 @@ export function MenuDrawer({
   view,
   session,
   isAdmin,
+  rankMe,
   onViewChange,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
@@ -51,6 +57,12 @@ export function MenuDrawer({
             <section>
               <h3>계정</h3>
               <p>{session ? (session.user.email || "로그인 사용자") : "게스트 모드로 이용 중"}</p>
+              {rankMe && (
+                <p className="drawer-rank-summary">
+                  {rankMe.tier?.label || rankMe.tier?.key || "Lv1"} · {rankMe.totalPoints ?? 0}P
+                  {rankMe.position ? ` · ${rankMe.position}위` : ""}
+                </p>
+              )}
             </section>
             {isAdmin && (
               <section>

@@ -480,6 +480,12 @@ button {
   font-size: 13px;
 }
 
+.drawer-rank-summary {
+  color: #344054;
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .drawer-view-buttons {
   display: grid;
   gap: 6px;
