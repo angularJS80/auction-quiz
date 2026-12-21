@@ -4,7 +4,7 @@ import { AuthControls } from "./AuthControls";
 import { ThemeControls } from "./ThemeControls";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
-type QuizCategory = "essential" | "anyone";
+type QuizCategory = "essential" | "anyone" | "favorites";
 type QuizDifficulty = "rank" | "하" | "중" | "상";
 
 type AppHeaderProps = {
@@ -52,6 +52,7 @@ export function AppHeader({
             <div className="category-tabs" aria-label="문제 분류">
               <button type="button" className={category === "essential" ? "active" : ""} onClick={() => onCategoryChange("essential")}>필수 문제</button>
               <button type="button" className={category === "anyone" ? "active" : ""} onClick={() => onCategoryChange("anyone")}>누구나 문제</button>
+              <button type="button" className={category === "favorites" ? "active" : ""} onClick={() => onCategoryChange("favorites")}>관심 문제</button>
             </div>
             <label className="difficulty-picker" aria-label="난이도 선택">
               <span>난이도</span>

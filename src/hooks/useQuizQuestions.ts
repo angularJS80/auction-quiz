@@ -11,10 +11,11 @@ type QuestionsResponse = {
 
 type UseQuizQuestionsOptions = {
   day: number;
-  category: "essential" | "anyone";
+  category: "essential" | "anyone" | "favorites";
   difficulty: "rank" | "하" | "중" | "상";
   session: Session | null;
   userKey: string;
+  favoriteIds: string[];
   onError: (message: string) => void;
   onStart: () => void;
 };
@@ -25,6 +26,7 @@ export function useQuizQuestions({
   difficulty,
   session,
   userKey,
+  favoriteIds,
   onError,
   onStart,
 }: UseQuizQuestionsOptions) {
@@ -43,7 +45,7 @@ export function useQuizQuestions({
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
       const params = new URLSearchParams({
-        category,
+        category: category === "favorites" ? "all" : category,
         day: String(day),
         limit: "5",
         autoStudyInfo: "false",
@@ -67,7 +69,10 @@ export function useQuizQuestions({
         if (!data.ok) {
           throw new Error(data.error || "문제를 불러오지 못했습니다.");
         }
-        setQuestions(data.questions ?? []);
+        const loadedQuestions = data.questions ?? [];
+        setQuestions(category === "favorites"
+          ? loadedQuestions.filter((question) => favoriteIds.includes(question.id))
+          : loadedQuestions);
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         const message = caught instanceof Error ? caught.message : "문제를 불러오지 못했습니다.";
@@ -80,7 +85,7 @@ export function useQuizQuestions({
 
     void loadQuestions();
     return () => controller.abort();
-  }, [category, day, difficulty, onError, onStart, session?.access_token, userKey]);
+  }, [category, day, difficulty, favoriteIds, onError, onStart, session?.access_token, userKey]);
 
   return { questions, setQuestions, loading };
 }

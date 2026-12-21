@@ -27,7 +27,7 @@ export default function App() {
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [category, setCategory] = useState<"essential" | "anyone">("essential");
+  const [category, setCategory] = useState<"essential" | "anyone" | "favorites">("essential");
   const [difficulty, setDifficulty] = useState<"rank" | "하" | "중" | "상">("rank");
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [wrongOpen, setWrongOpen] = useState(false);
@@ -126,6 +126,7 @@ export default function App() {
     difficulty,
     session,
     userKey,
+    favoriteIds,
     onError: setError,
     onStart: onQuizLoadStart,
   });

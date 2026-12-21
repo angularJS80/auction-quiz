@@ -7,7 +7,7 @@ type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   day: number;
-  category: "essential" | "anyone";
+  category: "essential" | "anyone" | "favorites";
   userKey: string;
   session: Session | null;
   setQuestions: (questions: QuizQuestion[]) => void;
@@ -80,7 +80,7 @@ export function useSubmitAnswers({
         body: JSON.stringify({
           userKey,
           day,
-            category,
+            category: category === "favorites" ? "all" : category,
           source: "web",
           answers,
         }),
@@ -93,7 +93,7 @@ export function useSubmitAnswers({
       setSelectedIndexes({});
 
       const params = new URLSearchParams({
-        category,
+        category: category === "favorites" ? "all" : category,
         day: String(day),
         limit: "5",
         matchRank: "false",
