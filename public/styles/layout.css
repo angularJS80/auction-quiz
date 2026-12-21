@@ -1,0 +1,219 @@
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    }
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-height: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+    .app-header {
+      flex-shrink: 0;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    .app-content {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+      display: block;
+    }
+    .q-card, .wrong-box, .stats-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: var(--card-shadow);
+    }
+    .q-card { margin-bottom: 12px; transition: border-color 0.2s; }
+    #quizList .q-card { margin-bottom: 0; }
+    .q-card:hover { border-color: var(--border-subtle); }
+    .wrong-box { margin-top: 18px; }
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-strong); margin: 0; }
+    .app-header h1 {
+      font-size: 1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 3px;
+      border-radius: 10px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      min-height: 36px;
+      border-radius: 8px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 700;
+    }
+    .compact-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.83rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+    }
+    .meta {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .sub-note { margin-top: 6px; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
+    .day-controls, .stats-controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .stats-filter-panel {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stats-filter-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stats-filter-row-search {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .stats-filter-row-search input[type="search"] {
+      flex: 1;
+      min-width: 160px;
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+    .stats-filter-row-search select,
+    .stats-filter-row select,
+    .stats-filter-row input[type="text"] {
+      min-height: 36px;
+      padding: 6px 9px;
+      font-size: 0.82rem;
+      width: 100%;
+    }
+    .stats-filter-row-search select {
+      width: auto;
+      flex-shrink: 0;
+    }
+    .stats-filter-bottom {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .stats-filter-bottom input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    .stats-filter-reset-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--muted);
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .stats-filter-reset-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    select, button, input[type="search"], input[type="text"], input[type="password"], input[type="email"], textarea {
+      font-family: inherit;
+      font-size: 0.9rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      min-height: 40px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--primary);
+      outline: none;
+    }
+    select, button { cursor: pointer; }
+    input[type="search"] { flex: 1 1 180px; min-width: 140px; }
