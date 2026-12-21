@@ -16,7 +16,7 @@ type QuizViewProps = {
 };
 
 function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessToken?: string }) {
-  const [open, setOpen] = useState(false);
+  const [flipped, setFlipped] = useState(false);
   const [info, setInfo] = useState(question.studyInfo || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -46,17 +46,23 @@ function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessT
   }
 
   return (
-    <div className="study-panel">
-      <button type="button" onClick={() => setOpen((current) => !current)}>학습하기</button>
-      {open && (
-        <div>
-          {loading ? <p>학습 정보를 생성하는 중...</p> : <p>{info || "등록된 학습 정보가 없습니다."}</p>}
-          {error && <p className="study-error">{error}</p>}
-          <button type="button" disabled={loading} onClick={() => void generate(Boolean(info))}>
-            {info ? "AI 재생성" : "AI 학습정보 생성"}
-          </button>
+    <div className={`study-flip ${flipped ? "flipped" : ""}`}>
+      <div className="study-flip-inner">
+        <div className="study-flip-front">
+          <button type="button" onClick={() => setFlipped(true)}>학습하기</button>
         </div>
-      )}
+        <div className="study-flip-back">
+          <strong>핵심 법리 · 학습 포인트</strong>
+          <p>{loading ? "학습 정보를 생성하는 중..." : (info || "등록된 학습 정보가 없습니다.")}</p>
+          {error && <p className="study-error">{error}</p>}
+          <div>
+            <button type="button" disabled={loading} onClick={() => void generate(Boolean(info))}>
+              {info ? "AI 재생성" : "AI 학습정보 생성"}
+            </button>
+            <button type="button" onClick={() => setFlipped(false)}>퀴즈로 돌아가기</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

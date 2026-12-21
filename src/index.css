@@ -116,6 +116,42 @@ button {
   background: #f8fafc;
 }
 
+.study-flip {
+  margin: 12px 0;
+  perspective: 1000px;
+}
+
+.study-flip-inner {
+  position: relative;
+  min-height: 100px;
+  transition: transform 0.35s;
+  transform-style: preserve-3d;
+}
+
+.study-flip.flipped .study-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.study-flip-front,
+.study-flip-back {
+  inset: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  backface-visibility: hidden;
+}
+
+.study-flip-front {
+  display: grid;
+  min-height: 100px;
+  place-items: center;
+}
+
+.study-flip-back {
+  position: absolute;
+  transform: rotateY(180deg);
+}
+
 .study-error {
   color: #b42318;
 }
