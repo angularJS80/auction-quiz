@@ -3187,6 +3187,7 @@
           });
           fallbackPayloads.push({
             userKey: userKey,
+            day: activeDay,
             questionId: questionId,
             selectedOption: selectedOption,
             isCorrect: isCorrect,
@@ -3203,7 +3204,7 @@
       if (batchAnswers.length > 0) {
         submitGradeBatch({
           userKey: userKey,
-          day: quizCategory === "favorites" ? null : activeDay,
+          day: activeDay,
           category: quizCategory,
           source: source,
           answers: batchAnswers,
