@@ -15,6 +15,7 @@ type UseSubmitAnswersOptions = {
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   onWrongAnswers: (day: number, notes: Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
+  onRankUpdate?: (rank: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } }) => void;
 };
 
 export function useSubmitAnswers({
@@ -29,6 +30,7 @@ export function useSubmitAnswers({
   onError,
   onNotice,
   onWrongAnswers,
+  onRankUpdate,
 }: UseSubmitAnswersOptions) {
   const [submitting, setSubmitting] = useState(false);
 
@@ -80,6 +82,7 @@ export function useSubmitAnswers({
         answeredCount?: number;
         correctCount?: number;
         scoreRate?: number;
+        rank?: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } };
       }>("/api/grade", {
         method: "POST",
         headers,
@@ -102,6 +105,7 @@ export function useSubmitAnswers({
       }).length);
       const scoreRate = Number(data.scoreRate ?? (answeredCount > 0 ? Math.round(correctCount / answeredCount * 100) : 0));
       onNotice(`채점 완료: ${correctCount}/${answeredCount}문항 정답 (${scoreRate}%)`);
+      if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
 
       try {

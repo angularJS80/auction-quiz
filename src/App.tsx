@@ -249,6 +249,7 @@ export default function App() {
         return merged;
       });
     },
+    onRankUpdate: (rank) => setRankMe(rank),
   });
   const { resettingUserKey, resetUserActivity } = useResetUserActivity({
     adminToken: effectiveAdminToken,
