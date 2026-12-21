@@ -54,6 +54,25 @@ export function AuthControls({ session }: AuthControlsProps) {
     }
   }
 
+  async function signInOAuth(provider: "kakao" | "google" | "github") {
+    if (!supabase) {
+      setMessage("Supabase 설정이 필요합니다.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+      });
+      if (error) throw error;
+    } catch (caught) {
+      setMessage(caught instanceof Error ? caught.message : "OAuth 로그인에 실패했습니다.");
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (mode === "recovery") {
@@ -157,6 +176,13 @@ export function AuthControls({ session }: AuthControlsProps) {
               비밀번호 확인
               <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
             </label>
+          )}
+          {mode !== "recovery" && (
+            <div className="oauth-buttons">
+              <button type="button" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
+              <button type="button" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
+              <button type="button" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
+            </div>
           )}
           {message && <p className="auth-message">{message}</p>}
           <button type="submit" className="auth-submit" disabled={busy}>

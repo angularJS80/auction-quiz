@@ -397,6 +397,22 @@ button {
   font-weight: 800;
 }
 
+.oauth-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.oauth-buttons button {
+  height: 36px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .auth-tabs button {
   height: 32px;
   border: 0;
