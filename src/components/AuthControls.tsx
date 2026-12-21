@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../hooks/useSupabaseSession";
+import { apiRequest } from "../api";
 
 type AuthControlsProps = {
   session: Session | null;
@@ -8,16 +9,57 @@ type AuthControlsProps = {
 
 export function AuthControls({ session }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [nicknameMessage, setNicknameMessage] = useState("");
+
+  async function checkNickname() {
+    const value = nickname.trim();
+    if (value.length < 2 || value.length > 20 || value.includes("@")) {
+      setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      return;
+    }
+    try {
+      const data = await apiRequest<{ available?: boolean; valid?: boolean; message?: string }>(
+        `/api/nicknames/check?nickname=${encodeURIComponent(value)}`,
+      );
+      setNicknameMessage(data.message || (data.valid !== false && data.available ? "사용 가능한 닉네임입니다." : "이미 사용 중이거나 사용할 수 없는 닉네임입니다."));
+    } catch (caught) {
+      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 확인에 실패했습니다.");
+    }
+  }
+
+  async function requestRecovery() {
+    if (!supabase) {
+      setMessage("Supabase 설정이 필요합니다.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}${window.location.pathname}`,
+      });
+      if (error) throw error;
+      setMessage("비밀번호 재설정 이메일을 보냈습니다.");
+    } catch (caught) {
+      setMessage(caught instanceof Error ? caught.message : "재설정 이메일 발송에 실패했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (mode === "recovery") {
+      await requestRecovery();
+      return;
+    }
     if (!supabase) {
       setMessage("Supabase 설정이 필요합니다.");
       return;
@@ -86,21 +128,30 @@ export function AuthControls({ session }: AuthControlsProps) {
           <div className="auth-tabs">
             <button type="button" className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>로그인</button>
             <button type="button" className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>회원가입</button>
+            <button type="button" className={mode === "recovery" ? "active" : ""} onClick={() => setMode("recovery")}>비밀번호 찾기</button>
           </div>
           {mode === "signup" && (
-            <label>
-              닉네임
-              <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required />
-            </label>
+            <>
+              <label>
+                닉네임
+                <div className="nickname-check-row">
+                  <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required />
+                  <button type="button" onClick={() => void checkNickname()}>중복확인</button>
+                </div>
+              </label>
+              {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
+            </>
           )}
           <label>
             이메일
             <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
-          <label>
-            비밀번호
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
-          </label>
+          {mode !== "recovery" && (
+            <label>
+              비밀번호
+              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
+            </label>
+          )}
           {mode === "signup" && (
             <label>
               비밀번호 확인
@@ -109,7 +160,7 @@ export function AuthControls({ session }: AuthControlsProps) {
           )}
           {message && <p className="auth-message">{message}</p>}
           <button type="submit" className="auth-submit" disabled={busy}>
-            {busy ? "처리 중..." : mode === "login" ? "로그인" : "회원가입"}
+            {busy ? "처리 중..." : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
           </button>
         </form>
       )}

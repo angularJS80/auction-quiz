@@ -377,10 +377,24 @@ button {
 
 .auth-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   padding: 3px;
   border-radius: 8px;
   background: #f2f4f7;
+}
+
+.nickname-check-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.nickname-check-row button {
+  height: 38px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 800;
 }
 
 .auth-tabs button {
