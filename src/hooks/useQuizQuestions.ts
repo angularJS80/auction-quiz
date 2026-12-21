@@ -81,9 +81,31 @@ export function useQuizQuestions({
         }
         const loadedQuestions = data.questions ?? [];
         setRankDifficulty(data.rankDifficulty);
-        setQuestions(category === "favorites"
+        let compatibleQuestions = category === "favorites"
           ? loadedQuestions.filter((question) => favoriteIds.includes(question.id))
-          : loadedQuestions);
+          : loadedQuestions;
+
+        try {
+          const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
+          const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+          compatibleQuestions = compatibleQuestions.map((question, index) => {
+            const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+            const legacyKey = `${day}_${index}`;
+            const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
+            const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
+            if (!isGraded || typeof selected !== "number") return question;
+            return {
+              ...question,
+              isSubmitted: true,
+              selectedOptionIndex: selected,
+              selectedOption: question.options[selected],
+              submissionIsCorrect: question.answer === selected,
+            };
+          });
+        } catch {
+          // Keep server submission state if legacy local records are unavailable.
+        }
+        setQuestions(compatibleQuestions);
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         const message = caught instanceof Error ? caught.message : "문제를 불러오지 못했습니다.";
