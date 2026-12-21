@@ -126,11 +126,15 @@ export function useSubmitAnswers({
         limit: "5",
         matchRank: "false",
       });
-      const reloadData = await apiRequest<{ ok: boolean; questions?: QuizQuestion[]; error?: string }>(
-        `/api/db/questions?${params}`,
-        { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
-      );
-      if (reloadData.ok) setQuestions(reloadData.questions ?? []);
+      try {
+        const reloadData = await apiRequest<{ ok: boolean; questions?: QuizQuestion[]; error?: string }>(
+          `/api/db/questions?${params}`,
+          { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
+        );
+        if (reloadData.ok) setQuestions(reloadData.questions ?? []);
+      } catch {
+        // Wrong-note and grading state should still be updated if reload fails.
+      }
       onWrongAnswers(
         day,
         wrongAnswers,
