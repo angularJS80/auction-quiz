@@ -1912,7 +1912,7 @@
         <div class="header-actions">
           <button type="button" class="header-rank-btn" id="headerRankBtn" title="내 랭크 및 레벨 보기" aria-label="내 랭크 보기">
             <span class="header-rank-icon" id="headerRankIcon"></span>
-            <span id="headerRankLabel">브론즈</span>
+            <span id="headerRankLabel">Lv1 임차인 (후순위)</span>
             <span class="header-rank-pts" id="headerRankPts">0P</span>
           </button>
           <button type="button" class="header-auth-btn" id="headerAuthBtn" title="로그인" aria-label="로그인" style="min-width:34px; justify-content:center;">
@@ -2257,7 +2257,7 @@
         <span class="menu-rank-emblem" id="menuRankEmblem"></span>
         <div class="menu-rank-body">
           <div class="menu-rank-top">
-            <span id="menuRankTitle">Lv.1 브론즈</span>
+            <span id="menuRankTitle">Lv1 임차인 (후순위)</span>
             <span id="menuRankPts" style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-variant-numeric:tabular-nums; font-size:0.8rem;">0P</span>
           </div>
           <div class="menu-rank-meta" id="menuRankMeta">순위 집계 전 · 연속 0일</div>
@@ -3593,14 +3593,14 @@
         const medium = Number(mix.medium || 0);
         const hard = Number(mix.hard || 0);
         const iconHtml = typeof renderTierEmblemSvg === "function"
-          ? renderTierEmblemSvg(rd.tier || "bronze", 14)
+          ? renderTierEmblemSvg(rd.tier || "lv1", 14)
           : "";
         const reusedText = rd.reusedCount > 0
           ? (" · 재출제 " + rd.reusedCount)
           : (typeof rd.unsolvedCount === "number" ? (" · 미풀이 " + rd.unsolvedCount) : "");
         strip.innerHTML =
           '<span style="display:inline-flex; align-items:center; gap:4px;" class="rank-diff-strip-strong">' +
-            iconHtml + esc(rd.tierLabel || "브론즈") + ' 맞춤' +
+            iconHtml + esc(rd.tierLabel || "Lv1 임차인 (후순위)") + ' 맞춤' +
           '</span>' +
           '<span class="rank-diff-mix">하 ' + easy + ' · 중 ' + medium + ' · 상 ' + hard + '</span>' +
           '<span>' + esc(rd.description || "") + esc(reusedText) + '</span>';
@@ -6176,15 +6176,40 @@
       });
     }
 
-    const DEFAULT_RANK_TIERS = [
-      { key: "bronze", label: "브론즈", minPoints: 0, maxPoints: 1499 },
-      { key: "silver", label: "실버", minPoints: 1500, maxPoints: 4999 },
-      { key: "gold", label: "골드", minPoints: 5000, maxPoints: 11999 },
-      { key: "platinum", label: "플래티넘", minPoints: 12000, maxPoints: 23999 },
-      { key: "diamond", label: "다이아몬드", minPoints: 24000, maxPoints: 44999 },
-      { key: "master", label: "마스터", minPoints: 45000, maxPoints: 74999 },
-      { key: "grandmaster", label: "그랜드 마스터", minPoints: 75000, maxPoints: null },
+    const DEFAULT_RANK_TIER_NAMES = [
+      ["임차인 (후순위)", "임차인"],
+      ["임차인 (소액우선변제)", "임차인"],
+      ["임차인 (대항력)", "임차인"],
+      ["임차인 (우선변제)", "임차인"],
+      ["임차인 (임차권 등기)", "임차인"],
+      ["임차인 (전세권 포함)", "임차인"],
+      ["전세권자 (배당요구 X)", "전세권자"],
+      ["전세권자 (선순위)", "전세권자"],
+      ["전세권자 (배당요구 O)", "전세권자"],
+      ["전세권자 (경매신청)", "전세권자"],
+      ["소유권자 (지분소유자)", "소유권자"],
+      ["소유권자 (가등기권자)", "소유권자"],
+      ["소유권자 (공유물분할청구권자)", "소유권자"],
+      ["소유권자 (경매신청인)", "소유권자"],
+      ["소유권자 (가처분권자)", "소유권자"],
+      ["유치권자 (유치권신고자)", "유치권자"],
+      ["유치권자 (가짜 유치권자)", "유치권자"],
+      ["유치권자 (일반 유치권자)", "유치권자"],
+      ["근저당권자 (후순위)", "근저당권자"],
+      ["근저당권자 (선순위)", "근저당권자"],
+      ["임대인", "최상위 권리 및 소유"],
+      ["건물주", "최상위 권리 및 소유"],
+      ["당해세채권자 (국가)", "최상위 권리 및 소유"],
     ];
+    const DEFAULT_RANK_TIERS = DEFAULT_RANK_TIER_NAMES.map(function ([name, group], index) {
+      return {
+        key: "lv" + (index + 1),
+        label: "Lv" + (index + 1) + " " + name,
+        group: group,
+        minPoints: index * 1000,
+        maxPoints: index < 22 ? (index + 1) * 1000 - 1 : null,
+      };
+    });
     const DEFAULT_RANK_RULES = {
       dailyGoalCount: 5,
       correctPoints: 20,
@@ -6197,7 +6222,7 @@
       timezone: "Asia/Seoul",
     };
 
-    const TIER_VISUALS = {
+    const LEGACY_TIER_VISUALS = {
       bronze: { color: "#cd7f32", accent: "#f0b27a", dark: "#784212" },
       silver: { color: "#94a3b8", accent: "#e2e8f0", dark: "#475569" },
       gold: { color: "#f5b82e", accent: "#fde68a", dark: "#92400e" },
@@ -6248,18 +6273,40 @@
     }
 
     function getTierVisual(tierKey) {
-      return TIER_VISUALS[String(tierKey || "bronze").toLowerCase()] || TIER_VISUALS.bronze;
+      const k = String(tierKey || "lv1").toLowerCase();
+      const lvMatch = /^lv(\d+)$/.exec(k);
+      if (lvMatch) {
+        const lv = Number(lvMatch[1]);
+        if (lv <= 6) return { color: "#cd7f32", accent: "#f0b27a", dark: "#784212" };
+        if (lv <= 11) return { color: "#0f766e", accent: "#99f6e4", dark: "#134e4a" };
+        if (lv <= 17) return { color: "#2563eb", accent: "#bfdbfe", dark: "#1e3a8a" };
+        if (lv <= 20) return { color: "#7c3aed", accent: "#ddd6fe", dark: "#4c1d95" };
+        return { color: "#dc2626", accent: "#fecaca", dark: "#7f1d1d" };
+      }
+      return LEGACY_TIER_VISUALS[k] || LEGACY_TIER_VISUALS.bronze;
     }
 
     function getTierLevelNumber(tierKey) {
-      const k = String(tierKey || "bronze").toLowerCase();
+      const k = String(tierKey || "lv1").toLowerCase();
+      const lvMatch = /^lv(\d+)$/.exec(k);
+      if (lvMatch) return Number(lvMatch[1]);
       const tiers = Array.isArray(myRankState.tiers) && myRankState.tiers.length > 0 ? myRankState.tiers : DEFAULT_RANK_TIERS;
       const idx = tiers.findIndex(function (t) { return String(t.key).toLowerCase() === k; });
       return idx >= 0 ? idx + 1 : 1;
     }
 
+    function getTierDisplayLabel(tier) {
+      const label = tier && tier.label ? String(tier.label) : "";
+      return /^Lv\s*\d+\s*/i.test(label) ? label : ("Lv" + getTierLevelNumber(tier && tier.key) + (label ? (" " + label) : ""));
+    }
+
+    function getTierNameOnly(tier) {
+      const label = tier && tier.label ? String(tier.label) : "";
+      return label.replace(/^Lv\s*\d+\s*/i, "").trim();
+    }
+
     function renderTierEmblemSvg(tierKey, size) {
-      const k = String(tierKey || "bronze").toLowerCase();
+      const k = String(tierKey || "lv1").toLowerCase();
       const s = Number(size) || 20;
       const v = getTierVisual(k);
       if (k === "diamond") {
@@ -6308,9 +6355,9 @@
 
     function renderRankSummaryChips() {
       const r = myRankState.rank;
-      const tier = (r && r.tier) ? r.tier : { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: { label: "실버", pointsNeeded: 1500 } };
-      const tierKey = String(tier.key || "bronze").toLowerCase();
-      const tierLabel = tier.label || "브론즈";
+      const tier = (r && r.tier) ? r.tier : { key: "lv1", label: "Lv1 임차인 (후순위)", progressPercent: 0, nextTier: { key: "lv2", label: "Lv2 임차인 (소액우선변제)", pointsNeeded: 1000 } };
+      const tierKey = String(tier.key || "lv1").toLowerCase();
+      const tierLabel = getTierDisplayLabel(tier);
       const lv = getTierLevelNumber(tierKey);
       const pts = r ? Number(r.totalPoints || 0) : 0;
       const streak = r ? Number(r.currentStreak || 0) : 0;
@@ -6319,14 +6366,14 @@
 
       if (headerRankBtn) {
         headerRankBtn.style.borderColor = visual.color;
-        headerRankBtn.title = "Lv." + lv + " " + tierLabel + " · " + formatPointsNum(pts) + "P (클릭해 랭크 보기)";
-        headerRankBtn.setAttribute("aria-label", "내 랭크 Lv." + lv + " " + tierLabel + " " + formatPointsNum(pts) + "포인트");
+        headerRankBtn.title = tierLabel + " · " + formatPointsNum(pts) + "P (클릭해 랭크 보기)";
+        headerRankBtn.setAttribute("aria-label", "내 랭크 " + tierLabel + " " + formatPointsNum(pts) + "포인트");
       }
       if (headerRankIcon) {
         headerRankIcon.innerHTML = renderTierEmblemSvg(tierKey, 16);
       }
       if (headerRankLabel) {
-        headerRankLabel.textContent = "Lv." + lv + " " + tierLabel;
+        headerRankLabel.textContent = tierLabel;
       }
       if (headerRankPts) {
         headerRankPts.textContent = formatPointsNum(pts) + "P";
@@ -6336,7 +6383,7 @@
         menuRankEmblem.innerHTML = renderTierEmblemSvg(tierKey, 34);
       }
       if (menuRankTitle) {
-        menuRankTitle.textContent = "Lv." + lv + " " + tierLabel;
+        menuRankTitle.textContent = tierLabel;
       }
       if (menuRankPts) {
         menuRankPts.textContent = formatPointsNum(pts) + "P";
@@ -6462,7 +6509,7 @@
         totalUsers: 0,
         displayName: getCurrentUserDisplayName() || "게스트",
         totalPoints: 0,
-        tier: { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: { label: "실버", pointsNeeded: 1500 } },
+        tier: { key: "lv1", label: "Lv1 임차인 (후순위)", progressPercent: 0, nextTier: { key: "lv2", label: "Lv2 임차인 (소액우선변제)", pointsNeeded: 1000 } },
         currentStreak: 0,
         longestStreak: 0,
         totalAnswered: 0,
@@ -6470,8 +6517,8 @@
         accuracyRate: 0,
         today: { answeredCount: 0, correctCount: 0, goalCount: 5, goalCompleted: false, basePoints: 0, bonusPoints: 0, commentCount: 0, commentPoints: 0 },
       };
-      const tier = r.tier || { key: "bronze", label: "브론즈", progressPercent: 0, nextTier: null };
-      const tierKey = String(tier.key || "bronze").toLowerCase();
+      const tier = r.tier || { key: "lv1", label: "Lv1 임차인 (후순위)", progressPercent: 0, nextTier: null };
+      const tierKey = String(tier.key || "lv1").toLowerCase();
       const lv = getTierLevelNumber(tierKey);
       const visual = getTierVisual(tierKey);
       const pct = Math.max(0, Math.min(100, Number(tier.progressPercent || 0)));
@@ -6479,7 +6526,7 @@
         ? (r.position + "위" + (r.totalUsers ? " / " + r.totalUsers + "명" : ""))
         : "순위 집계 전 (첫 풀이 후 반영)";
       const nextCaption = tier.nextTier
-        ? ('다음: ' + esc(tier.nextTier.label) + ' (Lv.' + getTierLevelNumber(tier.nextTier.key) + ') · ' + formatPointsNum(tier.nextTier.pointsNeeded) + 'P 남음')
+        ? ('다음: ' + esc(getTierDisplayLabel(tier.nextTier)) + ' · ' + formatPointsNum(tier.nextTier.pointsNeeded) + 'P 남음')
         : "최고 티어 달성 🎉";
 
       const today = r.today || {};
@@ -6500,7 +6547,7 @@
             '<div class="rank-hero-info">' +
               '<div class="rank-hero-tier-row">' +
                 '<span class="rank-level-tag">Lv.' + lv + '</span>' +
-                '<span class="rank-hero-title">' + esc(tier.label || "브론즈") + '</span>' +
+                '<span class="rank-hero-title">' + esc(getTierNameOnly(tier)) + '</span>' +
               '</div>' +
               '<div class="rank-hero-sub">' + esc(posLabel) + '</div>' +
             '</div>' +
@@ -6543,8 +6590,8 @@
     }
 
     function renderLeaderboardRow(item, myUserKey) {
-      const tier = item.tier || { key: "bronze", label: "브론즈" };
-      const tierKey = String(tier.key || "bronze").toLowerCase();
+      const tier = item.tier || { key: "lv1", label: "Lv1 임차인 (후순위)" };
+      const tierKey = String(tier.key || "lv1").toLowerCase();
       const lv = getTierLevelNumber(tierKey);
       const pos = Number(item.position || 0);
       const posCls = pos === 1 ? "top-1" : (pos === 2 ? "top-2" : (pos === 3 ? "top-3" : ""));
@@ -6555,7 +6602,7 @@
           '<span style="flex-shrink:0; display:flex; align-items:center;">' + renderTierEmblemSvg(tierKey, 24) + '</span>' +
           '<div class="rank-lb-main">' +
             '<div class="rank-lb-name">' + esc(item.displayName || "학습자") + (isMe ? ' <span class="rank-level-tag" style="margin-left:4px; vertical-align:middle;">나</span>' : '') + '</div>' +
-            '<div class="rank-lb-sub">Lv.' + lv + ' ' + esc(tier.label || "브론즈") + ' · 연속 ' + Number(item.currentStreak || 0) + '일 · 정답률 ' + Number(item.accuracyRate || 0) + '%</div>' +
+            '<div class="rank-lb-sub">Lv.' + lv + ' ' + esc(getTierNameOnly(tier)) + ' · 연속 ' + Number(item.currentStreak || 0) + '일 · 정답률 ' + Number(item.accuracyRate || 0) + '%</div>' +
           '</div>' +
           '<span class="rank-lb-pts">' + formatPointsNum(item.totalPoints || 0) + 'P</span>' +
         '</div>'
@@ -6592,7 +6639,7 @@
     function renderRankTabTiers() {
       const tiers = Array.isArray(myRankState.tiers) && myRankState.tiers.length > 0 ? myRankState.tiers : DEFAULT_RANK_TIERS;
       const rules = myRankState.rules || DEFAULT_RANK_RULES;
-      const currentKey = myRankState.rank && myRankState.rank.tier ? String(myRankState.rank.tier.key).toLowerCase() : "bronze";
+      const currentKey = myRankState.rank && myRankState.rank.tier ? String(myRankState.rank.tier.key).toLowerCase() : "lv1";
 
       const ladderHtml = tiers.map(function (t, idx) {
         const isCurrent = String(t.key).toLowerCase() === currentKey;
@@ -6602,8 +6649,8 @@
         return (
           '<div class="rank-tier-row' + (isCurrent ? ' is-current' : '') + '">' +
             '<span style="flex-shrink:0; display:flex; align-items:center;">' + renderTierEmblemSvg(t.key, 26) + '</span>' +
-            '<span class="rank-level-tag">Lv.' + (idx + 1) + '</span>' +
-            '<span class="rank-tier-name">' + esc(t.label) + (isCurrent ? ' <span style="font-size:0.7rem; color:var(--primary); font-weight:700;">(현재)</span>' : '') + '</span>' +
+            '<span class="rank-level-tag">Lv.' + getTierLevelNumber(t.key) + '</span>' +
+            '<span class="rank-tier-name">' + esc(getTierNameOnly(t)) + (isCurrent ? ' <span style="font-size:0.7rem; color:var(--primary); font-weight:700;">(현재)</span>' : '') + '</span>' +
             '<span class="rank-tier-range">' + rangeText + '</span>' +
           '</div>'
         );
@@ -6628,7 +6675,7 @@
         if (activeRankTab === "leaderboard") {
           rankModalSubtitle.textContent = leaderboardState.totalUsers > 0 ? ("총 " + leaderboardState.totalUsers + "명") : "";
         } else if (myRankState.rank && myRankState.rank.tier) {
-          rankModalSubtitle.textContent = "Lv." + getTierLevelNumber(myRankState.rank.tier.key) + " " + myRankState.rank.tier.label;
+          rankModalSubtitle.textContent = getTierDisplayLabel(myRankState.rank.tier);
         } else {
           rankModalSubtitle.textContent = "";
         }
