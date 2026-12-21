@@ -2333,6 +2333,7 @@
           </div>
           <button type="button" id="openAiGenerateModalBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600;">✨ AI 문제 등록</button>
           <button type="button" id="openAiAutoConfigModalBtn" style="background:var(--surface-elevated); color:var(--muted); border:1px solid var(--border); font-weight:600;">⏰ 자동등록 설정</button>
+          <button type="button" id="openStudyAutoConfigModalBtn" style="background:var(--surface-elevated); color:var(--muted); border:1px solid var(--border); font-weight:600;">📘 학습정보 자동 OFF</button>
           <button type="button" id="openShuffleModalBtn" style="background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16,185,129,0.35); font-weight:600;">🔀 정답 섞기</button>
           <button type="button" id="refreshStatsBtn">새로고침</button>
         </div>
@@ -2931,6 +2932,88 @@
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn-ghost" id="cancelAutoConfigModalBtn">취소</button>
           <button type="submit" class="btn-primary" id="saveAutoConfigBtn">설정 저장</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="studyInfoAutoModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="학습 정보 자동 업데이트 스케줄러">
+  <div class="center-modal">
+    <div class="top-row" style="margin-bottom:12px;">
+      <strong>📘 학습 정보 자동 업데이트</strong>
+      <button type="button" class="btn-sm" id="closeStudyAutoModalBtn">✕ 닫기</button>
+    </div>
+    <div class="auto-status-box" id="studyAutoStatusBox">
+      <div class="auto-status-row">
+        <span>현재 상태: <strong id="studyAutoStatusBadge" style="color:var(--text);">OFF (중지됨)</strong></span>
+        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.74rem; color:var(--muted);">브라우저 스케줄러</span>
+      </div>
+      <div style="margin-top:4px;">누락 현황: <span id="studyAutoMissingSummary">문제 관리 목록 조회 후 표시</span></div>
+      <div>마지막 실행: <span id="studyAutoLastRun">-</span></div>
+      <div>다음 예정 실행: <span id="studyAutoNextRun">-</span></div>
+      <div>사용 모델: <strong id="studyAutoCurrentModel">Gemini 2.5 Flash</strong></div>
+      <div class="sub-note" style="margin-top:6px; font-size:0.74rem;">※ 현재 백엔드 API는 일괄 생성(회당 최대 20개)만 지원하므로, 관리자 화면이 열려 있는 동안 설정한 주기마다 학습 정보가 비어 있는 문제를 자동 업데이트합니다.</div>
+      <div id="studyAutoLastError" class="hidden" style="color:var(--bad-text); margin-top:4px;"></div>
+    </div>
+    <form id="studyInfoAutoForm" class="form-stack">
+      <label class="toggle-row" for="studyAutoEnabled">
+        <div>
+          <div style="font-size:0.88rem; font-weight:700; color:var(--text);">학습 정보 자동 업데이트 활성화</div>
+          <div style="font-size:0.76rem; color:var(--muted); margin-top:2px;">설정한 분 주기마다 학습 정보(studyInfo)가 없는 문항을 Gemini AI로 채웁니다.</div>
+        </div>
+        <span class="toggle-switch">
+          <input type="checkbox" id="studyAutoEnabled" />
+          <span class="toggle-slider"></span>
+        </span>
+      </label>
+
+      <div class="form-field">
+        <label class="form-label" for="studyAutoModel">AI 모델</label>
+        <select id="studyAutoModel">
+          <option value="gemini-2.5-flash" selected>Gemini 2.5 Flash (권장)</option>
+          <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+          <option value="gemini-flash-latest">Gemini Flash Latest</option>
+          <option value="gemini-pro-latest">Gemini Pro Latest</option>
+          <option value="gemini-helium">Gemini Helium</option>
+        </select>
+        <div class="sub-note" id="studyAutoModelDesc" style="margin-top:4px; font-size:0.75rem;">가장 빠르고 경제적이며 대다수의 퀴즈 생성에 최적화된 최신 경량 모델</div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="studyAutoIntervalMinutes">실행 주기 (분 단위, 1~10080분)</label>
+        <input type="number" id="studyAutoIntervalMinutes" min="1" max="10080" value="60" required />
+        <div class="preset-chip-group" id="studyAutoPresets">
+          <button type="button" class="preset-chip" data-minutes="5">5분</button>
+          <button type="button" class="preset-chip" data-minutes="10">10분</button>
+          <button type="button" class="preset-chip" data-minutes="30">30분</button>
+          <button type="button" class="preset-chip" data-minutes="60">60분(1시간)</button>
+          <button type="button" class="preset-chip" data-minutes="360">360분(6시간)</button>
+          <button type="button" class="preset-chip" data-minutes="1440">1440분(매일)</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="studyAutoLimit">회당 처리 수 (1~20)</label>
+          <input type="number" id="studyAutoLimit" min="1" max="20" value="10" required />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="studyAutoScope">업데이트 대상</label>
+          <select id="studyAutoScope">
+            <option value="missing_all">전체 DB 누락 문항 (자동)</option>
+            <option value="missing_filtered">현재 조회 목록 중 누락 문항</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="studyAutoFeedback" class="hidden"></div>
+
+      <div class="top-row" style="justify-content:space-between; gap:8px; margin-top:4px;">
+        <button type="button" class="btn-sm" id="runStudyAutoNowBtn" style="background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245,158,11,0.35); font-weight:600; min-height:38px;">▶ 지금 1회 실행</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-ghost" id="cancelStudyAutoModalBtn">취소</button>
+          <button type="submit" class="btn-primary" id="saveStudyAutoBtn">설정 저장</button>
         </div>
       </div>
     </form>
@@ -4946,9 +5029,14 @@
         if (menuTokenInput) menuTokenInput.value = "";
         const adminAutoSubmitModalEl = document.getElementById("adminAutoSubmitModal");
         if (adminAutoSubmitModalEl) adminAutoSubmitModalEl.classList.remove("open");
+        const studyInfoAutoModalEl = document.getElementById("studyInfoAutoModal");
+        if (studyInfoAutoModalEl) studyInfoAutoModalEl.classList.remove("open");
+        if (typeof stopStudyAutoTimer === "function") stopStudyAutoTimer();
         if (activeMode === "stats") {
           switchMode("quiz");
         }
+      } else if (typeof syncStudyAutoScheduler === "function") {
+        syncStudyAutoScheduler();
       }
     }
 
@@ -5713,6 +5801,7 @@
         statsStatusLabel.textContent = filterPrefix + "조회 문항 " + (d.total || 0) + "개 / 누적 답변 " + (d.summary?.totalSubmissions || 0) + "건";
         renderStats();
         loadAutoConfig();
+        if (typeof updateStudyAutoMissingSummary === "function") updateStudyAutoMissingSummary();
       } catch (e) {
         if (reqSeq !== statsRequestSeq) return;
         statsStatusLabel.textContent = "문제 목록 로드 실패 (" + e.message + ")";
@@ -6888,6 +6977,7 @@
       authSession = null;
       resetUserProfileState();
       closeNicknameModal();
+      if (typeof stopStudyAutoTimer === "function") stopStudyAutoTimer();
       if (authRefreshTimer) {
         clearInterval(authRefreshTimer);
         authRefreshTimer = null;
@@ -7205,12 +7295,14 @@
     ];
     let cachedAiModels = DEFAULT_AI_MODELS.slice();
 
-    function populateModelSelects(models, selectedAutoModel, selectedGenModel) {
+    function populateModelSelects(models, selectedAutoModel, selectedGenModel, selectedStudyModel) {
       if (Array.isArray(models) && models.length > 0) {
         cachedAiModels = models.slice();
       }
       const autoVal = selectedAutoModel || (autoCfgModel ? autoCfgModel.value : "gemini-2.5-flash");
       const genVal = selectedGenModel || (aiGenModel ? aiGenModel.value : "gemini-2.5-flash");
+      const studyEl = document.getElementById("studyAutoModel");
+      const studyVal = selectedStudyModel || (studyEl ? studyEl.value : "gemini-2.5-flash");
 
       function buildOptionsHtml(currentVal) {
         return cachedAiModels.map(function (m) {
@@ -7228,6 +7320,11 @@
         aiGenModel.innerHTML = buildOptionsHtml(genVal);
         aiGenModel.value = genVal;
         updateModelDescription("aiGenModel", "aiGenModelDesc");
+      }
+      if (studyEl) {
+        studyEl.innerHTML = buildOptionsHtml(studyVal);
+        studyEl.value = studyVal;
+        updateModelDescription("studyAutoModel", "studyAutoModelDesc");
       }
     }
 
@@ -7503,6 +7600,435 @@
           runAutoConfigNowBtn.disabled = false;
           saveAutoConfigBtn.disabled = false;
           runAutoConfigNowBtn.textContent = "▶ 지금 1회 실행";
+        }
+      });
+    }
+
+    const ADMIN_STUDY_INFO_BATCH_URL = ADMIN_QUESTION_URL + "/generate-study-info";
+    const STUDY_AUTO_CONFIG_URL = ADMIN_QUESTION_URL + "/study-info-auto-config";
+    const studyInfoAutoModal = document.getElementById("studyInfoAutoModal");
+    const openStudyAutoConfigModalBtn = document.getElementById("openStudyAutoConfigModalBtn");
+    const closeStudyAutoModalBtn = document.getElementById("closeStudyAutoModalBtn");
+    const cancelStudyAutoModalBtn = document.getElementById("cancelStudyAutoModalBtn");
+    const studyInfoAutoForm = document.getElementById("studyInfoAutoForm");
+    const studyAutoEnabled = document.getElementById("studyAutoEnabled");
+    const studyAutoModel = document.getElementById("studyAutoModel");
+    const studyAutoModelDesc = document.getElementById("studyAutoModelDesc");
+    const studyAutoCurrentModel = document.getElementById("studyAutoCurrentModel");
+    const studyAutoIntervalMinutes = document.getElementById("studyAutoIntervalMinutes");
+    const studyAutoLimit = document.getElementById("studyAutoLimit");
+    const studyAutoScope = document.getElementById("studyAutoScope");
+    const studyAutoFeedback = document.getElementById("studyAutoFeedback");
+    const saveStudyAutoBtn = document.getElementById("saveStudyAutoBtn");
+    const runStudyAutoNowBtn = document.getElementById("runStudyAutoNowBtn");
+    const studyAutoStatusBadge = document.getElementById("studyAutoStatusBadge");
+    const studyAutoMissingSummary = document.getElementById("studyAutoMissingSummary");
+    const studyAutoLastRun = document.getElementById("studyAutoLastRun");
+    const studyAutoNextRun = document.getElementById("studyAutoNextRun");
+    const studyAutoCronText = document.getElementById("studyAutoCronText") || document.createElement("span");
+    const studyAutoLastError = document.getElementById("studyAutoLastError");
+
+    let studyAutoRunning = false;
+
+    function getMissingStudyInfoItems(questions) {
+      if (!Array.isArray(questions)) return [];
+      return questions.filter(function (q) {
+        return q && (!q.studyInfo || !String(q.studyInfo).trim());
+      });
+    }
+
+    function updateStudyAutoMissingSummary(statsObj) {
+      if (!studyAutoMissingSummary) return;
+      if (statsObj && typeof statsObj.missingCount === "number") {
+        studyAutoMissingSummary.textContent = "전체 DB 누락 " + statsObj.missingCount + "문항 / 전체 " + statsObj.totalQuestions + "문항 (완료 " + statsObj.filledCount + ")";
+        studyAutoMissingSummary.style.color = statsObj.missingCount > 0 ? "var(--primary)" : "var(--ok-text)";
+        return;
+      }
+      if (!statsData || !Array.isArray(statsData.questions)) {
+        studyAutoMissingSummary.textContent = "문제 관리 목록 조회 후 표시";
+        return;
+      }
+      const total = statsData.questions.length;
+      const missing = getMissingStudyInfoItems(statsData.questions).length;
+      studyAutoMissingSummary.textContent = missing > 0
+        ? ("현재 조회 목록 기준 누락 " + missing + "문항 / 전체 " + total + "문항")
+        : ("현재 조회 목록의 모든 문항(" + total + "문항)에 학습 정보 등록됨");
+      studyAutoMissingSummary.style.color = missing > 0 ? "var(--primary)" : "var(--ok-text)";
+    }
+
+    function syncStudyAutoPresetChips() {
+      const val = String(studyAutoIntervalMinutes ? studyAutoIntervalMinutes.value : "");
+      document.querySelectorAll("#studyAutoPresets .preset-chip").forEach(function (chip) {
+        chip.classList.toggle("active", chip.getAttribute("data-minutes") === val);
+      });
+    }
+
+    function applyStudyAutoConfigData(data) {
+      const cfg = (data && data.config) || {};
+      const enabled = Boolean(cfg.enabled);
+      const minutes = Number(cfg.intervalMinutes) || (Number(cfg.intervalHours) ? Number(cfg.intervalHours) * 60 : 60);
+      const limit = Number(cfg.batchSize || cfg.count) || 10;
+
+      if (openStudyAutoConfigModalBtn) {
+        if (enabled) {
+          openStudyAutoConfigModalBtn.textContent = "📘 학습정보 자동 ON (" + minutes + "분)";
+          openStudyAutoConfigModalBtn.style.background = "var(--emerald-soft)";
+          openStudyAutoConfigModalBtn.style.color = "var(--emerald)";
+          openStudyAutoConfigModalBtn.style.borderColor = "rgba(16,185,129,0.4)";
+        } else {
+          openStudyAutoConfigModalBtn.textContent = "📘 학습정보 자동 OFF";
+          openStudyAutoConfigModalBtn.style.background = "var(--surface-elevated)";
+          openStudyAutoConfigModalBtn.style.color = "var(--muted)";
+          openStudyAutoConfigModalBtn.style.borderColor = "var(--border)";
+        }
+      }
+
+      if (studyAutoStatusBadge) {
+        if (studyAutoRunning) {
+          studyAutoStatusBadge.textContent = "실행 중... (학습 정보 생성)";
+          studyAutoStatusBadge.style.color = "var(--primary)";
+        } else {
+          studyAutoStatusBadge.textContent = enabled ? ("ON (" + minutes + "분마다 최대 " + limit + "문항)") : "OFF (중지됨)";
+          studyAutoStatusBadge.style.color = enabled ? "var(--ok-text)" : "var(--muted)";
+        }
+      }
+
+      if (studyAutoLastRun) {
+        const statusMap = { success: "성공", error: "오류", idle: "대기", empty: "누락 없음" };
+        const stText = statusMap[cfg.lastStatus] || cfg.lastStatus || "-";
+        const genText = cfg.lastUpdatedCount ? (" · " + cfg.lastUpdatedCount + "문항 업데이트") : "";
+        studyAutoLastRun.textContent = cfg.lastRunAt ? (formatAutoTime(cfg.lastRunAt) + " (" + stText + genText + ")") : ("없음 (" + stText + ")");
+      }
+
+      if (studyAutoNextRun) {
+        studyAutoNextRun.textContent = enabled && cfg.nextRunAt ? formatAutoTime(cfg.nextRunAt) : "-";
+      }
+
+      if (studyAutoCurrentModel) {
+        const curModelId = cfg.model || "gemini-2.5-flash";
+        const found = cachedAiModels.find(function (m) { return m.id === curModelId; });
+        studyAutoCurrentModel.textContent = found ? (found.name || found.id) : curModelId;
+      }
+
+      if (studyAutoLastError) {
+        if (cfg.lastError) {
+          studyAutoLastError.textContent = "최근 오류: " + cfg.lastError;
+          studyAutoLastError.classList.remove("hidden");
+        } else {
+          studyAutoLastError.classList.add("hidden");
+        }
+      }
+
+      if (studyAutoEnabled) studyAutoEnabled.checked = enabled;
+      if (studyAutoIntervalMinutes) studyAutoIntervalMinutes.value = String(minutes);
+      if (studyAutoLimit) studyAutoLimit.value = String(limit);
+      if (studyAutoModel) {
+        studyAutoModel.value = cfg.model || "gemini-2.5-flash";
+        updateModelDescription("studyAutoModel", "studyAutoModelDesc");
+      }
+      syncStudyAutoPresetChips();
+      updateStudyAutoMissingSummary(data && data.stats ? data.stats : null);
+    }
+
+    async function loadStudyAutoConfig() {
+      if (!isAdminUser()) return null;
+      try {
+        const res = await fetch(STUDY_AUTO_CONFIG_URL, { cache: "no-store", headers: getAuthHeaders() });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        applyStudyAutoConfigData(data);
+        return data;
+      } catch (err) {
+        if (studyAutoStatusBadge) {
+          studyAutoStatusBadge.textContent = "조회 실패 (" + err.message + ")";
+          studyAutoStatusBadge.style.color = "var(--bad-text)";
+        }
+        return null;
+      }
+    }
+
+    function readStudyAutoFormValues() {
+      const intervalMinutes = Number(studyAutoIntervalMinutes.value);
+      const limit = Number(studyAutoLimit.value);
+      if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 10080) {
+        throw new Error("실행 주기는 1~10080분 사이의 정수로 입력해 주세요.");
+      }
+      if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+        throw new Error("회당 처리 수는 1~20 사이의 정수로 입력해 주세요.");
+      }
+      const intervalHours = Number((intervalMinutes / 60).toFixed(4));
+      return {
+        enabled: Boolean(studyAutoEnabled && studyAutoEnabled.checked),
+        model: studyAutoModel ? studyAutoModel.value : "gemini-2.5-flash",
+        intervalMinutes: intervalMinutes,
+        intervalHours: intervalHours,
+        batchSize: limit,
+        count: limit,
+      };
+    }
+
+    async function saveStudyAutoConfigToServer(payload) {
+      const res = await fetch(STUDY_AUTO_CONFIG_URL, {
+        method: "PUT",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || ("HTTP " + res.status));
+      }
+      applyStudyAutoConfigData(data);
+      return data;
+    }
+
+    function applyUpdatedStudyInfoItemsLocally(items) {
+      if (!Array.isArray(items) || items.length === 0) return;
+      const byId = {};
+      items.forEach(function (it) {
+        if (it && it.id && typeof it.studyInfo === "string" && it.studyInfo.trim()) {
+          byId[String(it.id)] = it.studyInfo.trim();
+        }
+      });
+      if (Array.isArray(bank)) {
+        bank.forEach(function (q) {
+          const qid = q && String(q.id || ("q_" + q.no));
+          if (qid && byId[qid]) q.studyInfo = byId[qid];
+        });
+      }
+      if (statsData && Array.isArray(statsData.questions)) {
+        statsData.questions.forEach(function (q) {
+          const qid = q && String(q.id || ("q_" + q.no));
+          if (qid && byId[qid]) q.studyInfo = byId[qid];
+        });
+      }
+    }
+
+    async function runStudyInfoBatchOnce(opts) {
+      const trigger = (opts && opts.trigger) || "manual";
+      if (studyAutoRunning) {
+        if (trigger === "manual") throw new Error("이미 학습 정보 업데이트가 실행 중입니다.");
+        return null;
+      }
+      if (!isAdminUser() || !authSession || !authSession.access_token) {
+        if (trigger === "manual") throw new Error("관리자 로그인이 필요합니다.");
+        stopStudyAutoTimer();
+        return null;
+      }
+
+      const cfg = (opts && opts.overrideConfig) ? opts.overrideConfig : studyAutoConfig;
+      const reqBody = {
+        limit: cfg.limit,
+        model: cfg.model || "gemini-2.5-flash",
+      };
+
+      if (cfg.scope === "missing_filtered") {
+        if (!statsData || !Array.isArray(statsData.questions)) {
+          if (trigger === "manual") {
+            throw new Error("먼저 문제 관리 목록을 불러온 뒤 실행해 주세요.");
+          }
+          studyAutoConfig.lastRunAt = new Date().toISOString();
+          studyAutoConfig.lastStatus = "empty";
+          studyAutoConfig.lastGeneratedCount = 0;
+          studyAutoConfig.lastError = null;
+          if (studyAutoConfig.enabled) {
+            studyAutoConfig.nextRunAt = new Date(Date.now() + cfg.intervalMinutes * 60 * 1000).toISOString();
+          }
+          saveStudyAutoConfigToStorage();
+          syncStudyAutoScheduler();
+          return { ok: true, generatedCount: 0, items: [] };
+        }
+        const missingIds = getMissingStudyInfoItems(statsData.questions)
+          .slice(0, cfg.limit)
+          .map(function (q) { return String(q.id || ("q_" + q.no)); })
+          .filter(Boolean);
+        if (missingIds.length === 0) {
+          studyAutoConfig.lastRunAt = new Date().toISOString();
+          studyAutoConfig.lastStatus = "empty";
+          studyAutoConfig.lastGeneratedCount = 0;
+          studyAutoConfig.lastError = null;
+          if (studyAutoConfig.enabled) {
+            studyAutoConfig.nextRunAt = new Date(Date.now() + cfg.intervalMinutes * 60 * 1000).toISOString();
+          }
+          saveStudyAutoConfigToStorage();
+          applyStudyAutoConfigUI(false);
+          syncStudyAutoScheduler();
+          return { ok: true, generatedCount: 0, items: [] };
+        }
+        reqBody.questionIds = missingIds;
+      }
+
+      studyAutoRunning = true;
+      applyStudyAutoConfigUI(false);
+      try {
+        const res = await fetch(ADMIN_STUDY_INFO_BATCH_URL, {
+          method: "POST",
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(reqBody),
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+
+        const items = Array.isArray(data.items) ? data.items : [];
+        const genCount = Number(data.generatedCount ?? items.length) || 0;
+        applyUpdatedStudyInfoItemsLocally(items);
+
+        studyAutoConfig.lastRunAt = new Date().toISOString();
+        studyAutoConfig.lastStatus = genCount > 0 ? "success" : "empty";
+        studyAutoConfig.lastGeneratedCount = genCount;
+        studyAutoConfig.lastError = null;
+        if (studyAutoConfig.enabled) {
+          studyAutoConfig.nextRunAt = new Date(Date.now() + studyAutoConfig.intervalMinutes * 60 * 1000).toISOString();
+        }
+        saveStudyAutoConfigToStorage();
+
+        if (genCount > 0 && activeMode === "stats" && statsData) {
+          renderStats();
+        }
+        if (genCount > 0 && typeof render === "function" && Array.isArray(bank) && bank.length > 0) {
+          render();
+        }
+        if (genCount > 0) {
+          showManageFeedback("ok", "📘 학습 정보 자동 업데이트 완료: " + genCount + "개 문항에 학습 정보가 저장되었습니다.");
+        }
+        return data;
+      } catch (err) {
+        studyAutoConfig.lastRunAt = new Date().toISOString();
+        studyAutoConfig.lastStatus = "error";
+        studyAutoConfig.lastGeneratedCount = 0;
+        studyAutoConfig.lastError = err && err.message ? err.message : String(err);
+        if (studyAutoConfig.enabled) {
+          studyAutoConfig.nextRunAt = new Date(Date.now() + studyAutoConfig.intervalMinutes * 60 * 1000).toISOString();
+        }
+        saveStudyAutoConfigToStorage();
+        throw err;
+      } finally {
+        studyAutoRunning = false;
+        applyStudyAutoConfigUI(false);
+        if (studyAutoConfig.enabled) {
+          syncStudyAutoScheduler();
+        }
+      }
+    }
+
+    function openStudyAutoModal() {
+      if (!studyInfoAutoModal || !isAdminUser()) return;
+      if (studyAutoFeedback) studyAutoFeedback.className = "hidden";
+      if (typeof fetchAiModels === "function") fetchAiModels();
+      applyStudyAutoConfigUI(true);
+      studyInfoAutoModal.classList.add("open");
+    }
+
+    function closeStudyAutoModal() {
+      if (!studyInfoAutoModal) return;
+      studyInfoAutoModal.classList.remove("open");
+    }
+
+    if (openStudyAutoConfigModalBtn) openStudyAutoConfigModalBtn.addEventListener("click", openStudyAutoModal);
+    if (closeStudyAutoModalBtn) closeStudyAutoModalBtn.addEventListener("click", closeStudyAutoModal);
+    if (cancelStudyAutoModalBtn) cancelStudyAutoModalBtn.addEventListener("click", closeStudyAutoModal);
+    if (studyInfoAutoModal) {
+      studyInfoAutoModal.addEventListener("click", function (e) {
+        if (e.target === studyInfoAutoModal) closeStudyAutoModal();
+      });
+    }
+
+    if (studyAutoModel) {
+      studyAutoModel.addEventListener("change", function () {
+        updateModelDescription("studyAutoModel", "studyAutoModelDesc");
+      });
+    }
+    if (studyAutoIntervalMinutes) {
+      studyAutoIntervalMinutes.addEventListener("input", syncStudyAutoPresetChips);
+    }
+    document.querySelectorAll("#studyAutoPresets .preset-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        if (studyAutoIntervalMinutes) {
+          studyAutoIntervalMinutes.value = chip.getAttribute("data-minutes") || "60";
+          syncStudyAutoPresetChips();
+        }
+      });
+    });
+
+    if (studyInfoAutoForm) {
+      studyInfoAutoForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        saveStudyAutoBtn.disabled = true;
+        saveStudyAutoBtn.textContent = "저장 중...";
+        if (studyAutoFeedback) studyAutoFeedback.className = "hidden";
+        try {
+          const payload = readStudyAutoFormValues();
+          await saveStudyAutoConfigToServer(payload);
+          if (studyAutoFeedback) {
+            studyAutoFeedback.className = "form-msg ok";
+            studyAutoFeedback.textContent = payload.enabled
+              ? ("✓ 학습 정보 자동 업데이트 설정 저장 완료 (" + payload.intervalMinutes + "분마다 최대 " + payload.batchSize + "문항)")
+              : "✓ 학습 정보 자동 업데이트가 비활성화(OFF)로 저장되었습니다.";
+          }
+          showManageFeedback("ok", payload.enabled
+            ? ("📘 학습 정보 자동 업데이트가 " + payload.intervalMinutes + "분 주기로 활성화되었습니다.")
+            : "📘 학습 정보 자동 업데이트가 비활성화(OFF)되었습니다.");
+          await loadStats();
+        } catch (err) {
+          if (studyAutoFeedback) {
+            studyAutoFeedback.className = "form-msg err";
+            studyAutoFeedback.textContent = "설정 저장 실패: " + err.message;
+          }
+        } finally {
+          saveStudyAutoBtn.disabled = false;
+          saveStudyAutoBtn.textContent = "설정 저장";
+        }
+      });
+    }
+
+    if (runStudyAutoNowBtn) {
+      runStudyAutoNowBtn.addEventListener("click", async function () {
+        runStudyAutoNowBtn.disabled = true;
+        if (saveStudyAutoBtn) saveStudyAutoBtn.disabled = true;
+        runStudyAutoNowBtn.textContent = "AI 생성 실행 중...";
+        if (studyAutoFeedback) studyAutoFeedback.className = "hidden";
+        try {
+          const payload = readStudyAutoFormValues();
+          await saveStudyAutoConfigToServer(payload);
+
+          const res = await fetch(STUDY_AUTO_CONFIG_URL + "/run-now", {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ model: payload.model, batchSize: payload.batchSize }),
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || ("HTTP " + res.status));
+          }
+
+          const genCount = Number(data.updatedCount ?? data.generatedCount ?? (Array.isArray(data.items) ? data.items.length : 0)) || 0;
+          if (Array.isArray(data.items)) {
+            applyUpdatedStudyInfoItemsLocally(data.items);
+          }
+          if (studyAutoFeedback) {
+            studyAutoFeedback.className = "form-msg ok";
+            studyAutoFeedback.textContent = genCount > 0
+              ? ("✓ 즉시 실행 완료! " + genCount + "개 문항의 학습 정보를 업데이트했습니다.")
+              : "✓ 업데이트할 학습 정보 누락 문항이 없습니다.";
+          }
+          showManageFeedback("ok", "📘 학습 정보 자동 업데이트 즉시 실행으로 " + genCount + "개 문항이 업데이트되었습니다.");
+          await loadStats();
+          if (typeof render === "function" && Array.isArray(bank) && bank.length > 0) {
+            render();
+          }
+        } catch (err) {
+          if (studyAutoFeedback) {
+            studyAutoFeedback.className = "form-msg err";
+            studyAutoFeedback.textContent = "즉시 실행 실패: " + err.message;
+          }
+          loadStudyAutoConfig();
+        } finally {
+          runStudyAutoNowBtn.disabled = false;
+          if (saveStudyAutoBtn) saveStudyAutoBtn.disabled = false;
+          runStudyAutoNowBtn.textContent = "▶ 지금 1회 실행";
         }
       });
     }
@@ -8725,6 +9251,7 @@
       await handleAuthHashOnLoad();
       startAuthRefreshTimer();
       await syncUserProfileFromBackend();
+      if (typeof syncStudyAutoScheduler === "function") syncStudyAutoScheduler();
       fetchMyRank(true);
       loadBank();
     })();
