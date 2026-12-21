@@ -464,6 +464,32 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
+    .wrong-item {
+      position: relative;
+      padding: 10px 44px 10px 12px;
+    }
+    .wrong-delete-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 32px;
+      height: 32px;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .wrong-delete-btn:hover,
+    .wrong-delete-btn:focus-visible {
+      border-color: #fecaca;
+      background: var(--bad-bg);
+      color: #dc2626;
+      outline: none;
+    }
     .anyone-create-trigger-btn {
       display: inline-flex;
       align-items: center;
@@ -2823,9 +2849,11 @@
         wrongList.innerHTML = '<div class="stats-empty" style="padding:28px 14px;">아직 기록된 오답이 없습니다.</div>';
         return;
       }
-      const html = wrongNotes.slice().reverse().map(function (w) {
+      const html = wrongNotes.slice().reverse().map(function (w, reverseIndex) {
         const dayPrefix = w.day === "관심" ? "관심" : ("Day " + esc(w.day));
-        return '<div class="wrong-item" style="padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">' +
+        const sourceIndex = wrongNotes.length - 1 - reverseIndex;
+        return '<div class="wrong-item" style="margin-bottom:8px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">' +
+          '<button type="button" class="wrong-delete-btn" data-wrong-index="' + sourceIndex + '" title="이 오답 삭제" aria-label="이 오답 삭제">🗑️</button>' +
           '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[' + dayPrefix + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
           (w.picked ? '<div style="color:var(--bad-text); margin-top:6px; font-weight:600; font-size:0.82rem;">내 선택: ' + esc(w.picked) + '</div>' : '') +
           '<div style="color:var(--ok-text); margin-top:4px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
@@ -5711,6 +5739,18 @@
     if (clearWrongBtn) {
       clearWrongBtn.addEventListener("click", function () {
         wrongNotes = [];
+        writeStorage(WRONG_KEY, wrongNotes);
+        renderWrong();
+      });
+    }
+
+    if (wrongList) {
+      wrongList.addEventListener("click", function (event) {
+        const deleteButton = event.target.closest(".wrong-delete-btn");
+        if (!deleteButton) return;
+        const index = Number(deleteButton.dataset.wrongIndex);
+        if (!Number.isInteger(index) || index < 0 || index >= wrongNotes.length) return;
+        wrongNotes.splice(index, 1);
         writeStorage(WRONG_KEY, wrongNotes);
         renderWrong();
       });
