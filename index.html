@@ -476,19 +476,24 @@
       height: 32px;
       display: inline-grid;
       place-items: center;
-      border: 1px solid transparent;
+      border: 1px solid #fecaca;
       border-radius: 8px;
-      background: transparent;
-      color: var(--muted);
+      background: var(--bad-bg);
+      color: #dc2626;
       cursor: pointer;
-      font-size: 1rem;
+      padding: 6px;
     }
     .wrong-delete-btn:hover,
     .wrong-delete-btn:focus-visible {
-      border-color: #fecaca;
-      background: var(--bad-bg);
-      color: #dc2626;
+      border-color: #ef4444;
+      background: #fee2e2;
+      color: #b91c1c;
       outline: none;
+    }
+    .wrong-delete-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
     }
     .anyone-create-trigger-btn {
       display: inline-flex;
@@ -2853,7 +2858,7 @@
         const dayPrefix = w.day === "관심" ? "관심" : ("Day " + esc(w.day));
         const sourceIndex = wrongNotes.length - 1 - reverseIndex;
         return '<div class="wrong-item" style="margin-bottom:8px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">' +
-          '<button type="button" class="wrong-delete-btn" data-wrong-index="' + sourceIndex + '" title="이 오답 삭제" aria-label="이 오답 삭제">🗑️</button>' +
+          '<button type="button" class="wrong-delete-btn" data-wrong-index="' + sourceIndex + '" title="이 오답 삭제" aria-label="이 오답 삭제"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg></button>' +
           '<div style="color:var(--text); font-weight:600; line-height:1.45;"><span style="color:var(--primary); font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; margin-right:6px;">[' + dayPrefix + ' · #' + esc(w.no) + ']</span>' + esc(w.q) + '</div>' +
           (w.picked ? '<div style="color:var(--bad-text); margin-top:6px; font-weight:600; font-size:0.82rem;">내 선택: ' + esc(w.picked) + '</div>' : '') +
           '<div style="color:var(--ok-text); margin-top:4px; font-weight:600; font-size:0.83rem;">정답: ' + esc(w.ans) + '</div>' +
