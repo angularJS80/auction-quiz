@@ -2254,7 +2254,10 @@
     <div class="modal-section hidden" id="menuAdminSection">
       <div class="top-row">
         <div class="modal-section-title" style="margin-bottom:0;">관리자 도구</div>
-        <button type="button" id="menuCopyTokenBtn" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245, 158, 11, 0.35); border-radius:8px; font-weight:600;">🔑 JWT 토큰 복사</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+          <button type="button" id="menuAutoSubmitTestBtn" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; background:var(--emerald-soft); color:var(--emerald); border:1px solid rgba(16, 185, 129, 0.35); border-radius:8px; font-weight:600;">🧪 테스트 자동 제출</button>
+          <button type="button" id="menuCopyTokenBtn" style="min-height:30px; padding:4px 10px; font-size:0.78rem; white-space:nowrap; background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245, 158, 11, 0.35); border-radius:8px; font-weight:600;">🔑 JWT 토큰 복사</button>
+        </div>
       </div>
       <div id="menuCopyTokenMsg" class="sub-note hidden" style="color:var(--ok-text); margin-top:6px;"></div>
       <div id="menuTokenFallbackWrap" class="hidden" style="margin-top:8px;">
@@ -2603,6 +2606,102 @@
           <button type="button" class="btn-ghost" id="cancelAutoConfigModalBtn">취소</button>
           <button type="submit" class="btn-primary" id="saveAutoConfigBtn">설정 저장</button>
         </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="adminAutoSubmitModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="관리자 테스트 자동 제출">
+  <div class="center-modal" style="max-width:480px;">
+    <div class="top-row" style="margin-bottom:10px;">
+      <strong>🧪 테스트 문제 자동 제출 (관리자)</strong>
+      <button type="button" class="btn-sm" id="closeAutoSubmitModalBtn">✕ 닫기</button>
+    </div>
+    <div class="sub-note" style="margin-bottom:12px;">
+      특정 사용자 계정(이메일·비밀번호)으로 로그인해 시작일자~종료일자의 문제를 자동으로 조회 및 채점 제출합니다. 현재 관리자 세션은 유지됩니다.
+    </div>
+    <form id="adminAutoSubmitForm" class="form-stack">
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="autoSubmitUserEmail">사용자 아이디 (이메일)</label>
+          <input type="email" id="autoSubmitUserEmail" autocomplete="off" placeholder="user@example.com" required />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="autoSubmitUserPassword">사용자 비밀번호</label>
+          <input type="password" id="autoSubmitUserPassword" autocomplete="new-password" placeholder="비밀번호 입력" required />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <div class="top-row" style="margin-bottom:6px;">
+          <label class="form-label" style="margin:0;">제출 범위 선택</label>
+          <div class="seg-group" role="group" aria-label="제출 범위 기준">
+            <button type="button" class="seg-btn active" data-autosubmit-range="date" aria-pressed="true" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">날짜 (일자)</button>
+            <button type="button" class="seg-btn" data-autosubmit-range="day" aria-pressed="false" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">일차 (1~365)</button>
+          </div>
+        </div>
+
+        <div id="autoSubmitDateRangeWrap" class="form-row">
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitStartDate" style="font-size:0.76rem; color:var(--muted);">시작일자</label>
+            <input type="date" id="autoSubmitStartDate" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitEndDate" style="font-size:0.76rem; color:var(--muted);">종료일자</label>
+            <input type="date" id="autoSubmitEndDate" />
+          </div>
+        </div>
+
+        <div id="autoSubmitDayRangeWrap" class="form-row hidden">
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitStartDay" style="font-size:0.76rem; color:var(--muted);">시작 일차 (1~365)</label>
+            <input type="number" id="autoSubmitStartDay" min="1" max="365" value="1" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitEndDay" style="font-size:0.76rem; color:var(--muted);">종료 일차 (1~365)</label>
+            <input type="number" id="autoSubmitEndDay" min="1" max="365" value="5" />
+          </div>
+        </div>
+
+        <div id="autoSubmitRangeSummary" class="sub-note" style="margin-top:6px; font-size:0.76rem; padding:6px 10px; border-radius:8px; background:var(--surface); border:1px solid var(--border);"></div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="form-label" for="autoSubmitCategory">문제 분류</label>
+          <select id="autoSubmitCategory">
+            <option value="essential" selected>필수 문제 (essential)</option>
+            <option value="all">전체 (all)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="autoSubmitAnswerMode">자동 응답 방식</label>
+          <select id="autoSubmitAnswerMode">
+            <option value="mix_80" selected>자동 혼합 (약 80% 정답)</option>
+            <option value="all_correct">모두 정답 (100%)</option>
+            <option value="random">완전 무작위</option>
+            <option value="all_wrong">모두 오답 (0%)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="autoSubmitProgressBox" class="hidden" style="padding:10px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">
+        <div class="top-row" style="margin-bottom:6px; font-size:0.8rem;">
+          <strong id="autoSubmitProgressText">준비 중...</strong>
+          <span id="autoSubmitProgressPct" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--primary); font-weight:700;">0%</span>
+        </div>
+        <div class="rank-progress-track" style="margin-bottom:8px;">
+          <div class="rank-progress-fill" id="autoSubmitProgressFill" style="width:0%;"></div>
+        </div>
+        <div id="autoSubmitLog" style="max-height:160px; overflow-y:auto; font-size:0.74rem; line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text-soft); display:flex; flex-direction:column; gap:3px;"></div>
+      </div>
+
+      <div id="autoSubmitFeedback" class="hidden"></div>
+
+      <div class="top-row" style="justify-content:flex-end; gap:8px; margin-top:4px;">
+        <button type="button" class="btn-ghost" id="cancelAutoSubmitModalBtn">닫기</button>
+        <button type="button" class="btn-danger hidden" id="stopAutoSubmitBtn">중지</button>
+        <button type="submit" class="btn-primary" id="runAutoSubmitBtn">자동 제출 실행</button>
       </div>
     </form>
   </div>
@@ -3949,6 +4048,8 @@
         if (adminTokenInput) adminTokenInput.value = "";
         if (menuTokenFallbackWrap) menuTokenFallbackWrap.classList.add("hidden");
         if (menuTokenInput) menuTokenInput.value = "";
+        const adminAutoSubmitModalEl = document.getElementById("adminAutoSubmitModal");
+        if (adminAutoSubmitModalEl) adminAutoSubmitModalEl.classList.remove("open");
         if (activeMode === "stats") {
           switchMode("quiz");
         }
@@ -4767,6 +4868,426 @@
     if (menuCopyTokenBtn) {
       menuCopyTokenBtn.addEventListener("click", function () {
         copyAdminJwtToken(menuCopyTokenMsg, menuTokenFallbackWrapEl, menuTokenInputEl);
+      });
+    }
+
+    const menuAutoSubmitTestBtn = document.getElementById("menuAutoSubmitTestBtn");
+    const adminAutoSubmitModal = document.getElementById("adminAutoSubmitModal");
+    const closeAutoSubmitModalBtn = document.getElementById("closeAutoSubmitModalBtn");
+    const cancelAutoSubmitModalBtn = document.getElementById("cancelAutoSubmitModalBtn");
+    const adminAutoSubmitForm = document.getElementById("adminAutoSubmitForm");
+    const autoSubmitUserEmail = document.getElementById("autoSubmitUserEmail");
+    const autoSubmitUserPassword = document.getElementById("autoSubmitUserPassword");
+    const autoSubmitDateRangeWrap = document.getElementById("autoSubmitDateRangeWrap");
+    const autoSubmitDayRangeWrap = document.getElementById("autoSubmitDayRangeWrap");
+    const autoSubmitStartDate = document.getElementById("autoSubmitStartDate");
+    const autoSubmitEndDate = document.getElementById("autoSubmitEndDate");
+    const autoSubmitStartDay = document.getElementById("autoSubmitStartDay");
+    const autoSubmitEndDay = document.getElementById("autoSubmitEndDay");
+    const autoSubmitRangeSummary = document.getElementById("autoSubmitRangeSummary");
+    const autoSubmitCategory = document.getElementById("autoSubmitCategory");
+    const autoSubmitAnswerMode = document.getElementById("autoSubmitAnswerMode");
+    const autoSubmitProgressBox = document.getElementById("autoSubmitProgressBox");
+    const autoSubmitProgressText = document.getElementById("autoSubmitProgressText");
+    const autoSubmitProgressPct = document.getElementById("autoSubmitProgressPct");
+    const autoSubmitProgressFill = document.getElementById("autoSubmitProgressFill");
+    const autoSubmitLog = document.getElementById("autoSubmitLog");
+    const autoSubmitFeedback = document.getElementById("autoSubmitFeedback");
+    const stopAutoSubmitBtn = document.getElementById("stopAutoSubmitBtn");
+    const runAutoSubmitBtn = document.getElementById("runAutoSubmitBtn");
+
+    let autoSubmitRangeMode = "date";
+    let autoSubmitRunning = false;
+    let autoSubmitAbortRequested = false;
+
+    function formatLocalYmd(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
+    }
+
+    function parseLocalYmd(ymd) {
+      if (!ymd || typeof ymd !== "string") return null;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+      if (!match) return null;
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return dt;
+    }
+
+    function computeAutoSubmitTargets() {
+      if (autoSubmitRangeMode === "day") {
+        const startDay = parseInt(autoSubmitStartDay ? autoSubmitStartDay.value : "", 10);
+        const endDay = parseInt(autoSubmitEndDay ? autoSubmitEndDay.value : "", 10);
+        if (!Number.isInteger(startDay) || !Number.isInteger(endDay)) {
+          return { ok: false, error: "시작 일차와 종료 일차를 숫자로 입력해 주세요." };
+        }
+        if (startDay < 1 || startDay > 365 || endDay < 1 || endDay > 365) {
+          return { ok: false, error: "일차는 1 ~ 365 사이여야 합니다." };
+        }
+        if (startDay > endDay) {
+          return { ok: false, error: "시작 일차는 종료 일차보다 클 수 없습니다." };
+        }
+        const targets = [];
+        for (let d = startDay; d <= endDay; d++) {
+          targets.push({ day: d, label: "Day " + d });
+        }
+        return {
+          ok: true,
+          targets: targets,
+          summary: "총 " + targets.length + "일치 (Day " + startDay + " ~ Day " + endDay + ")",
+        };
+      }
+
+      const startDt = parseLocalYmd(autoSubmitStartDate ? autoSubmitStartDate.value : "");
+      const endDt = parseLocalYmd(autoSubmitEndDate ? autoSubmitEndDate.value : "");
+      if (!startDt || !endDt) {
+        return { ok: false, error: "시작일자와 종료일자를 모두 선택해 주세요." };
+      }
+      if (startDt.getTime() > endDt.getTime()) {
+        return { ok: false, error: "시작일자는 종료일자보다 늦을 수 없습니다." };
+      }
+      const totalDays = Math.round((endDt.getTime() - startDt.getTime()) / 86400000) + 1;
+      if (totalDays > 365) {
+        return { ok: false, error: "한 번에 최대 365일까지만 자동 제출할 수 있습니다." };
+      }
+      const targets = [];
+      for (let i = 0; i < totalDays; i++) {
+        const cur = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + i);
+        targets.push({
+          day: getDay365(cur),
+          label: formatLocalYmd(cur),
+        });
+      }
+      const first = targets[0];
+      const last = targets[targets.length - 1];
+      return {
+        ok: true,
+        targets: targets,
+        summary: "총 " + targets.length + "일치 (" + first.label + " [Day " + first.day + "] ~ " + last.label + " [Day " + last.day + "])",
+      };
+    }
+
+    function updateAutoSubmitRangeSummary() {
+      if (!autoSubmitRangeSummary) return;
+      const parsed = computeAutoSubmitTargets();
+      if (parsed.ok) {
+        autoSubmitRangeSummary.textContent = "제출 대상: " + parsed.summary;
+        autoSubmitRangeSummary.style.color = "var(--text-soft)";
+      } else {
+        autoSubmitRangeSummary.textContent = "⚠️ " + parsed.error;
+        autoSubmitRangeSummary.style.color = "var(--bad-text)";
+      }
+    }
+
+    function setAutoSubmitRangeMode(mode) {
+      autoSubmitRangeMode = mode === "day" ? "day" : "date";
+      document.querySelectorAll("[data-autosubmit-range]").forEach(function (btn) {
+        const active = btn.getAttribute("data-autosubmit-range") === autoSubmitRangeMode;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      if (autoSubmitDateRangeWrap) autoSubmitDateRangeWrap.classList.toggle("hidden", autoSubmitRangeMode !== "date");
+      if (autoSubmitDayRangeWrap) autoSubmitDayRangeWrap.classList.toggle("hidden", autoSubmitRangeMode !== "day");
+      updateAutoSubmitRangeSummary();
+    }
+
+    function showAutoSubmitFeedback(type, msg) {
+      if (!autoSubmitFeedback) return;
+      autoSubmitFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      autoSubmitFeedback.textContent = msg;
+    }
+
+    function appendAutoSubmitLog(text, colorVar) {
+      if (!autoSubmitLog) return;
+      const row = document.createElement("div");
+      row.textContent = text;
+      if (colorVar) row.style.color = colorVar;
+      autoSubmitLog.appendChild(row);
+      autoSubmitLog.scrollTop = autoSubmitLog.scrollHeight;
+    }
+
+    function openAdminAutoSubmitModal() {
+      if (!isAdminUser() || !adminAutoSubmitModal) return;
+      if (autoSubmitDateRangeWrap && autoSubmitStartDate && autoSubmitEndDate) {
+        if (!autoSubmitEndDate.value) {
+          const today = new Date();
+          autoSubmitEndDate.value = formatLocalYmd(today);
+        }
+        if (!autoSubmitStartDate.value) {
+          const endDt = parseLocalYmd(autoSubmitEndDate.value) || new Date();
+          const startDt = new Date(endDt.getFullYear(), endDt.getMonth(), endDt.getDate() - 4);
+          autoSubmitStartDate.value = formatLocalYmd(startDt);
+        }
+      }
+      if (autoSubmitFeedback) autoSubmitFeedback.className = "hidden";
+      updateAutoSubmitRangeSummary();
+      adminAutoSubmitModal.classList.add("open");
+    }
+
+    function closeAdminAutoSubmitModal() {
+      if (!adminAutoSubmitModal) return;
+      if (autoSubmitRunning) {
+        autoSubmitAbortRequested = true;
+      }
+      adminAutoSubmitModal.classList.remove("open");
+    }
+
+    if (menuAutoSubmitTestBtn) {
+      menuAutoSubmitTestBtn.addEventListener("click", function () {
+        if (!isAdminUser()) return;
+        if (menuModal) menuModal.classList.remove("open");
+        openAdminAutoSubmitModal();
+      });
+    }
+    if (closeAutoSubmitModalBtn) closeAutoSubmitModalBtn.addEventListener("click", closeAdminAutoSubmitModal);
+    if (cancelAutoSubmitModalBtn) cancelAutoSubmitModalBtn.addEventListener("click", closeAdminAutoSubmitModal);
+    if (adminAutoSubmitModal) {
+      adminAutoSubmitModal.addEventListener("click", function (e) {
+        if (e.target === adminAutoSubmitModal && !autoSubmitRunning) {
+          closeAdminAutoSubmitModal();
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-autosubmit-range]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (autoSubmitRunning) return;
+        setAutoSubmitRangeMode(btn.getAttribute("data-autosubmit-range"));
+      });
+    });
+
+    [autoSubmitStartDate, autoSubmitEndDate, autoSubmitStartDay, autoSubmitEndDay].forEach(function (el) {
+      if (el) el.addEventListener("input", updateAutoSubmitRangeSummary);
+    });
+
+    if (stopAutoSubmitBtn) {
+      stopAutoSubmitBtn.addEventListener("click", function () {
+        if (!autoSubmitRunning) return;
+        autoSubmitAbortRequested = true;
+        stopAutoSubmitBtn.disabled = true;
+        stopAutoSubmitBtn.textContent = "중지 중...";
+      });
+    }
+
+    if (adminAutoSubmitForm) {
+      adminAutoSubmitForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (!isAdminUser()) {
+          showAutoSubmitFeedback("err", "관리자 권한이 필요합니다.");
+          return;
+        }
+        if (autoSubmitRunning) return;
+
+        const email = autoSubmitUserEmail ? autoSubmitUserEmail.value.trim() : "";
+        const password = autoSubmitUserPassword ? autoSubmitUserPassword.value : "";
+        if (!email || !password) {
+          showAutoSubmitFeedback("err", "대상 사용자 아이디(이메일)와 비밀번호를 모두 입력해 주세요.");
+          return;
+        }
+
+        const rangeResult = computeAutoSubmitTargets();
+        if (!rangeResult.ok) {
+          showAutoSubmitFeedback("err", rangeResult.error);
+          return;
+        }
+        const targets = rangeResult.targets;
+        const category = autoSubmitCategory ? autoSubmitCategory.value : "essential";
+        const answerMode = autoSubmitAnswerMode ? autoSubmitAnswerMode.value : "mix_80";
+
+        autoSubmitRunning = true;
+        autoSubmitAbortRequested = false;
+        if (autoSubmitFeedback) autoSubmitFeedback.className = "hidden";
+        if (autoSubmitProgressBox) autoSubmitProgressBox.classList.remove("hidden");
+        if (autoSubmitLog) autoSubmitLog.innerHTML = "";
+        if (autoSubmitProgressFill) autoSubmitProgressFill.style.width = "0%";
+        if (autoSubmitProgressPct) autoSubmitProgressPct.textContent = "0%";
+        if (autoSubmitProgressText) autoSubmitProgressText.textContent = "대상 계정 인증 중...";
+        if (runAutoSubmitBtn) {
+          runAutoSubmitBtn.disabled = true;
+          runAutoSubmitBtn.textContent = "실행 중...";
+        }
+        if (stopAutoSubmitBtn) {
+          stopAutoSubmitBtn.classList.remove("hidden");
+          stopAutoSubmitBtn.disabled = false;
+          stopAutoSubmitBtn.textContent = "중지";
+        }
+
+        try {
+          appendAutoSubmitLog("🔐 [" + email + "] 로그인 인증 요청 중...", "var(--muted)");
+          const tokenData = await supabaseAuthRequest("/token?grant_type=password", {
+            method: "POST",
+            body: { email: email, password: password },
+          });
+          let targetAccessToken = tokenData && tokenData.access_token ? tokenData.access_token : "";
+          let targetRefreshToken = tokenData && tokenData.refresh_token ? tokenData.refresh_token : "";
+          let tokenIssuedAt = Date.now();
+          const targetUser = tokenData && tokenData.user ? tokenData.user : null;
+          if (!targetAccessToken || !targetUser || !targetUser.id) {
+            throw new Error("대상 사용자 인증 토큰을 발급받지 못했습니다.");
+          }
+          const targetUserKey = "sb_" + targetUser.id;
+          appendAutoSubmitLog("✓ 인증 완료 (" + targetUserKey + ")", "var(--ok-text)");
+
+          let submittedDays = 0;
+          let skippedDays = 0;
+          let failedDays = 0;
+          let totalSubmittedQuestions = 0;
+          let totalCorrectQuestions = 0;
+          let latestRank = null;
+
+          for (let i = 0; i < targets.length; i++) {
+            if (autoSubmitAbortRequested) {
+              appendAutoSubmitLog("⏹ 사용자 요청으로 자동 제출을 중지했습니다.", "var(--primary)");
+              break;
+            }
+
+            if (targetRefreshToken && Date.now() - tokenIssuedAt > 210000) {
+              try {
+                const refreshed = await supabaseAuthRequest("/token?grant_type=refresh_token", {
+                  method: "POST",
+                  body: { refresh_token: targetRefreshToken },
+                });
+                if (refreshed && refreshed.access_token) {
+                  targetAccessToken = refreshed.access_token;
+                  if (refreshed.refresh_token) targetRefreshToken = refreshed.refresh_token;
+                  tokenIssuedAt = Date.now();
+                  appendAutoSubmitLog("🔄 대상 사용자 토큰 자동 갱신 완료", "var(--muted)");
+                }
+              } catch (refreshErr) {
+                appendAutoSubmitLog("⚠️ 토큰 자동 갱신 실패: " + refreshErr.message, "var(--bad-text)");
+              }
+            }
+
+            const target = targets[i];
+            if (autoSubmitProgressText) {
+              autoSubmitProgressText.textContent = target.label + " (Day " + target.day + ") 처리 중... (" + (i + 1) + "/" + targets.length + ")";
+            }
+
+            try {
+              const qParams = new URLSearchParams();
+              qParams.set("category", category);
+              qParams.set("day", String(target.day));
+              qParams.set("limit", String(QUESTIONS_PER_DAY));
+              qParams.set("matchRank", "true");
+
+              const qRes = await fetch(QUESTIONS_URL + "?" + qParams.toString(), {
+                cache: "no-store",
+                headers: { Authorization: "Bearer " + targetAccessToken },
+              });
+              if (!qRes.ok) throw new Error("문제 조회 실패 HTTP " + qRes.status);
+              const qJson = await qRes.json();
+              const questions = Array.isArray(qJson) ? qJson : (Array.isArray(qJson && qJson.questions) ? qJson.questions : []);
+
+              if (questions.length === 0) {
+                skippedDays++;
+                appendAutoSubmitLog("⏭ " + target.label + " (Day " + target.day + "): 조회된 문제 없음", "var(--muted)");
+              } else {
+                const pending = questions.filter(function (q) { return !q.isSubmitted; });
+                if (pending.length === 0) {
+                  skippedDays++;
+                  appendAutoSubmitLog("⏭ " + target.label + " (Day " + target.day + "): 이미 제출 완료됨 (" + questions.length + "문항)", "var(--muted)");
+                } else {
+                  const answers = pending.map(function (q) {
+                    const options = Array.isArray(q.options) ? q.options : [];
+                    const correctIdx = typeof q.answer === "number" && q.answer >= 0 && q.answer < options.length ? q.answer : 0;
+                    let chosenIdx = correctIdx;
+                    if (answerMode === "all_wrong") {
+                      chosenIdx = options.length > 1 ? ((correctIdx + 1) % options.length) : 0;
+                    } else if (answerMode === "random") {
+                      chosenIdx = options.length > 0 ? Math.floor(Math.random() * options.length) : 0;
+                    } else if (answerMode === "mix_80") {
+                      chosenIdx = (Math.random() < 0.8 || options.length <= 1) ? correctIdx : ((correctIdx + 1) % options.length);
+                    }
+                    const selectedOption = options[chosenIdx] !== undefined ? String(options[chosenIdx]) : String(chosenIdx);
+                    return {
+                      questionId: String(q.id),
+                      selectedIndex: chosenIdx,
+                      selectedOption: selectedOption,
+                    };
+                  });
+
+                  const gRes = await fetch(GRADE_URL, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: "Bearer " + targetAccessToken,
+                    },
+                    body: JSON.stringify({
+                      userKey: targetUserKey,
+                      day: target.day,
+                      category: category,
+                      source: "web",
+                      answers: answers,
+                    }),
+                  });
+                  const gJson = await gRes.json().catch(function () { return {}; });
+                  if (!gRes.ok || gJson.ok === false) {
+                    throw new Error(gJson.error || ("채점 제출 실패 HTTP " + gRes.status));
+                  }
+
+                  submittedDays++;
+                  const cnt = Number(gJson.answeredCount || answers.length);
+                  const corr = Number(gJson.correctCount || 0);
+                  const rate = Number(gJson.scoreRate || (cnt > 0 ? Math.round((corr / cnt) * 100) : 0));
+                  totalSubmittedQuestions += cnt;
+                  totalCorrectQuestions += corr;
+                  if (gJson.rank) latestRank = gJson.rank;
+
+                  appendAutoSubmitLog(
+                    "✅ " + target.label + " (Day " + target.day + "): " + cnt + "문항 제출 (정답 " + corr + "/" + cnt + " · " + rate + "%)",
+                    "var(--ok-text)"
+                  );
+                }
+              }
+            } catch (dayErr) {
+              failedDays++;
+              appendAutoSubmitLog("❌ " + target.label + " (Day " + target.day + "): " + (dayErr.message || "오류"), "var(--bad-text)");
+            }
+
+            const pct = Math.round(((i + 1) / targets.length) * 100);
+            if (autoSubmitProgressFill) autoSubmitProgressFill.style.width = pct + "%";
+            if (autoSubmitProgressPct) autoSubmitProgressPct.textContent = pct + "%";
+          }
+
+          if (autoSubmitProgressText) {
+            autoSubmitProgressText.textContent = autoSubmitAbortRequested ? "중지됨" : "처리 완료";
+          }
+          const rankSuffix = latestRank && latestRank.tier
+            ? (" · 최종 랭크: " + getTierDisplayLabel(latestRank.tier) + " (" + formatPointsNum(latestRank.totalPoints || 0) + "P)")
+            : "";
+          const summaryMsg =
+            (autoSubmitAbortRequested ? "중지됨 — " : "완료 — ") +
+            "제출 " + submittedDays + "일 (" + totalSubmittedQuestions + "문항 / 정답 " + totalCorrectQuestions + "개), " +
+            "건너뜀 " + skippedDays + "일, 실패 " + failedDays + "일" + rankSuffix;
+          showAutoSubmitFeedback(failedDays > 0 && submittedDays === 0 ? "err" : "ok", summaryMsg);
+
+          if (typeof fetchRankLeaderboard === "function") fetchRankLeaderboard(true);
+          if (authSession && authSession.user && authSession.user.id === targetUser.id) {
+            if (typeof fetchMyRank === "function") fetchMyRank(true);
+            if (typeof loadBank === "function") loadBank();
+          }
+        } catch (err) {
+          if (autoSubmitProgressText) autoSubmitProgressText.textContent = "인증/실행 오류";
+          appendAutoSubmitLog("❌ 오류: " + (err.message || "알 수 없는 오류"), "var(--bad-text)");
+          showAutoSubmitFeedback("err", err.message || "자동 제출 실행 중 오류가 발생했습니다.");
+        } finally {
+          autoSubmitRunning = false;
+          autoSubmitAbortRequested = false;
+          if (runAutoSubmitBtn) {
+            runAutoSubmitBtn.disabled = false;
+            runAutoSubmitBtn.textContent = "자동 제출 실행";
+          }
+          if (stopAutoSubmitBtn) {
+            stopAutoSubmitBtn.classList.add("hidden");
+            stopAutoSubmitBtn.disabled = false;
+            stopAutoSubmitBtn.textContent = "중지";
+          }
+        }
       });
     }
 
