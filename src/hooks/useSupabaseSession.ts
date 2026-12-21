@@ -12,9 +12,37 @@ export function useSupabaseSession(): Session | null {
 
   useEffect(() => {
     if (!supabase) return;
+    const client = supabase;
 
     let disposed = false;
-    void supabase.auth.getSession().then(async ({ data }) => {
+    async function initializeSession() {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const authCode = searchParams.get("code");
+      const hashAccessToken = hashParams.get("access_token");
+      const hashRefreshToken = hashParams.get("refresh_token");
+
+      if (authCode) {
+        await client.auth.exchangeCodeForSession(authCode);
+      } else if (hashAccessToken) {
+        await client.auth.setSession({
+          access_token: hashAccessToken,
+          refresh_token: hashRefreshToken || "",
+        });
+      }
+
+      if (authCode || hashAccessToken) {
+        const cleanSearch = new URLSearchParams(window.location.search);
+        cleanSearch.delete("code");
+        cleanSearch.delete("error");
+        cleanSearch.delete("error_code");
+        cleanSearch.delete("error_description");
+        const search = cleanSearch.toString();
+        const cleanHash = hashAccessToken ? "" : window.location.hash;
+        window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}${cleanHash}`);
+      }
+
+      const { data } = await client.auth.getSession();
       if (disposed) return;
       if (data.session) {
         setSession(data.session);
@@ -31,7 +59,7 @@ export function useSupabaseSession(): Session | null {
           if (!raw) continue;
           const legacy = JSON.parse(raw) as { access_token?: string; refresh_token?: string };
           if (!legacy.access_token || !legacy.refresh_token) continue;
-          const { data: migrated, error } = await supabase.auth.setSession({
+          const { data: migrated, error } = await client.auth.setSession({
             access_token: legacy.access_token,
             refresh_token: legacy.refresh_token,
           });
@@ -47,8 +75,10 @@ export function useSupabaseSession(): Session | null {
           // Continue with the next legacy storage location.
         }
       }
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    }
+
+    void initializeSession();
+    const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       if (nextSession) {
         try {
