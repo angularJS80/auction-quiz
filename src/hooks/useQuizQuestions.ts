@@ -18,6 +18,7 @@ type UseQuizQuestionsOptions = {
   favoriteIds: string[];
   onError: (message: string) => void;
   onStart: () => void;
+  reloadKey: number;
 };
 
 export function useQuizQuestions({
@@ -29,6 +30,7 @@ export function useQuizQuestions({
   favoriteIds,
   onError,
   onStart,
+  reloadKey,
 }: UseQuizQuestionsOptions) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,7 +87,7 @@ export function useQuizQuestions({
 
     void loadQuestions();
     return () => controller.abort();
-  }, [category, day, difficulty, favoriteIds, onError, onStart, session?.access_token, userKey]);
+  }, [category, day, difficulty, favoriteIds, onError, onStart, reloadKey, session?.access_token, userKey]);
 
   return { questions, setQuestions, loading };
 }

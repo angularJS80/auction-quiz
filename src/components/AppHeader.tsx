@@ -18,6 +18,7 @@ type AppHeaderProps = {
   onDayChange: (day: number) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
+  onResetDay: () => void;
 };
 
 export function AppHeader({
@@ -31,6 +32,7 @@ export function AppHeader({
   onDayChange,
   onCategoryChange,
   onDifficultyChange,
+  onResetDay,
 }: AppHeaderProps) {
   return (
     <header className="topbar">
@@ -82,6 +84,7 @@ export function AppHeader({
                 <ChevronRight size={18} />
               </button>
             </div>
+            <button type="button" className="reset-day-button" onClick={onResetDay}>다시풀기</button>
           </>
         )}
       </div>

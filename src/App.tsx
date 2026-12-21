@@ -30,6 +30,7 @@ export default function App() {
   const [category, setCategory] = useState<"essential" | "anyone" | "favorites">("essential");
   const [difficulty, setDifficulty] = useState<"rank" | "하" | "중" | "상">("rank");
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [quizReloadKey, setQuizReloadKey] = useState(0);
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
   const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }>>([]);
@@ -157,6 +158,7 @@ export default function App() {
     session,
     userKey,
     favoriteIds,
+    reloadKey: quizReloadKey,
     onError: setError,
     onStart: onQuizLoadStart,
   });
@@ -208,6 +210,14 @@ export default function App() {
     setDay(Math.min(365, Math.max(1, nextDay)));
   }
 
+  function resetDay() {
+    if (!window.confirm(`${day}일차를 다시 풀겠습니까?`)) return;
+    setSelectedIndexes({});
+    setNotice("");
+    setError("");
+    setQuizReloadKey((current) => current + 1);
+  }
+
   function selectOption(question: QuizQuestion, index: number) {
     if (question.isSubmitted) return;
     setSelectedIndexes((current) => ({ ...current, [question.id]: index }));
@@ -226,6 +236,7 @@ export default function App() {
         onDayChange={changeDay}
         onCategoryChange={setCategory}
         onDifficultyChange={setDifficulty}
+        onResetDay={resetDay}
       />
 
       <StatusAlerts error={error} notice={notice} />
