@@ -28,6 +28,78 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<AdminQuestion | null>(null);
   const [actionError, setActionError] = useState("");
+  const [aiTopic, setAiTopic] = useState("");
+  const [aiCount, setAiCount] = useState(5);
+  const [aiCategory, setAiCategory] = useState("essential");
+  const [aiLevel, setAiLevel] = useState("");
+  const [aiMessage, setAiMessage] = useState("");
+  const [autoEnabled, setAutoEnabled] = useState(false);
+  const [autoMinutes, setAutoMinutes] = useState(60);
+
+  async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accessToken) return;
+    setAiMessage("");
+    try {
+      const body: Record<string, string | number> = {
+        count: aiCount,
+        category: aiCategory,
+      };
+      if (aiLevel) body.level = aiLevel;
+      if (aiTopic.trim()) body.topic = aiTopic.trim();
+      const data = await apiRequest<{ generatedCount?: number; questions?: unknown[] }>("/api/admin/questions/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(body),
+      });
+      setAiMessage(`AI 문제가 ${data.generatedCount ?? data.questions?.length ?? aiCount}개 생성되었습니다.`);
+      await loadStats();
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "AI 문제 생성에 실패했습니다.");
+    }
+  }
+
+  async function loadAutoConfig() {
+    if (!accessToken) return;
+    try {
+      const data = await apiRequest<{ enabled?: boolean; intervalMinutes?: number; config?: { enabled?: boolean; intervalMinutes?: number } }>(
+        "/api/admin/questions/ai-auto-config",
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      setAutoEnabled(data.enabled ?? data.config?.enabled ?? false);
+      setAutoMinutes(data.intervalMinutes ?? data.config?.intervalMinutes ?? 60);
+    } catch {
+      // Older API deployments may not expose this optional configuration endpoint.
+    }
+  }
+
+  async function saveAutoConfig() {
+    if (!accessToken) return;
+    try {
+      await apiRequest<{ ok?: boolean }>("/api/admin/questions/ai-auto-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ enabled: autoEnabled, intervalMinutes: autoMinutes, category: aiCategory, level: aiLevel, topic: aiTopic, count: aiCount }),
+      });
+      setAiMessage("AI 자동등록 설정을 저장했습니다.");
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "AI 자동등록 설정 저장에 실패했습니다.");
+    }
+  }
+
+  async function runAutoNow() {
+    if (!accessToken) return;
+    try {
+      await apiRequest<{ ok?: boolean }>("/api/admin/questions/ai-auto-config/run-now", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      setAiMessage("AI 자동등록을 1회 실행했습니다.");
+      await loadStats();
+    } catch (caught) {
+      setAiMessage(caught instanceof Error ? caught.message : "AI 자동등록 실행에 실패했습니다.");
+    }
+  }
 
   async function loadStats() {
     if (!accessToken) return;
@@ -46,6 +118,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   useEffect(() => {
     void loadStats();
+    void loadAutoConfig();
   }, [accessToken]);
 
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
@@ -88,6 +161,22 @@ export function AdminView({ accessToken }: AdminViewProps) {
     <section className="admin-page">
       <h2>관리자 통계</h2>
       {actionError && <p className="admin-error">{actionError}</p>}
+      <form className="admin-ai-form" onSubmit={generateAiQuestions}>
+        <h3>AI 문제 생성</h3>
+        <label>주제<input value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} /></label>
+        <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">필수</option><option value="anyone">누구나</option></select></label>
+        <label>난이도<select value={aiLevel} onChange={(event) => setAiLevel(event.target.value)}><option value="">전체</option><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
+        <label>개수<input type="number" min={1} max={50} value={aiCount} onChange={(event) => setAiCount(Number(event.target.value) || 1)} /></label>
+        <button type="submit">AI 생성</button>
+      </form>
+      <div className="admin-auto-config">
+        <h3>AI 자동등록 설정</h3>
+        <label><input type="checkbox" checked={autoEnabled} onChange={(event) => setAutoEnabled(event.target.checked)} /> 자동등록 사용</label>
+        <label>간격(분)<input type="number" min={1} value={autoMinutes} onChange={(event) => setAutoMinutes(Number(event.target.value) || 1)} /></label>
+        <button type="button" onClick={() => void saveAutoConfig()}>설정 저장</button>
+        <button type="button" onClick={() => void runAutoNow()}>지금 1회 실행</button>
+      </div>
+      {aiMessage && <p>{aiMessage}</p>}
       <div className="admin-summary">
         <div>문항 {summary?.totalQuestions ?? data?.total ?? data?.questions?.length ?? 0}</div>
         <div>누적 답변 {summary?.totalSubmissions ?? 0}</div>
