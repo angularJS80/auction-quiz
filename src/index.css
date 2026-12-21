@@ -90,6 +90,18 @@ button {
   font-size: 12px;
 }
 
+.rank-my-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  background: #fff;
+}
+
 .wrong-notes-heading h2 {
   margin: 0;
 }

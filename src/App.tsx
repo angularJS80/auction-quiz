@@ -219,8 +219,10 @@ export default function App() {
     onError: setError,
     onStart: onQuizLoadStart,
   });
-  const { leaderboard, setLeaderboard, loading: rankLoading } = useLeaderboard({
+  const { leaderboard, setLeaderboard, myRank, loading: rankLoading } = useLeaderboard({
     enabled: view === "rank",
+    session,
+    userKey,
     onError: setError,
   });
   const { submitting, submitAnswers } = useSubmitAnswers({
@@ -346,6 +348,7 @@ export default function App() {
           resettingUserKey={resettingUserKey}
           onResetUser={(userKey) => void resetUserActivity(userKey)}
           rules={rankRules}
+          myRank={myRank}
         />
       ) : (
         <QuizView
