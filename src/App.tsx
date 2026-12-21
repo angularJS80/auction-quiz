@@ -32,9 +32,10 @@ export default function App() {
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
-  const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string }>>([]);
+  const [comments, setComments] = useState<Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }>>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentContent, setCommentContent] = useState("");
+  const [replyParentId, setReplyParentId] = useState<string | number | null>(null);
   const [wrongNotes, setWrongNotes] = useState<Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>>(() => {
     try {
       return JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
@@ -79,7 +80,7 @@ export default function App() {
    setActiveCommentQuestion(question);
    setCommentsLoading(true);
    try {
-     const data = await apiRequest<{ comments?: Array<{ id: string | number; content: string; authorName?: string }> }>(
+     const data = await apiRequest<{ comments?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }> }>(
        `/api/questions/${encodeURIComponent(question.id)}/comments`,
      );
      setComments(data.comments ?? []);
@@ -106,13 +107,28 @@ export default function App() {
          body: JSON.stringify({
            content: commentContent.trim(),
            authorName: (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "익명",
+           ...(replyParentId !== null ? { parentId: replyParentId } : {}),
          }),
        },
      );
      setCommentContent("");
+     setReplyParentId(null);
      await openComments(activeCommentQuestion);
    } catch (caught) {
      setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
+   }
+  }
+
+  async function deleteComment(commentId: string | number) {
+   if (!session?.access_token || !window.confirm("의견을 삭제하시겠습니까?")) return;
+   try {
+     await apiRequest<{ ok?: boolean }>(`/api/comments/${encodeURIComponent(String(commentId))}`, {
+       method: "DELETE",
+       headers: { Authorization: `Bearer ${session.access_token}` },
+     });
+     if (activeCommentQuestion) await openComments(activeCommentQuestion);
+   } catch (caught) {
+     setError(caught instanceof Error ? caught.message : "의견 삭제에 실패했습니다.");
    }
   }
 
@@ -251,10 +267,29 @@ export default function App() {
             <article key={comment.id}>
               <strong>{comment.authorName || "익명"}</strong>
               <p>{comment.content}</p>
+              {session && <button type="button" onClick={() => setReplyParentId(comment.id)}>답글</button>}
+              {session && (String(comment.userKey || "") === session.user.id || isAdmin) && (
+                <button type="button" onClick={() => void deleteComment(comment.id)}>삭제</button>
+              )}
+              {comment.replies?.map((reply) => (
+                <article className="comment-reply" key={reply.id}>
+                  <strong>{reply.authorName || "익명"}</strong>
+                  <p>{reply.content}</p>
+                  {session && (String(reply.userKey || "") === session.user.id || isAdmin) && (
+                    <button type="button" onClick={() => void deleteComment(reply.id)}>삭제</button>
+                  )}
+                </article>
+              ))}
             </article>
           )) : <p>등록된 의견이 없습니다.</p>}
           {session ? (
             <form onSubmit={submitComment}>
+              {replyParentId !== null && (
+                <div className="comment-reply-banner">
+                  답글 작성 중
+                  <button type="button" onClick={() => setReplyParentId(null)}>취소</button>
+                </div>
+              )}
               <textarea value={commentContent} onChange={(event) => setCommentContent(event.target.value)} required />
               <button type="submit">의견 등록</button>
             </form>

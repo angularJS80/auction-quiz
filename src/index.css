@@ -160,6 +160,18 @@ button {
   border-radius: 10px;
 }
 
+.comments-panel .comment-reply {
+  margin-left: 18px;
+  background: #f8fafc;
+}
+
+.comment-reply-banner {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .comments-panel form {
   display: grid;
   gap: 8px;
