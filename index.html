@@ -2612,98 +2612,128 @@
 </div>
 
 <div id="adminAutoSubmitModal" class="center-modal-overlay" role="dialog" aria-modal="true" aria-label="관리자 테스트 자동 제출">
-  <div class="center-modal" style="max-width:480px;">
+  <div class="center-modal" style="max-width:500px;">
     <div class="top-row" style="margin-bottom:10px;">
       <strong>🧪 테스트 문제 자동 제출 (관리자)</strong>
       <button type="button" class="btn-sm" id="closeAutoSubmitModalBtn">✕ 닫기</button>
     </div>
     <div class="sub-note" style="margin-bottom:12px;">
-      특정 사용자 계정(이메일·비밀번호)으로 로그인해 시작일자~종료일자의 문제를 자동으로 조회 및 채점 제출합니다. 현재 관리자 세션은 유지됩니다.
+      1단계에서 대상 사용자 토큰을 발급(복사 가능)한 뒤, 2단계에서 시작일자~종료일자 범위의 문제를 자동 제출합니다. 현재 관리자 로그인 세션은 유지됩니다.
     </div>
-    <form id="adminAutoSubmitForm" class="form-stack">
-      <div class="form-row">
-        <div class="form-field">
-          <label class="form-label" for="autoSubmitUserEmail">사용자 아이디 (이메일)</label>
-          <input type="email" id="autoSubmitUserEmail" autocomplete="off" placeholder="user@example.com" required />
-        </div>
-        <div class="form-field">
-          <label class="form-label" for="autoSubmitUserPassword">사용자 비밀번호</label>
-          <input type="password" id="autoSubmitUserPassword" autocomplete="new-password" placeholder="비밀번호 입력" required />
-        </div>
-      </div>
 
-      <div class="form-field">
-        <div class="top-row" style="margin-bottom:6px;">
-          <label class="form-label" style="margin:0;">제출 범위 선택</label>
-          <div class="seg-group" role="group" aria-label="제출 범위 기준">
-            <button type="button" class="seg-btn active" data-autosubmit-range="date" aria-pressed="true" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">날짜 (일자)</button>
-            <button type="button" class="seg-btn" data-autosubmit-range="day" aria-pressed="false" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">일차 (1~365)</button>
-          </div>
+    <div class="form-stack">
+      <div style="padding:12px; border-radius:12px; background:var(--surface); border:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+        <div class="top-row" style="align-items:center;">
+          <strong style="font-size:0.86rem; color:var(--text);">1단계 · 대상 사용자 토큰 발급</strong>
+          <span id="autoSubmitTokenStatusBadge" style="font-size:0.74rem; color:var(--muted); font-weight:600;">미발급</span>
         </div>
 
-        <div id="autoSubmitDateRangeWrap" class="form-row">
+        <div class="form-row">
           <div class="form-field">
-            <label class="form-label" for="autoSubmitStartDate" style="font-size:0.76rem; color:var(--muted);">시작일자</label>
-            <input type="date" id="autoSubmitStartDate" />
+            <label class="form-label" for="autoSubmitUserEmail">사용자 아이디 (이메일)</label>
+            <input type="email" id="autoSubmitUserEmail" autocomplete="off" placeholder="user@example.com" />
           </div>
           <div class="form-field">
-            <label class="form-label" for="autoSubmitEndDate" style="font-size:0.76rem; color:var(--muted);">종료일자</label>
-            <input type="date" id="autoSubmitEndDate" />
+            <label class="form-label" for="autoSubmitUserPassword">사용자 비밀번호</label>
+            <input type="password" id="autoSubmitUserPassword" autocomplete="new-password" placeholder="비밀번호 입력" />
           </div>
         </div>
 
-        <div id="autoSubmitDayRangeWrap" class="form-row hidden">
-          <div class="form-field">
-            <label class="form-label" for="autoSubmitStartDay" style="font-size:0.76rem; color:var(--muted);">시작 일차 (1~365)</label>
-            <input type="number" id="autoSubmitStartDay" min="1" max="365" value="1" />
-          </div>
-          <div class="form-field">
-            <label class="form-label" for="autoSubmitEndDay" style="font-size:0.76rem; color:var(--muted);">종료 일차 (1~365)</label>
-            <input type="number" id="autoSubmitEndDay" min="1" max="365" value="5" />
-          </div>
+        <div class="top-row" style="justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn-primary" id="issueAutoSubmitTokenBtn" style="min-height:36px; font-size:0.84rem;">🔑 토큰 발급</button>
         </div>
 
-        <div id="autoSubmitRangeSummary" class="sub-note" style="margin-top:6px; font-size:0.76rem; padding:6px 10px; border-radius:8px; background:var(--surface); border:1px solid var(--border);"></div>
+        <div id="autoSubmitTokenIssueFeedback" class="hidden"></div>
+
+        <div id="autoSubmitTokenBox" class="hidden" style="padding:10px; border-radius:10px; background:var(--card); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
+          <div class="top-row" style="align-items:center; gap:8px;">
+            <span id="autoSubmitIssuedUserInfo" style="font-size:0.78rem; font-weight:600; color:var(--ok-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+            <button type="button" id="copyAutoSubmitTokenBtn" style="min-height:30px; padding:4px 10px; font-size:0.76rem; white-space:nowrap; background:var(--primary-soft); color:var(--primary); border:1px solid rgba(245, 158, 11, 0.35); border-radius:8px; font-weight:600; flex-shrink:0;">📋 토큰 복사</button>
+          </div>
+          <input type="text" id="autoSubmitIssuedTokenInput" readonly aria-label="발급된 사용자 JWT 토큰" style="width:100%; font-size:0.74rem; min-height:34px; padding:6px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;" />
+          <div id="autoSubmitCopyTokenMsg" class="sub-note hidden" style="margin:0; font-size:0.76rem; color:var(--ok-text);"></div>
+        </div>
       </div>
 
-      <div class="form-row">
+      <form id="adminAutoSubmitForm" class="form-stack" style="padding:12px; border-radius:12px; background:var(--surface); border:1px solid var(--border);">
+        <div class="top-row" style="align-items:center;">
+          <strong style="font-size:0.86rem; color:var(--text);">2단계 · 자동 제출 실행</strong>
+          <span id="autoSubmitStep2Badge" style="font-size:0.74rem; color:var(--muted); font-weight:600;">1단계 토큰 발급 필요</span>
+        </div>
+
         <div class="form-field">
-          <label class="form-label" for="autoSubmitCategory">문제 분류</label>
-          <select id="autoSubmitCategory">
-            <option value="essential" selected>필수 문제 (essential)</option>
-            <option value="all">전체 (all)</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label class="form-label" for="autoSubmitAnswerMode">자동 응답 방식</label>
-          <select id="autoSubmitAnswerMode">
-            <option value="mix_80" selected>자동 혼합 (약 80% 정답)</option>
-            <option value="all_correct">모두 정답 (100%)</option>
-            <option value="random">완전 무작위</option>
-            <option value="all_wrong">모두 오답 (0%)</option>
-          </select>
-        </div>
-      </div>
+          <div class="top-row" style="margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">제출 범위 선택</label>
+            <div class="seg-group" role="group" aria-label="제출 범위 기준">
+              <button type="button" class="seg-btn active" data-autosubmit-range="date" aria-pressed="true" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">날짜 (일자)</button>
+              <button type="button" class="seg-btn" data-autosubmit-range="day" aria-pressed="false" style="min-height:28px; padding:3px 10px; font-size:0.75rem;">일차 (1~365)</button>
+            </div>
+          </div>
 
-      <div id="autoSubmitProgressBox" class="hidden" style="padding:10px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--border);">
-        <div class="top-row" style="margin-bottom:6px; font-size:0.8rem;">
-          <strong id="autoSubmitProgressText">준비 중...</strong>
-          <span id="autoSubmitProgressPct" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--primary); font-weight:700;">0%</span>
-        </div>
-        <div class="rank-progress-track" style="margin-bottom:8px;">
-          <div class="rank-progress-fill" id="autoSubmitProgressFill" style="width:0%;"></div>
-        </div>
-        <div id="autoSubmitLog" style="max-height:160px; overflow-y:auto; font-size:0.74rem; line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text-soft); display:flex; flex-direction:column; gap:3px;"></div>
-      </div>
+          <div id="autoSubmitDateRangeWrap" class="form-row">
+            <div class="form-field">
+              <label class="form-label" for="autoSubmitStartDate" style="font-size:0.76rem; color:var(--muted);">시작일자</label>
+              <input type="date" id="autoSubmitStartDate" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="autoSubmitEndDate" style="font-size:0.76rem; color:var(--muted);">종료일자</label>
+              <input type="date" id="autoSubmitEndDate" />
+            </div>
+          </div>
 
-      <div id="autoSubmitFeedback" class="hidden"></div>
+          <div id="autoSubmitDayRangeWrap" class="form-row hidden">
+            <div class="form-field">
+              <label class="form-label" for="autoSubmitStartDay" style="font-size:0.76rem; color:var(--muted);">시작 일차 (1~365)</label>
+              <input type="number" id="autoSubmitStartDay" min="1" max="365" value="1" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="autoSubmitEndDay" style="font-size:0.76rem; color:var(--muted);">종료 일차 (1~365)</label>
+              <input type="number" id="autoSubmitEndDay" min="1" max="365" value="5" />
+            </div>
+          </div>
 
-      <div class="top-row" style="justify-content:flex-end; gap:8px; margin-top:4px;">
-        <button type="button" class="btn-ghost" id="cancelAutoSubmitModalBtn">닫기</button>
-        <button type="button" class="btn-danger hidden" id="stopAutoSubmitBtn">중지</button>
-        <button type="submit" class="btn-primary" id="runAutoSubmitBtn">자동 제출 실행</button>
-      </div>
-    </form>
+          <div id="autoSubmitRangeSummary" class="sub-note" style="margin-top:6px; font-size:0.76rem; padding:6px 10px; border-radius:8px; background:var(--card); border:1px solid var(--border);"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitCategory">문제 분류</label>
+            <select id="autoSubmitCategory">
+              <option value="essential" selected>필수 문제 (essential)</option>
+              <option value="all">전체 (all)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="autoSubmitAnswerMode">자동 응답 방식</label>
+            <select id="autoSubmitAnswerMode">
+              <option value="mix_80" selected>자동 혼합 (약 80% 정답)</option>
+              <option value="all_correct">모두 정답 (100%)</option>
+              <option value="random">완전 무작위</option>
+              <option value="all_wrong">모두 오답 (0%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="autoSubmitProgressBox" class="hidden" style="padding:10px 12px; border-radius:10px; background:var(--card); border:1px solid var(--border);">
+          <div class="top-row" style="margin-bottom:6px; font-size:0.8rem;">
+            <strong id="autoSubmitProgressText">준비 중...</strong>
+            <span id="autoSubmitProgressPct" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--primary); font-weight:700;">0%</span>
+          </div>
+          <div class="rank-progress-track" style="margin-bottom:8px;">
+            <div class="rank-progress-fill" id="autoSubmitProgressFill" style="width:0%;"></div>
+          </div>
+          <div id="autoSubmitLog" style="max-height:160px; overflow-y:auto; font-size:0.74rem; line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text-soft); display:flex; flex-direction:column; gap:3px;"></div>
+        </div>
+
+        <div id="autoSubmitFeedback" class="hidden"></div>
+
+        <div class="top-row" style="justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button type="button" class="btn-ghost" id="cancelAutoSubmitModalBtn">닫기</button>
+          <button type="button" class="btn-danger hidden" id="stopAutoSubmitBtn">중지</button>
+          <button type="submit" class="btn-primary" id="runAutoSubmitBtn" disabled>자동 제출 실행</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
@@ -4878,6 +4908,15 @@
     const adminAutoSubmitForm = document.getElementById("adminAutoSubmitForm");
     const autoSubmitUserEmail = document.getElementById("autoSubmitUserEmail");
     const autoSubmitUserPassword = document.getElementById("autoSubmitUserPassword");
+    const issueAutoSubmitTokenBtn = document.getElementById("issueAutoSubmitTokenBtn");
+    const autoSubmitTokenStatusBadge = document.getElementById("autoSubmitTokenStatusBadge");
+    const autoSubmitTokenIssueFeedback = document.getElementById("autoSubmitTokenIssueFeedback");
+    const autoSubmitTokenBox = document.getElementById("autoSubmitTokenBox");
+    const autoSubmitIssuedUserInfo = document.getElementById("autoSubmitIssuedUserInfo");
+    const copyAutoSubmitTokenBtn = document.getElementById("copyAutoSubmitTokenBtn");
+    const autoSubmitIssuedTokenInput = document.getElementById("autoSubmitIssuedTokenInput");
+    const autoSubmitCopyTokenMsg = document.getElementById("autoSubmitCopyTokenMsg");
+    const autoSubmitStep2Badge = document.getElementById("autoSubmitStep2Badge");
     const autoSubmitDateRangeWrap = document.getElementById("autoSubmitDateRangeWrap");
     const autoSubmitDayRangeWrap = document.getElementById("autoSubmitDayRangeWrap");
     const autoSubmitStartDate = document.getElementById("autoSubmitStartDate");
@@ -4899,6 +4938,7 @@
     let autoSubmitRangeMode = "date";
     let autoSubmitRunning = false;
     let autoSubmitAbortRequested = false;
+    let autoSubmitIssuedAuth = null;
 
     function formatLocalYmd(dateObj) {
       const y = dateObj.getFullYear();
@@ -4917,6 +4957,32 @@
       const dt = new Date(y, m - 1, d);
       if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
       return dt;
+    }
+
+    function syncAutoSubmitIssuedTokenUI() {
+      const hasToken = Boolean(autoSubmitIssuedAuth && autoSubmitIssuedAuth.accessToken && autoSubmitIssuedAuth.userKey);
+      if (autoSubmitTokenStatusBadge) {
+        autoSubmitTokenStatusBadge.textContent = hasToken ? "발급 완료" : "미발급";
+        autoSubmitTokenStatusBadge.style.color = hasToken ? "var(--ok-text)" : "var(--muted)";
+      }
+      if (autoSubmitTokenBox) {
+        autoSubmitTokenBox.classList.toggle("hidden", !hasToken);
+      }
+      if (autoSubmitIssuedUserInfo) {
+        autoSubmitIssuedUserInfo.textContent = hasToken
+          ? ("✓ " + autoSubmitIssuedAuth.email + " (" + autoSubmitIssuedAuth.userKey + ")")
+          : "";
+      }
+      if (autoSubmitIssuedTokenInput) {
+        autoSubmitIssuedTokenInput.value = hasToken ? autoSubmitIssuedAuth.accessToken : "";
+      }
+      if (autoSubmitStep2Badge) {
+        autoSubmitStep2Badge.textContent = hasToken ? "실행 가능" : "1단계 토큰 발급 필요";
+        autoSubmitStep2Badge.style.color = hasToken ? "var(--ok-text)" : "var(--muted)";
+      }
+      if (runAutoSubmitBtn && !autoSubmitRunning) {
+        runAutoSubmitBtn.disabled = !hasToken;
+      }
     }
 
     function computeAutoSubmitTargets() {
@@ -4996,6 +5062,12 @@
       updateAutoSubmitRangeSummary();
     }
 
+    function showAutoSubmitTokenFeedback(type, msg) {
+      if (!autoSubmitTokenIssueFeedback) return;
+      autoSubmitTokenIssueFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
+      autoSubmitTokenIssueFeedback.textContent = msg;
+    }
+
     function showAutoSubmitFeedback(type, msg) {
       if (!autoSubmitFeedback) return;
       autoSubmitFeedback.className = "form-msg " + (type === "ok" ? "ok" : "err");
@@ -5011,6 +5083,53 @@
       autoSubmitLog.scrollTop = autoSubmitLog.scrollHeight;
     }
 
+    async function copyTextWithFallback(text, inputEl, msgEl, okMsg) {
+      if (!text) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch (e) {}
+
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch (e) {
+          copied = false;
+        }
+      }
+
+      if (copied) {
+        if (msgEl) {
+          msgEl.textContent = okMsg || "✓ 클립보드에 복사되었습니다.";
+          msgEl.style.color = "var(--ok-text)";
+          msgEl.classList.remove("hidden");
+          setTimeout(function () { msgEl.classList.add("hidden"); }, 2500);
+        }
+      } else {
+        if (inputEl) {
+          inputEl.focus();
+          inputEl.select();
+        }
+        if (msgEl) {
+          msgEl.textContent = "자동 복사가 차단되었습니다. 위 입력창에서 직접 복사해 주세요.";
+          msgEl.style.color = "var(--primary)";
+          msgEl.classList.remove("hidden");
+        }
+      }
+    }
+
     function openAdminAutoSubmitModal() {
       if (!isAdminUser() || !adminAutoSubmitModal) return;
       if (autoSubmitDateRangeWrap && autoSubmitStartDate && autoSubmitEndDate) {
@@ -5024,7 +5143,10 @@
           autoSubmitStartDate.value = formatLocalYmd(startDt);
         }
       }
+      if (autoSubmitTokenIssueFeedback) autoSubmitTokenIssueFeedback.className = "hidden";
+      if (autoSubmitCopyTokenMsg) autoSubmitCopyTokenMsg.classList.add("hidden");
       if (autoSubmitFeedback) autoSubmitFeedback.className = "hidden";
+      syncAutoSubmitIssuedTokenUI();
       updateAutoSubmitRangeSummary();
       adminAutoSubmitModal.classList.add("open");
     }
@@ -5053,6 +5175,89 @@
         }
       });
     }
+
+    if (issueAutoSubmitTokenBtn) {
+      issueAutoSubmitTokenBtn.addEventListener("click", async function () {
+        if (!isAdminUser()) {
+          showAutoSubmitTokenFeedback("err", "관리자 권한이 필요합니다.");
+          return;
+        }
+        if (autoSubmitRunning) return;
+
+        const email = autoSubmitUserEmail ? autoSubmitUserEmail.value.trim() : "";
+        const password = autoSubmitUserPassword ? autoSubmitUserPassword.value : "";
+        if (!email || !password) {
+          showAutoSubmitTokenFeedback("err", "대상 사용자 아이디(이메일)와 비밀번호를 모두 입력해 주세요.");
+          return;
+        }
+
+        if (autoSubmitTokenIssueFeedback) autoSubmitTokenIssueFeedback.className = "hidden";
+        if (autoSubmitCopyTokenMsg) autoSubmitCopyTokenMsg.classList.add("hidden");
+        issueAutoSubmitTokenBtn.disabled = true;
+        issueAutoSubmitTokenBtn.textContent = "발급 중...";
+        try {
+          const tokenData = await supabaseAuthRequest("/token?grant_type=password", {
+            method: "POST",
+            body: { email: email, password: password },
+          });
+          const accessToken = tokenData && tokenData.access_token ? tokenData.access_token : "";
+          const refreshToken = tokenData && tokenData.refresh_token ? tokenData.refresh_token : "";
+          const user = tokenData && tokenData.user ? tokenData.user : null;
+          if (!accessToken || !user || !user.id) {
+            throw new Error("대상 사용자 인증 토큰을 발급받지 못했습니다.");
+          }
+          autoSubmitIssuedAuth = {
+            email: user.email || email,
+            userId: user.id,
+            userKey: "sb_" + user.id,
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            issuedAt: Date.now(),
+          };
+          syncAutoSubmitIssuedTokenUI();
+          showAutoSubmitTokenFeedback("ok", "토큰이 발급되었습니다. 복사하거나 2단계 자동 제출을 실행하세요.");
+        } catch (err) {
+          autoSubmitIssuedAuth = null;
+          syncAutoSubmitIssuedTokenUI();
+          showAutoSubmitTokenFeedback("err", err.message || "토큰 발급에 실패했습니다.");
+        } finally {
+          issueAutoSubmitTokenBtn.disabled = false;
+          issueAutoSubmitTokenBtn.textContent = "🔑 토큰 발급";
+        }
+      });
+    }
+
+    if (copyAutoSubmitTokenBtn) {
+      copyAutoSubmitTokenBtn.addEventListener("click", function () {
+        if (!autoSubmitIssuedAuth || !autoSubmitIssuedAuth.accessToken) return;
+        copyTextWithFallback(
+          autoSubmitIssuedAuth.accessToken,
+          autoSubmitIssuedTokenInput,
+          autoSubmitCopyTokenMsg,
+          "✓ 사용자 JWT 토큰이 클립보드에 복사되었습니다."
+        );
+      });
+    }
+
+    [autoSubmitUserEmail, autoSubmitUserPassword].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("input", function () {
+        if (autoSubmitRunning) return;
+        if (autoSubmitIssuedAuth) {
+          autoSubmitIssuedAuth = null;
+          syncAutoSubmitIssuedTokenUI();
+        }
+        if (autoSubmitTokenIssueFeedback) autoSubmitTokenIssueFeedback.className = "hidden";
+      });
+      el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (issueAutoSubmitTokenBtn && !issueAutoSubmitTokenBtn.disabled) {
+            issueAutoSubmitTokenBtn.click();
+          }
+        }
+      });
+    });
 
     document.querySelectorAll("[data-autosubmit-range]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -5083,10 +5288,8 @@
         }
         if (autoSubmitRunning) return;
 
-        const email = autoSubmitUserEmail ? autoSubmitUserEmail.value.trim() : "";
-        const password = autoSubmitUserPassword ? autoSubmitUserPassword.value : "";
-        if (!email || !password) {
-          showAutoSubmitFeedback("err", "대상 사용자 아이디(이메일)와 비밀번호를 모두 입력해 주세요.");
+        if (!autoSubmitIssuedAuth || !autoSubmitIssuedAuth.accessToken || !autoSubmitIssuedAuth.userKey) {
+          showAutoSubmitFeedback("err", "먼저 1단계에서 대상 사용자의 토큰을 발급해 주세요.");
           return;
         }
 
@@ -5106,7 +5309,8 @@
         if (autoSubmitLog) autoSubmitLog.innerHTML = "";
         if (autoSubmitProgressFill) autoSubmitProgressFill.style.width = "0%";
         if (autoSubmitProgressPct) autoSubmitProgressPct.textContent = "0%";
-        if (autoSubmitProgressText) autoSubmitProgressText.textContent = "대상 계정 인증 중...";
+        if (autoSubmitProgressText) autoSubmitProgressText.textContent = "토큰 확인 및 실행 준비 중...";
+        if (issueAutoSubmitTokenBtn) issueAutoSubmitTokenBtn.disabled = true;
         if (runAutoSubmitBtn) {
           runAutoSubmitBtn.disabled = true;
           runAutoSubmitBtn.textContent = "실행 중...";
@@ -5118,20 +5322,9 @@
         }
 
         try {
-          appendAutoSubmitLog("🔐 [" + email + "] 로그인 인증 요청 중...", "var(--muted)");
-          const tokenData = await supabaseAuthRequest("/token?grant_type=password", {
-            method: "POST",
-            body: { email: email, password: password },
-          });
-          let targetAccessToken = tokenData && tokenData.access_token ? tokenData.access_token : "";
-          let targetRefreshToken = tokenData && tokenData.refresh_token ? tokenData.refresh_token : "";
-          let tokenIssuedAt = Date.now();
-          const targetUser = tokenData && tokenData.user ? tokenData.user : null;
-          if (!targetAccessToken || !targetUser || !targetUser.id) {
-            throw new Error("대상 사용자 인증 토큰을 발급받지 못했습니다.");
-          }
-          const targetUserKey = "sb_" + targetUser.id;
-          appendAutoSubmitLog("✓ 인증 완료 (" + targetUserKey + ")", "var(--ok-text)");
+          const targetUserId = autoSubmitIssuedAuth.userId;
+          const targetUserKey = autoSubmitIssuedAuth.userKey;
+          appendAutoSubmitLog("🔑 발급된 토큰 사용 (" + autoSubmitIssuedAuth.email + " · " + targetUserKey + ")", "var(--ok-text)");
 
           let submittedDays = 0;
           let skippedDays = 0;
@@ -5146,17 +5339,18 @@
               break;
             }
 
-            if (targetRefreshToken && Date.now() - tokenIssuedAt > 210000) {
+            if (autoSubmitIssuedAuth.refreshToken && Date.now() - autoSubmitIssuedAuth.issuedAt > 210000) {
               try {
                 const refreshed = await supabaseAuthRequest("/token?grant_type=refresh_token", {
                   method: "POST",
-                  body: { refresh_token: targetRefreshToken },
+                  body: { refresh_token: autoSubmitIssuedAuth.refreshToken },
                 });
                 if (refreshed && refreshed.access_token) {
-                  targetAccessToken = refreshed.access_token;
-                  if (refreshed.refresh_token) targetRefreshToken = refreshed.refresh_token;
-                  tokenIssuedAt = Date.now();
-                  appendAutoSubmitLog("🔄 대상 사용자 토큰 자동 갱신 완료", "var(--muted)");
+                  autoSubmitIssuedAuth.accessToken = refreshed.access_token;
+                  if (refreshed.refresh_token) autoSubmitIssuedAuth.refreshToken = refreshed.refresh_token;
+                  autoSubmitIssuedAuth.issuedAt = Date.now();
+                  syncAutoSubmitIssuedTokenUI();
+                  appendAutoSubmitLog("🔄 발급된 사용자 토큰 자동 갱신 완료", "var(--muted)");
                 }
               } catch (refreshErr) {
                 appendAutoSubmitLog("⚠️ 토큰 자동 갱신 실패: " + refreshErr.message, "var(--bad-text)");
@@ -5177,7 +5371,7 @@
 
               const qRes = await fetch(QUESTIONS_URL + "?" + qParams.toString(), {
                 cache: "no-store",
-                headers: { Authorization: "Bearer " + targetAccessToken },
+                headers: { Authorization: "Bearer " + autoSubmitIssuedAuth.accessToken },
               });
               if (!qRes.ok) throw new Error("문제 조회 실패 HTTP " + qRes.status);
               const qJson = await qRes.json();
@@ -5215,7 +5409,7 @@
                     method: "POST",
                     headers: {
                       "Content-Type": "application/json",
-                      Authorization: "Bearer " + targetAccessToken,
+                      Authorization: "Bearer " + autoSubmitIssuedAuth.accessToken,
                     },
                     body: JSON.stringify({
                       userKey: targetUserKey,
@@ -5267,21 +5461,22 @@
           showAutoSubmitFeedback(failedDays > 0 && submittedDays === 0 ? "err" : "ok", summaryMsg);
 
           if (typeof fetchRankLeaderboard === "function") fetchRankLeaderboard(true);
-          if (authSession && authSession.user && authSession.user.id === targetUser.id) {
+          if (authSession && authSession.user && authSession.user.id === targetUserId) {
             if (typeof fetchMyRank === "function") fetchMyRank(true);
             if (typeof loadBank === "function") loadBank();
           }
         } catch (err) {
-          if (autoSubmitProgressText) autoSubmitProgressText.textContent = "인증/실행 오류";
+          if (autoSubmitProgressText) autoSubmitProgressText.textContent = "실행 오류";
           appendAutoSubmitLog("❌ 오류: " + (err.message || "알 수 없는 오류"), "var(--bad-text)");
           showAutoSubmitFeedback("err", err.message || "자동 제출 실행 중 오류가 발생했습니다.");
         } finally {
           autoSubmitRunning = false;
           autoSubmitAbortRequested = false;
+          if (issueAutoSubmitTokenBtn) issueAutoSubmitTokenBtn.disabled = false;
           if (runAutoSubmitBtn) {
-            runAutoSubmitBtn.disabled = false;
             runAutoSubmitBtn.textContent = "자동 제출 실행";
           }
+          syncAutoSubmitIssuedTokenUI();
           if (stopAutoSubmitBtn) {
             stopAutoSubmitBtn.classList.add("hidden");
             stopAutoSubmitBtn.disabled = false;
