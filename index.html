@@ -3818,6 +3818,22 @@
             if (sourceLabel) sourceLabel.textContent = "내 관심 문제 " + bank.length + "문항";
           } else {
             bank = arr;
+            arr.forEach(function (q, idx) {
+              if (q && q.isSubmitted && (typeof q.selectedOptionIndex === "number" || typeof q.selectedIndex === "number")) {
+                const chosen = typeof q.selectedOptionIndex === "number" ? q.selectedOptionIndex : q.selectedIndex;
+                const storageKey = activeDay + "_" + (q.id ?? idx);
+                const legacyKey = activeDay + "_" + idx;
+                answered[storageKey] = chosen;
+                answered[legacyKey] = chosen;
+                submittedAnswers[storageKey] = chosen;
+                submittedAnswers[legacyKey] = chosen;
+                gradedQuestions[storageKey] = true;
+                gradedQuestions[legacyKey] = true;
+              }
+            });
+            writeStorage(ANS_KEY, answered);
+            writeStorage(SUBMITTED_KEY, submittedAnswers);
+            writeStorage(GRADED_KEY, gradedQuestions);
             if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " " + arr.length + "문항";
           }
         } else {
