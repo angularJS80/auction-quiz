@@ -24,6 +24,8 @@ export default function App() {
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [category, setCategory] = useState<"essential" | "anyone">("essential");
+  const [difficulty, setDifficulty] = useState<"rank" | "하" | "중" | "상">("rank");
   const session = useSupabaseSession();
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [view, setView] = useState<"quiz" | "rank">("quiz");
@@ -36,6 +38,8 @@ export default function App() {
   }, []);
   const { questions, setQuestions, loading } = useQuizQuestions({
     day,
+    category,
+    difficulty,
     session,
     userKey,
     onError: setError,
@@ -49,6 +53,7 @@ export default function App() {
     questions,
     selectedIndexes,
     day,
+    category,
     userKey,
     session,
     setQuestions,
@@ -83,8 +88,12 @@ export default function App() {
       <AppHeader
         view={view}
         day={day}
+        category={category}
+        difficulty={difficulty}
         onViewChange={setView}
         onDayChange={changeDay}
+        onCategoryChange={setCategory}
+        onDifficultyChange={setDifficulty}
       />
 
       <StatusAlerts error={error} notice={notice} />

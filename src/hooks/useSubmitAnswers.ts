@@ -7,6 +7,7 @@ type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   day: number;
+  category: "essential" | "anyone";
   userKey: string;
   session: Session | null;
   setQuestions: (questions: QuizQuestion[]) => void;
@@ -19,6 +20,7 @@ export function useSubmitAnswers({
   questions,
   selectedIndexes,
   day,
+  category,
   userKey,
   session,
   setQuestions,
@@ -61,7 +63,7 @@ export function useSubmitAnswers({
         body: JSON.stringify({
           userKey,
           day,
-          category: "all",
+            category,
           source: "web",
           answers,
         }),
@@ -74,10 +76,10 @@ export function useSubmitAnswers({
       setSelectedIndexes({});
 
       const params = new URLSearchParams({
+        category,
         day: String(day),
         limit: "5",
         matchRank: "false",
-        userKey,
       });
       const reloadData = await apiRequest<{ ok: boolean; questions?: QuizQuestion[]; error?: string }>(
         `/api/db/questions?${params}`,

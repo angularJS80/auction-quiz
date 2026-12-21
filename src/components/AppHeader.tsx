@@ -1,19 +1,29 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 type AppView = "quiz" | "rank";
+type QuizCategory = "essential" | "anyone";
+type QuizDifficulty = "rank" | "하" | "중" | "상";
 
 type AppHeaderProps = {
   view: AppView;
   day: number;
+  category: QuizCategory;
+  difficulty: QuizDifficulty;
   onViewChange: (view: AppView) => void;
   onDayChange: (day: number) => void;
+  onCategoryChange: (category: QuizCategory) => void;
+  onDifficultyChange: (difficulty: QuizDifficulty) => void;
 };
 
 export function AppHeader({
   view,
   day,
+  category,
+  difficulty,
   onViewChange,
   onDayChange,
+  onCategoryChange,
+  onDifficultyChange,
 }: AppHeaderProps) {
   return (
     <header className="topbar">
@@ -27,25 +37,40 @@ export function AppHeader({
           <button type="button" className={view === "rank" ? "active" : ""} onClick={() => onViewChange("rank")}>랭킹</button>
         </nav>
         {view === "quiz" && (
-          <div className="day-picker" aria-label="퀴즈 일차 선택">
-            <button type="button" onClick={() => onDayChange(day - 1)} disabled={day === 1} aria-label="이전 일차">
-              <ChevronLeft size={18} />
-            </button>
-            <label>
-              <span>일차</span>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={day}
-                onChange={(event) => onDayChange(Number(event.target.value) || 1)}
-              />
-              <strong>/ 365</strong>
+          <>
+            <div className="category-tabs" aria-label="문제 분류">
+              <button type="button" className={category === "essential" ? "active" : ""} onClick={() => onCategoryChange("essential")}>필수 문제</button>
+              <button type="button" className={category === "anyone" ? "active" : ""} onClick={() => onCategoryChange("anyone")}>누구나 문제</button>
+            </div>
+            <label className="difficulty-picker" aria-label="난이도 선택">
+              <span>난이도</span>
+              <select value={difficulty} onChange={(event) => onDifficultyChange(event.target.value as QuizDifficulty)}>
+                <option value="rank">랭크 맞춤</option>
+                <option value="하">하</option>
+                <option value="중">중</option>
+                <option value="상">상</option>
+              </select>
             </label>
-            <button type="button" onClick={() => onDayChange(day + 1)} disabled={day === 365} aria-label="다음 일차">
-              <ChevronRight size={18} />
-            </button>
-          </div>
+            <div className="day-picker" aria-label="퀴즈 일차 선택">
+              <button type="button" onClick={() => onDayChange(day - 1)} disabled={day === 1} aria-label="이전 일차">
+                <ChevronLeft size={18} />
+              </button>
+              <label>
+                <span>일차</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={day}
+                  onChange={(event) => onDayChange(Number(event.target.value) || 1)}
+                />
+                <strong>/ 365</strong>
+              </label>
+              <button type="button" onClick={() => onDayChange(day + 1)} disabled={day === 365} aria-label="다음 일차">
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          </>
         )}
       </div>
     </header>

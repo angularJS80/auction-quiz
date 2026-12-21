@@ -55,6 +55,50 @@ button {
   gap: 12px;
 }
 
+.category-tabs {
+  display: flex;
+  padding: 4px;
+  background: #f2f4f7;
+  border-radius: 10px;
+}
+
+.category-tabs button {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #667085;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.category-tabs button.active {
+  color: #344054;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 12%);
+}
+
+.difficulty-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #667085;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.difficulty-picker select {
+  height: 36px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #e3e6ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  font-weight: 700;
+}
+
 .view-tabs {
   display: flex;
   padding: 4px;
