@@ -3829,11 +3829,33 @@
                 submittedAnswers[legacyKey] = chosen;
                 gradedQuestions[storageKey] = true;
                 gradedQuestions[legacyKey] = true;
+
+                if (q.submissionIsCorrect === false) {
+                  const options = Array.isArray(q.options) ? q.options : [];
+                  const pickedText = options[chosen] !== undefined ? String(options[chosen]) : "";
+                  const correctText = options[q.answer] !== undefined ? String(options[q.answer]) : "";
+                  const existingIdx = wrongNotes.findIndex(function (w) { return w.day === activeDay && w.no === (q.no ?? (idx + 1)); });
+                  const noteRecord = {
+                    day: activeDay,
+                    no: q.no ?? (idx + 1),
+                    q: q.q,
+                    picked: pickedText,
+                    ans: correctText,
+                    ex: q.explain,
+                  };
+                  if (existingIdx === -1) {
+                    wrongNotes.push(noteRecord);
+                  } else {
+                    wrongNotes[existingIdx] = noteRecord;
+                  }
+                }
               }
             });
             writeStorage(ANS_KEY, answered);
             writeStorage(SUBMITTED_KEY, submittedAnswers);
             writeStorage(GRADED_KEY, gradedQuestions);
+            writeStorage(WRONG_KEY, wrongNotes);
+            renderWrong();
             if (sourceLabel) sourceLabel.textContent = (catNames[quizCategory] || "전체") + " " + arr.length + "문항";
           }
         } else {
