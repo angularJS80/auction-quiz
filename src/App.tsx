@@ -70,11 +70,23 @@ export default function App() {
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
   useEffect(() => {
-    if (!session?.access_token) return;
+    if (!session?.access_token) {
+      try {
+        const localFavorites = JSON.parse(localStorage.getItem(`auction_365_favs_${anonymousUserKey}`) || "[]");
+        if (Array.isArray(localFavorites)) setFavoriteIds(localFavorites.map(String));
+      } catch {
+        setFavoriteIds([]);
+      }
+      return;
+    }
     void apiRequest<{ favoriteIds?: string[] }>("/api/favorites", {
       headers: { Authorization: `Bearer ${session.access_token}` },
-    }).then((data) => setFavoriteIds((data.favoriteIds ?? []).map(String))).catch(() => {});
-  }, [session?.access_token]);
+    }).then((data) => {
+      const ids = (data.favoriteIds ?? []).map(String);
+      setFavoriteIds(ids);
+      localStorage.setItem(`auction_365_favs_${session.user.id}`, JSON.stringify(ids));
+    }).catch(() => {});
+  }, [session?.access_token, anonymousUserKey]);
 
   useEffect(() => {
     void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
@@ -85,7 +97,14 @@ export default function App() {
     setFavoriteIds((current) =>
       shouldFavorite ? [...current, questionId] : current.filter((id) => id !== questionId),
     );
-    if (!session?.access_token) return;
+    const ownerKey = session?.user.id || anonymousUserKey;
+    const nextIds = shouldFavorite
+      ? Array.from(new Set([...favoriteIds, questionId]))
+      : favoriteIds.filter((id) => id !== questionId);
+    localStorage.setItem(`auction_365_favs_${ownerKey}`, JSON.stringify(nextIds));
+    if (!session?.access_token) {
+      return;
+    }
     try {
       await apiRequest<{ ok?: boolean }>(`/api/questions/${encodeURIComponent(questionId)}/favorite`, {
         method: "POST",
