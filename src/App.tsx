@@ -37,7 +37,8 @@ export default function App() {
     return saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상" ? saved : "rank";
   });
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
-  const [quizReloadKey, setQuizReloadKey] = useState(0);
+  const [quizReloadKey] = useState(0);
+  const [quizResetSignal, setQuizResetSignal] = useState(0);
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
   const [rankMe, setRankMe] = useState<{
     totalPoints?: number;
@@ -301,6 +302,14 @@ export default function App() {
       const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
       const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
       const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+      questions.forEach((question, index) => {
+        const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+        const legacyKey = `${day}_${index}`;
+        [answers, submitted, graded].forEach((records) => {
+          delete records[storageKey];
+          if (category !== "favorites") delete records[legacyKey];
+        });
+      });
       [answers, submitted, graded].forEach((records) => {
         Object.keys(records).forEach((key) => {
           if (category === "favorites" ? key.startsWith("fav_") : (key === String(day) || key.startsWith(`${day}_`))) {
@@ -312,9 +321,18 @@ export default function App() {
       localStorage.setItem("auction_365_submitted_daily5_v1", JSON.stringify(submitted));
       localStorage.setItem("auction_365_graded_daily5_v1", JSON.stringify(graded));
     } catch {
-      // Reload the questions even if legacy records are malformed.
+      // Proceed with resetting UI state even if storage records are malformed.
     }
-    setQuizReloadKey((current) => current + 1);
+    setQuestions((current) =>
+      current.map((question) => ({
+        ...question,
+        isSubmitted: false,
+        selectedOptionIndex: undefined,
+        selectedOption: undefined,
+        submissionIsCorrect: undefined,
+      })),
+    );
+    setQuizResetSignal((current) => current + 1);
   }
 
   useEffect(() => {
@@ -395,6 +413,7 @@ export default function App() {
             accessToken={session?.access_token}
             onOpenComments={(question) => void openComments(question)}
             onSwitchCategory={(nextCat) => setCategory(nextCat)}
+            resetSignal={quizResetSignal}
           />
         )}
       </main>

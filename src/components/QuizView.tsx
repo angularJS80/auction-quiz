@@ -32,6 +32,7 @@ type QuizViewProps = {
   accessToken?: string;
   onOpenComments: (question: QuizQuestion) => void;
   onSwitchCategory: (category: "essential" | "anyone") => void;
+  resetSignal?: number;
 };
 
 export function QuizView({
@@ -53,6 +54,7 @@ export function QuizView({
   accessToken,
   onOpenComments,
   onSwitchCategory,
+  resetSignal,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -63,7 +65,7 @@ export function QuizView({
   useEffect(() => {
     setCurrentIndex(0);
     setFlipped(false);
-  }, [day, category, questions.length]);
+  }, [day, category, questions.length, resetSignal]);
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];

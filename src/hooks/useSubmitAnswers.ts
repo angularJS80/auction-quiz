@@ -160,7 +160,32 @@ export function useSubmitAnswers({
             `/api/db/questions?${params}`,
             { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
           );
-          if (reloadData.ok) setQuestions(reloadData.questions ?? []);
+          if (reloadData.ok && Array.isArray(reloadData.questions)) {
+            const reloadedById = new Map(reloadData.questions.map((item) => [String(item.id), item]));
+            setQuestions(questions.map((question) => {
+              const reloaded = reloadedById.get(String(question.id));
+              const answer = answers.find((item) => item.questionId === question.id);
+              const resolvedAnswer = typeof reloaded?.answer === "number" ? reloaded.answer : question.answer;
+              const mergedBase = reloaded
+                ? {
+                  ...question,
+                  answer: resolvedAnswer,
+                  explain: reloaded.explain ?? question.explain,
+                  studyInfo: reloaded.studyInfo ?? question.studyInfo,
+                }
+                : question;
+              if (!answer || typeof answer.selectedIndex !== "number") {
+                return mergedBase;
+              }
+              return {
+                ...mergedBase,
+                isSubmitted: true,
+                selectedOptionIndex: answer.selectedIndex,
+                selectedOption: mergedBase.options[answer.selectedIndex],
+                submissionIsCorrect: answer.selectedIndex === resolvedAnswer,
+              };
+            }));
+          }
         } catch {
           // Wrong-note and grading state should still be updated if reload fails.
         }
