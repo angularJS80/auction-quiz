@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest } from "../api";
+import { GlossaryLoupe } from "./GlossaryLoupe";
 
 const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
   [1, 60],
@@ -378,7 +379,7 @@ export function QuizView({
 
       <div className={`study-flip-wrap${flipped ? " is-flipped" : ""}`}>
         <div className="study-flip-inner">
-          <article className="q-card study-face study-face-front">
+          <article className="q-card study-face study-face-front" aria-hidden={flipped}>
             <div className="q-card-meta-row">
               {daySelectControl}
               <button
@@ -444,11 +445,11 @@ export function QuizView({
             <div className="q-meta-subline">
               <span>진행률 {progressPct}%</span>
               {question.topic && (
-                <span className="topic-badge">🏠 {question.topic}</span>
+                <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
               )}
             </div>
 
-            <h2 className="q-text">{question.q}</h2>
+            <h2 className="q-text" data-glossary-text="true">{question.q}</h2>
 
             <div className="options-list">
               {question.options.map((option, optionIndex) => {
@@ -472,7 +473,7 @@ export function QuizView({
                     disabled={question.isSubmitted}
                   >
                     <span className="opt-idx">{optionIndex + 1}</span>
-                    <span className="opt-label">{option}</span>
+                    <span className="opt-label" data-glossary-text="true">{option}</span>
                     {isCorrect && <CheckCircle2 className="opt-ok-icon" size={16} />}
                   </button>
                 );
@@ -495,9 +496,11 @@ export function QuizView({
                   )}
                 </div>
                 {typeof correctIndex === "number" && (
-                  <p className="answer-review-text">{question.options[correctIndex]}</p>
+                  <p className="answer-review-text" data-glossary-text="true">{question.options[correctIndex]}</p>
                 )}
-                {question.explain && <p className="answer-review-explain">{question.explain}</p>}
+                {question.explain && (
+                  <p className="answer-review-explain" data-glossary-text="true">{question.explain}</p>
+                )}
               </div>
             )}
           </article>
@@ -521,7 +524,7 @@ export function QuizView({
 
             <div className="study-back-q-ref">
               <span className="study-back-q-ref-label">관련 문제</span>
-              {question.q}
+              <span data-glossary-text="true">{question.q}</span>
             </div>
 
             <div className="study-info-box">
@@ -562,7 +565,7 @@ export function QuizView({
                     </div>
                   ) : null}
                   {currentStudyInfo ? (
-                    <p className="study-info-text">{currentStudyInfo}</p>
+                    <p className="study-info-text" data-glossary-text="true">{currentStudyInfo}</p>
                   ) : !currentStudyError ? (
                     <div className="study-empty-action">
                       <p className="study-info-empty">등록된 학습 정보가 없습니다.</p>
@@ -674,6 +677,10 @@ export function QuizView({
         )}
       </footer>
       {dayPickerModal}
+      <GlossaryLoupe
+        context={`${question.topic ? `[${question.topic}] ` : ""}${question.q}`}
+        enabled={!loading && !dayPickerOpen && Boolean(question)}
+      />
     </div>
   );
 }
