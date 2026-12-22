@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   MessageSquare,
   Pencil,
+  RotateCcw,
   Star,
 } from "lucide-react";
 import type { QuizQuestion } from "../types";
@@ -117,6 +118,19 @@ export function QuizView({
     }
   }
 
+  const nextDay = day < 365 ? day + 1 : 1;
+
+  function scrollToTop() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goToNextDay() {
+    setFlipped(false);
+    setCurrentIndex(0);
+    onDayChange(nextDay);
+    scrollToTop();
+  }
+
   const daySelectControl = category === "essential" && (
     <div
       className={`day-select-wrap${isToday ? " is-today" : ""}`}
@@ -164,9 +178,13 @@ export function QuizView({
               ? "아직 관심 문제로 체크한 문항이 없습니다."
               : "표시할 문제가 없습니다.")}
         </p>
-        {category === "favorites" && (
+        {category === "favorites" ? (
           <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
             필수 문제 풀기
+          </button>
+        ) : (
+          <button type="button" className="btn-primary" onClick={goToNextDay}>
+            다음 일차 (D{nextDay}) →
           </button>
         )}
       </section>
@@ -384,6 +402,7 @@ export function QuizView({
           onClick={() => {
             setFlipped(false);
             setCurrentIndex((prev) => Math.max(0, prev - 1));
+            scrollToTop();
           }}
         >
           <ChevronLeft size={16} aria-hidden="true" />
@@ -397,6 +416,7 @@ export function QuizView({
             onClick={() => {
               setFlipped(false);
               setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));
+              scrollToTop();
             }}
           >
             <span>다음 문제</span>
@@ -407,14 +427,32 @@ export function QuizView({
             type="button"
             className="nav-next-btn"
             disabled={submitting}
-            onClick={onSubmit}
+            onClick={() => {
+              onSubmit();
+              scrollToTop();
+            }}
           >
             {submitting ? <LoaderCircle className="spin" size={16} /> : null}
             <span>답안 제출 ({answeredTotal}/{questions.length})</span>
           </button>
+        ) : category === "favorites" ? (
+          <button
+            type="button"
+            className="nav-next-btn"
+            disabled={questions.length <= 1}
+            onClick={() => {
+              setFlipped(false);
+              setCurrentIndex(0);
+              scrollToTop();
+            }}
+          >
+            {questions.length > 1 ? <RotateCcw size={15} aria-hidden="true" /> : null}
+            <span>{questions.length > 1 ? "처음으로" : "채점 완료"}</span>
+          </button>
         ) : (
-          <button type="button" className="nav-next-btn" disabled={allSubmitted}>
-            <span>채점 완료</span>
+          <button type="button" className="nav-next-btn" onClick={goToNextDay}>
+            <span>다음 Day로 이동 (D{nextDay})</span>
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         )}
       </footer>
