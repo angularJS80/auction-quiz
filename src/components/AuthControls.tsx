@@ -227,7 +227,7 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
   }
 
   const displayName = session
-    ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "계정")
+    ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "계정")
     : "";
 
   return (
@@ -264,7 +264,6 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
 
             {session && !recoverySet ? (
               <div className="auth-form-stack">
-                <p className="auth-account-email">{session.user.email || displayName}</p>
                 <form className="auth-form-stack" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
                   <label className="field-label">
                     닉네임

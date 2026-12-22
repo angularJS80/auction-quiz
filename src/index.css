@@ -1417,12 +1417,6 @@ button {
   gap: 10px;
 }
 
-.auth-account-email {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-
 .field-label {
   display: grid;
   gap: 5px;
