@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, RotateCcw, Trophy } from "lucide-react";
+import { LoaderCircle, RotateCcw, Shield, Trophy } from "lucide-react";
 import type { LeaderboardUser } from "../types";
 
 type RankViewProps = {
@@ -24,14 +24,17 @@ export function RankView({
   myRank,
 }: RankViewProps) {
   const [confirmUserKey, setConfirmUserKey] = useState<string | null>(null);
+
   return (
     <section className="rank-page">
-      <div className="rank-heading">
-        <div>
-          <p className="rank-eyebrow"><Trophy size={16} /> 전체 랭킹</p>
-          <h2>사용자 활동 관리</h2>
-        </div>
+      <div className="page-head-card rank-heading">
+        <p className="rank-eyebrow">
+          <Trophy size={15} aria-hidden="true" />
+          <span>전체 랭킹</span>
+        </p>
+        <h2>{isAdmin ? "사용자 활동 관리" : "랭크 · 활동 현황"}</h2>
       </div>
+
       {rules && (() => {
         const tierList = Array.isArray((rules as { tiers?: unknown[] }).tiers)
           ? ((rules as { tiers: Array<{ key?: string; label?: string; minPoints?: number; maxPoints?: number | null }> }).tiers)
@@ -72,68 +75,109 @@ export function RankView({
           </details>
         );
       })()}
+
       {myRank && (
-        <section className="rank-my-summary">
-          <strong>내 순위 {myRank.position ?? "-"}</strong>
-          <span>{myRank.displayName || "나"} · {myRank.totalPoints ?? 0}P</span>
+        <section className="rank-my-summary" aria-label="내 순위 요약">
+          <div className="rank-my-left">
+            <span className="rank-my-emblem" aria-hidden="true">
+              <Shield size={18} strokeWidth={2.2} />
+            </span>
+            <div className="rank-my-info">
+              <strong>내 순위 {myRank.position ? `${myRank.position}위` : "-"}</strong>
+              <span>{myRank.displayName || "나"} · {myRank.tier?.label || myRank.tier?.key || "Lv1"}</span>
+            </div>
+          </div>
+          <div className="rank-my-pts">
+            <strong>{(myRank.totalPoints ?? 0).toLocaleString("ko-KR")}P</strong>
+            <span>정답률 {myRank.accuracyRate ?? 0}%</span>
+          </div>
         </section>
       )}
 
       {loading ? (
-        <section className="loading">
-          <LoaderCircle className="spin" size={28} />
+        <section className="q-card loading-card">
+          <LoaderCircle className="spin" size={26} />
           <p>랭킹을 불러오는 중...</p>
         </section>
       ) : (
         <div className="rank-list">
-          {users.map((user) => (
-            <article className="rank-row" key={user.userKey}>
-              <strong className="rank-position">{user.position}</strong>
-              <div className="rank-user">
-                <strong>{user.displayName || user.userKey}</strong>
-                <span>{user.tier?.label || user.tier?.key || "티어 없음"}</span>
-              </div>
-              <div className="rank-stat"><strong>{user.totalPoints ?? 0}P</strong><span>누적 점수</span></div>
-              <div className="rank-stat"><strong>{user.totalAnswered ?? 0}</strong><span>답변 수</span></div>
-              <div className="rank-stat"><strong>{user.accuracyRate ?? 0}%</strong><span>정답률</span></div>
-              {isAdmin && user.userKey !== currentUserId && (
-                confirmUserKey === user.userKey ? (
-                  <span className="inline-confirm">
-                    <button
-                      type="button"
-                      className="danger-btn"
-                      onClick={() => {
-                        setConfirmUserKey(null);
-                        onResetUser(user.userKey);
-                      }}
-                      disabled={resettingUserKey === user.userKey}
-                    >
-                      초기화 확인
-                    </button>
-                    <button
-                      type="button"
-                      className="auth-button"
-                      onClick={() => setConfirmUserKey(null)}
-                    >
-                      취소
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="reset-user"
-                    onClick={() => setConfirmUserKey(user.userKey)}
-                    disabled={resettingUserKey === user.userKey}
-                  >
-                    {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
-                    활동 초기화
-                  </button>
-                )
-              )}
-            </article>
-          ))}
+          {users.map((user) => {
+            const pos = user.position ?? 0;
+            const posClass = pos === 1 ? " is-gold" : pos === 2 ? " is-silver" : pos === 3 ? " is-bronze" : "";
+            const isSelf = user.userKey === currentUserId;
+            return (
+              <article className={`rank-row${isSelf ? " is-self" : ""}`} key={user.userKey}>
+                <div className="rank-row-top">
+                  <strong className={`rank-position${posClass}`}>{user.position ?? "-"}</strong>
+                  <div className="rank-user">
+                    <strong>
+                      {user.displayName || user.userKey}
+                      {isSelf && <span className="rank-self-badge">나</span>}
+                    </strong>
+                    <span>{user.tier?.label || user.tier?.key || "티어 없음"}</span>
+                  </div>
+                  {isAdmin && !isSelf && (
+                    confirmUserKey === user.userKey ? (
+                      <span className="inline-confirm">
+                        <button
+                          type="button"
+                          className="danger-btn"
+                          onClick={() => {
+                            setConfirmUserKey(null);
+                            onResetUser(user.userKey);
+                          }}
+                          disabled={resettingUserKey === user.userKey}
+                        >
+                          초기화 확인
+                        </button>
+                        <button
+                          type="button"
+                          className="auth-button"
+                          onClick={() => setConfirmUserKey(null)}
+                        >
+                          취소
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="reset-user"
+                        onClick={() => setConfirmUserKey(user.userKey)}
+                        disabled={resettingUserKey === user.userKey}
+                        title="이 사용자의 활동 초기화"
+                      >
+                        {resettingUserKey === user.userKey ? (
+                          <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                        ) : (
+                          <RotateCcw size={13} aria-hidden="true" />
+                        )}
+                        <span>초기화</span>
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <div className="rank-stats-grid">
+                  <div className="rank-stat">
+                    <strong className="is-accent">{(user.totalPoints ?? 0).toLocaleString("ko-KR")}P</strong>
+                    <span>누적 점수</span>
+                  </div>
+                  <div className="rank-stat">
+                    <strong>{(user.totalAnswered ?? 0).toLocaleString("ko-KR")}</strong>
+                    <span>답변 수</span>
+                  </div>
+                  <div className="rank-stat">
+                    <strong>{user.accuracyRate ?? 0}%</strong>
+                    <span>정답률</span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
           {!users.length && (
-            <section className="empty"><p>표시할 랭킹 사용자가 없습니다.</p></section>
+            <section className="q-card empty-card">
+              <p className="empty-card-msg">표시할 랭킹 사용자가 없습니다.</p>
+            </section>
           )}
         </div>
       )}
