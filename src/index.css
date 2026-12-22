@@ -1590,8 +1590,18 @@ button {
   filter: brightness(0.95);
 }
 
+.auth-controls {
+  display: inline-flex;
+  align-items: center;
+}
+
 .oauth-btn:disabled {
   opacity: 0.6;
+  cursor: wait;
+}
+
+.oauth-btn.is-connecting {
+  opacity: 1;
   cursor: wait;
 }
 
@@ -1683,6 +1693,55 @@ button {
 
 .logout-btn {
   margin-top: 6px;
+}
+
+.auth-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(4px);
+}
+
+.auth-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 230px;
+  max-width: 90vw;
+  padding: 24px 28px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--modal-shadow);
+  text-align: center;
+}
+
+.auth-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--primary-soft);
+  border-top-color: var(--primary);
+  animation: spin 0.75s linear infinite;
+}
+
+.auth-loading-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.auth-loading-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 /* Menu Drawer */

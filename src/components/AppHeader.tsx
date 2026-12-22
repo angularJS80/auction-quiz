@@ -33,6 +33,7 @@ type AppHeaderProps = {
     tier?: { label?: string; key?: string };
   } | null;
   fcm?: MenuFcmState;
+  authSyncing?: boolean;
 };
 
 export function AppHeader({
@@ -51,6 +52,7 @@ export function AppHeader({
   onResetDay,
   rankMe,
   fcm,
+  authSyncing,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
@@ -79,6 +81,7 @@ export function AppHeader({
             needsNickname={needsNickname}
             onNicknameUpdated={onNicknameUpdated}
             fcmToken={fcm?.fcmToken}
+            authSyncing={authSyncing}
           />
           <MenuDrawer
             view={view}

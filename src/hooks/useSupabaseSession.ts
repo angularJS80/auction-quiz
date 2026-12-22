@@ -13,11 +13,19 @@ export const supabase: SupabaseClient | null =
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
-export function useSupabaseSession(): Session | null {
+export function useSupabaseAuth(): { session: Session | null; authSyncing: boolean } {
   const [session, setSession] = useState<Session | null>(null);
+  const [authSyncing, setAuthSyncing] = useState(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    return Boolean(searchParams.get("code") || hashParams.get("access_token"));
+  });
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthSyncing(false);
+      return;
+    }
     const client = supabase;
 
     let disposed = false;
@@ -28,35 +36,39 @@ export function useSupabaseSession(): Session | null {
       const hashAccessToken = hashParams.get("access_token");
       const hashRefreshToken = hashParams.get("refresh_token");
 
-      if (authCode) {
-        await client.auth.exchangeCodeForSession(authCode);
-      } else if (hashAccessToken) {
-        await client.auth.setSession({
-          access_token: hashAccessToken,
-          refresh_token: hashRefreshToken || "",
-        });
-      }
+      try {
+        if (authCode) {
+          await client.auth.exchangeCodeForSession(authCode);
+        } else if (hashAccessToken) {
+          await client.auth.setSession({
+            access_token: hashAccessToken,
+            refresh_token: hashRefreshToken || "",
+          });
+        }
 
-      if (authCode || hashAccessToken) {
-        const cleanSearch = new URLSearchParams(window.location.search);
-        cleanSearch.delete("code");
-        cleanSearch.delete("error");
-        cleanSearch.delete("error_code");
-        cleanSearch.delete("error_description");
-        const search = cleanSearch.toString();
-        const cleanHash = hashAccessToken ? "" : window.location.hash;
-        window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}${cleanHash}`);
-      }
+        if (authCode || hashAccessToken) {
+          const cleanSearch = new URLSearchParams(window.location.search);
+          cleanSearch.delete("code");
+          cleanSearch.delete("error");
+          cleanSearch.delete("error_code");
+          cleanSearch.delete("error_description");
+          const search = cleanSearch.toString();
+          const cleanHash = hashAccessToken ? "" : window.location.hash;
+          window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}${cleanHash}`);
+        }
 
-      const { data } = await client.auth.getSession();
-      if (disposed) return;
-      if (data.session) {
-        setSession(data.session);
-        try {
-          localStorage.removeItem("auction_quiz_auth_session_v1");
-          sessionStorage.removeItem("auction_quiz_auth_session_v1");
-        } catch {}
-        return;
+        const { data } = await client.auth.getSession();
+        if (disposed) return;
+        if (data.session) {
+          setSession(data.session);
+          try {
+            localStorage.removeItem("auction_quiz_auth_session_v1");
+            sessionStorage.removeItem("auction_quiz_auth_session_v1");
+          } catch {}
+          return;
+        }
+      } finally {
+        if (!disposed) setAuthSyncing(false);
       }
 
       for (const storage of [localStorage, sessionStorage]) {
@@ -100,5 +112,5 @@ export function useSupabaseSession(): Session | null {
     };
   }, []);
 
-  return session;
+  return { session, authSyncing };
 }

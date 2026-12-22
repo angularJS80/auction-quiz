@@ -15,7 +15,7 @@ import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
 import { apiRequest } from "./api";
-import { useSupabaseSession } from "./hooks/useSupabaseSession";
+import { useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
@@ -75,7 +75,7 @@ export default function App() {
     }
   });
   const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
-  const session = useSupabaseSession();
+  const { session, authSyncing } = useSupabaseAuth();
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "create">("quiz");
@@ -385,6 +385,7 @@ export default function App() {
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         fcm={fcm}
+        authSyncing={authSyncing}
       />
 
       <main className="app-content">
