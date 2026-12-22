@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { LoaderCircle, RotateCcw, Trophy } from "lucide-react";
 import type { LeaderboardUser } from "../types";
 
@@ -22,6 +23,7 @@ export function RankView({
   rules,
   myRank,
 }: RankViewProps) {
+  const [confirmUserKey, setConfirmUserKey] = useState<string | null>(null);
   return (
     <section className="rank-page">
       <div className="rank-heading">
@@ -95,15 +97,38 @@ export function RankView({
               <div className="rank-stat"><strong>{user.totalAnswered ?? 0}</strong><span>답변 수</span></div>
               <div className="rank-stat"><strong>{user.accuracyRate ?? 0}%</strong><span>정답률</span></div>
               {isAdmin && user.userKey !== currentUserId && (
-                <button
-                  type="button"
-                  className="reset-user"
-                  onClick={() => onResetUser(user.userKey)}
-                  disabled={resettingUserKey === user.userKey}
-                >
-                  {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
-                  활동 초기화
-                </button>
+                confirmUserKey === user.userKey ? (
+                  <span className="inline-confirm">
+                    <button
+                      type="button"
+                      className="danger-btn"
+                      onClick={() => {
+                        setConfirmUserKey(null);
+                        onResetUser(user.userKey);
+                      }}
+                      disabled={resettingUserKey === user.userKey}
+                    >
+                      초기화 확인
+                    </button>
+                    <button
+                      type="button"
+                      className="auth-button"
+                      onClick={() => setConfirmUserKey(null)}
+                    >
+                      취소
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="reset-user"
+                    onClick={() => setConfirmUserKey(user.userKey)}
+                    disabled={resettingUserKey === user.userKey}
+                  >
+                    {resettingUserKey === user.userKey ? <LoaderCircle className="spin" size={16} /> : <RotateCcw size={16} />}
+                    활동 초기화
+                  </button>
+                )
               )}
             </article>
           ))}

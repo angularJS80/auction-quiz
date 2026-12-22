@@ -22,7 +22,6 @@ export function useResetUserActivity({
       onError("관리자 인증 토큰을 입력해 주세요.");
       return;
     }
-    if (!window.confirm("이 사용자의 모든 활동을 회원가입 직후 상태로 초기화할까요?")) return;
 
     setResettingUserKey(targetUserKey);
     onError("");

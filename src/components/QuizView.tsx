@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, FileText, LoaderCircle } from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest } from "../api";
@@ -26,6 +26,12 @@ function StudyPanel({ question, accessToken, isAdmin }: { question: QuizQuestion
   const [info, setInfo] = useState(question.studyInfo || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (question.studyInfo) {
+      setInfo(question.studyInfo);
+    }
+  }, [question.studyInfo]);
 
   async function generate(force = false) {
     setLoading(true);

@@ -301,7 +301,6 @@ export default function App() {
   }
 
   function resetDay() {
-    if (!window.confirm(`${day}일차를 다시 풀겠습니까?`)) return;
     setSelectedIndexes({});
     setNotice("");
     setError("");
