@@ -23,6 +23,11 @@ import {
 } from "./admin/StudyAutoConfigSection";
 import { ShuffleAnswersSection } from "./admin/ShuffleAnswersSection";
 import { AdminAutoSubmitSection } from "./admin/AdminAutoSubmitSection";
+import {
+  GlossaryAutoConfigSection,
+  type GlossaryAutoConfigData,
+  type GlossaryAutoStats,
+} from "./admin/GlossaryAutoConfigSection";
 
 type AdminViewProps = { accessToken?: string };
 
@@ -69,13 +74,16 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [studyAutoConfig, setStudyAutoConfig] = useState<StudyAutoConfigData>({});
   const [studyAutoStats, setStudyAutoStats] = useState<StudyAutoStats | null>(null);
   const [studyAutoKey, setStudyAutoKey] = useState(0);
+  const [glossaryAutoConfig, setGlossaryAutoConfig] = useState<GlossaryAutoConfigData>({});
+  const [glossaryAutoStats, setGlossaryAutoStats] = useState<GlossaryAutoStats | null>(null);
+  const [glossaryAutoKey, setGlossaryAutoKey] = useState(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statsSearch, setStatsSearch] = useState("");
   const [statsTopic, setStatsTopic] = useState("");
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
-  const [activeTool, setActiveTool] = useState<null | "ai" | "ai-auto" | "study-auto" | "shuffle" | "auto-submit">(null);
+  const [activeTool, setActiveTool] = useState<null | "ai" | "ai-auto" | "study-auto" | "glossary-auto" | "shuffle" | "auto-submit">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,6 +173,29 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
+  async function loadGlossaryAutoConfig() {
+    if (!accessToken) return;
+    try {
+      const data = await apiRequest<{
+        enabled?: boolean;
+        intervalMinutes?: number;
+        config?: GlossaryAutoConfigData;
+        stats?: GlossaryAutoStats | null;
+      }>("/api/admin/glossary/auto-config", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const nextCfg = data.config ?? {
+        enabled: data.enabled ?? false,
+        intervalMinutes: data.intervalMinutes ?? 60,
+      };
+      setGlossaryAutoConfig(nextCfg);
+      setGlossaryAutoStats(data.stats ?? null);
+      setGlossaryAutoKey((current) => current + 1);
+    } catch {
+      // Older API deployments may not expose this optional endpoint.
+    }
+  }
+
   async function loadStats() {
     if (!accessToken) return;
     setLoading(true);
@@ -185,6 +216,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
     void loadAiModels();
     void loadAutoConfig();
     void loadStudyAutoConfig();
+    void loadGlossaryAutoConfig();
   }, [accessToken]);
 
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
@@ -256,7 +288,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   const hasFilter = Boolean(statsSearch || statsTopic || statsLevelFilter || statsCategoryFilter !== "all");
 
-  function toggleTool(tool: "ai" | "ai-auto" | "study-auto" | "shuffle" | "auto-submit") {
+  function toggleTool(tool: "ai" | "ai-auto" | "study-auto" | "glossary-auto" | "shuffle" | "auto-submit") {
     setActiveTool((current) => (current === tool ? null : tool));
   }
 
@@ -312,6 +344,14 @@ export function AdminView({ accessToken }: AdminViewProps) {
         >
           <BookOpen size={13} aria-hidden="true" />
           <span>학습정보 {studyAutoConfig.enabled ? "ON" : "OFF"}</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${glossaryAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "glossary-auto" ? " is-active" : ""}`}
+          onClick={() => toggleTool("glossary-auto")}
+        >
+          <BookOpen size={13} aria-hidden="true" />
+          <span>용어수집 {glossaryAutoConfig.enabled ? "ON" : "OFF"}</span>
         </button>
         <button
           type="button"
@@ -390,6 +430,24 @@ export function AdminView({ accessToken }: AdminViewProps) {
           onAfterRun={async () => {
             await loadStats();
             await loadStudyAutoConfig();
+          }}
+        />
+      )}
+      {activeTool === "glossary-auto" && (
+        <GlossaryAutoConfigSection
+          key={`glossary-auto-${glossaryAutoKey}`}
+          accessToken={accessToken}
+          models={aiModels}
+          config={glossaryAutoConfig}
+          stats={glossaryAutoStats}
+          onUpdated={(nextCfg, nextStats) => {
+            setGlossaryAutoConfig(nextCfg);
+            if (nextStats !== undefined) setGlossaryAutoStats(nextStats);
+          }}
+          onMessage={setAiMessage}
+          onAfterRun={async () => {
+            await loadStats();
+            await loadGlossaryAutoConfig();
           }}
         />
       )}
