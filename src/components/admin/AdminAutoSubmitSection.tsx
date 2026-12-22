@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { apiRequest } from "../../api";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../hooks/useSupabaseSession";
 
 type AdminAutoSubmitSectionProps = {
   onMessage: (message: string) => void;
@@ -19,9 +20,7 @@ export function AdminAutoSubmitSection({ onMessage }: AdminAutoSubmitSectionProp
 
   async function runAutoSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-    const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-    if (!supabaseUrl || !supabaseAnonKey) {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
       onMessage("Supabase 설정이 필요합니다.");
       return;
     }
@@ -32,7 +31,7 @@ export function AdminAutoSubmitSection({ onMessage }: AdminAutoSubmitSectionProp
       return;
     }
 
-    const targetClient = createClient(supabaseUrl, supabaseAnonKey, {
+    const targetClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     setRunning(true);
