@@ -134,7 +134,7 @@ export function QuizView({
   const daySelectControl = category === "essential" && (
     <div
       className={`day-select-wrap${isToday ? " is-today" : ""}`}
-      title={isToday ? `시작 1일차 (오늘) · D${day}` : `D${day}`}
+      title={isToday ? `시작 1일차 (오늘) · ${day}일` : `${day}일`}
     >
       <select
         value={day}
@@ -142,7 +142,7 @@ export function QuizView({
         aria-label="일차 선택"
       >
         {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
-          <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
+          <option value={dayNumber} key={dayNumber}>{dayNumber}일</option>
         ))}
       </select>
     </div>
@@ -152,7 +152,7 @@ export function QuizView({
     return (
       <section className="q-card loading-card">
         <LoaderCircle className="spin" size={26} />
-        <p>{category === "essential" ? `D${day}` : "문항을"} 불러오는 중...</p>
+        <p>{category === "essential" ? `${day}일` : "문항을"} 불러오는 중...</p>
       </section>
     );
   }
@@ -184,7 +184,7 @@ export function QuizView({
           </button>
         ) : (
           <button type="button" className="btn-primary" onClick={goToNextDay}>
-            다음 일차 (D{nextDay}) →
+            다음 일차 ({nextDay}일) →
           </button>
         )}
       </section>
@@ -503,7 +503,7 @@ export function QuizView({
           </button>
         ) : (
           <button type="button" className="nav-next-btn" onClick={goToNextDay}>
-            <span>다음 Day로 이동 (D{nextDay})</span>
+            <span>다음 일차 ({nextDay}일)</span>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         )}

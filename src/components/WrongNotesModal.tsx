@@ -74,7 +74,7 @@ export function WrongNotesModal({
               .reverse()
               .map((note, reverseIndex) => {
                 const sourceIndex = notes.length - 1 - reverseIndex;
-                const dayLabel = note.day === "관심" ? "관심" : `D${note.day}`;
+                const dayLabel = note.day === "관심" ? "관심" : `${note.day}일`;
                 return (
                   <article className="wrong-item" key={`${note.day}-${note.no}-${sourceIndex}`}>
                     <button

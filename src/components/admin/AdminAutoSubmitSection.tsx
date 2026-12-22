@@ -64,7 +64,7 @@ export function AdminAutoSubmitSection({ onMessage }: AdminAutoSubmitSectionProp
           });
           const pending = (questionData.questions ?? []).filter((question) => !question.isSubmitted);
           if (!pending.length) {
-            logs.push(`Day ${day}: 제출 완료 또는 조회된 문항 없음`);
+            logs.push(`${day}일: 제출 완료 또는 조회된 문항 없음`);
           } else {
             const answers = pending.map((question) => {
               const options = Array.isArray(question.options) ? question.options : [];
@@ -92,10 +92,10 @@ export function AdminAutoSubmitSection({ onMessage }: AdminAutoSubmitSectionProp
                 answers,
               }),
             });
-            logs.push(`Day ${day}: ${answers.length}문항 제출`);
+            logs.push(`${day}일: ${answers.length}문항 제출`);
           }
         } catch (caught) {
-          logs.push(`Day ${day}: 실패 (${caught instanceof Error ? caught.message : "오류"})`);
+          logs.push(`${day}일: 실패 (${caught instanceof Error ? caught.message : "오류"})`);
         }
         setProgress(Math.round(((day - startDay + 1) / days) * 100));
         setLog(logs.join("\n"));
