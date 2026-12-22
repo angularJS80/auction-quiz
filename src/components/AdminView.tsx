@@ -1,4 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
+import {
+  BookOpen,
+  Clock,
+  FlaskConical,
+  LoaderCircle,
+  Pencil,
+  RefreshCw,
+  Shuffle,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { apiRequest } from "../api";
 import {
   AiAutoConfigSection,
@@ -64,6 +75,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
+  const [activeTool, setActiveTool] = useState<null | "ai" | "ai-auto" | "study-auto" | "shuffle" | "auto-submit">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -216,83 +228,199 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
-  if (!accessToken) return <section className="admin-page"><p>관리자 로그인이 필요합니다.</p></section>;
-  if (loading) return <section className="admin-page"><p>관리자 통계를 불러오는 중...</p></section>;
-  if (error) return <section className="admin-page"><p className="admin-error">{error}</p></section>;
+  if (!accessToken) return <section className="admin-page"><div className="page-head-card"><p className="page-head-sub">관리자 로그인이 필요합니다.</p></div></section>;
+  if (loading && !data) return <section className="admin-page"><div className="q-card loading-card"><LoaderCircle className="spin" size={24} /><p>관리자 통계를 불러오는 중...</p></div></section>;
+  if (error) return <section className="admin-page"><p className="form-feedback is-err">{error}</p></section>;
 
   const summary = data?.summary;
+  const totalQuestions = summary?.totalQuestions ?? data?.total ?? data?.questions?.length ?? 0;
+  const totalSubmissions = summary?.totalSubmissions ?? 0;
+  const correctRateText = typeof summary?.correctRate === "number" ? `${summary.correctRate}%` : "-";
+
+  const filteredQuestions = (data?.questions ?? [])
+    .filter((question) => {
+      const haystack = [question.no, question.topic, question.q, question.explain, ...(question.options ?? [])]
+        .map((value) => String(value ?? "").toLowerCase())
+        .join(" ");
+      return (!statsSearch || haystack.includes(statsSearch.trim().toLowerCase()))
+        && (!statsTopic || String(question.topic || "").toLowerCase().includes(statsTopic.trim().toLowerCase()))
+        && (!statsLevelFilter || question.level === statsLevelFilter)
+        && (statsCategoryFilter === "all" || question.category === statsCategoryFilter);
+    })
+    .slice()
+    .sort((a, b) => {
+      if (statsSort === "no_desc") return (b.no ?? 0) - (a.no ?? 0);
+      if (statsSort === "topic_asc") return String(a.topic || "").localeCompare(String(b.topic || ""));
+      return (a.no ?? 0) - (b.no ?? 0);
+    });
+
+  const hasFilter = Boolean(statsSearch || statsTopic || statsLevelFilter || statsCategoryFilter !== "all");
+
+  function toggleTool(tool: "ai" | "ai-auto" | "study-auto" | "shuffle" | "auto-submit") {
+    setActiveTool((current) => (current === tool ? null : tool));
+  }
+
   return (
     <section className="admin-page">
-      <h2>관리자 통계</h2>
-      {actionError && <p className="admin-error">{actionError}</p>}
-      <form className="admin-ai-form" onSubmit={generateAiQuestions}>
-        <h3>AI 문제 생성</h3>
-        <label>
-          모델
-          <select value={aiModel} onChange={(event) => setAiModel(event.target.value)}>
-            {aiModels.map((item) => (
-              <option key={item.id} value={item.id}>{item.name || item.id}</option>
-            ))}
-          </select>
-        </label>
-        <label>주제<input value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} /></label>
-        <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">필수</option><option value="anyone">누구나</option></select></label>
-        <label>난이도<select value={aiLevel} onChange={(event) => setAiLevel(event.target.value)}><option value="">전체</option><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
-        <label>개수<input type="number" min={1} max={50} value={aiCount} onChange={(event) => setAiCount(Number(event.target.value) || 1)} /></label>
-        <button type="submit" className="auth-submit">AI 생성</button>
-      </form>
-      <AiAutoConfigSection
-        key={`ai-auto-${aiAutoKey}`}
-        accessToken={accessToken}
-        models={aiModels}
-        config={aiAutoConfig}
-        cronSchedule={aiAutoCron}
-        onUpdated={(nextCfg, nextCron, nextModels) => {
-          setAiAutoConfig(nextCfg);
-          if (nextCron !== undefined) setAiAutoCron(nextCron);
-          if (Array.isArray(nextModels) && nextModels.length > 0) setAiModels(nextModels);
-        }}
-        onMessage={setAiMessage}
-        onAfterRun={async () => {
-          await loadStats();
-          await loadAutoConfig();
-        }}
-      />
-      <StudyAutoConfigSection
-        key={`study-auto-${studyAutoKey}`}
-        accessToken={accessToken}
-        models={aiModels}
-        config={studyAutoConfig}
-        stats={studyAutoStats}
-        onUpdated={(nextCfg, nextStats) => {
-          setStudyAutoConfig(nextCfg);
-          if (nextStats !== undefined) setStudyAutoStats(nextStats);
-        }}
-        onMessage={setAiMessage}
-        onAfterRun={async () => {
-          await loadStats();
-          await loadStudyAutoConfig();
-        }}
-      />
-      <ShuffleAnswersSection
-        accessToken={accessToken}
-        onMessage={setAiMessage}
-        onAfterRun={loadStats}
-      />
-      <AdminAutoSubmitSection onMessage={setAiMessage} />
-      {aiMessage && <p>{aiMessage}</p>}
+      <div className="admin-top-bar">
+        <h2>관리자 통계 · 문제 관리</h2>
+        <button type="button" className="auth-button admin-refresh-btn" onClick={() => void loadStats()} disabled={loading}>
+          <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
+          <span>새로고침</span>
+        </button>
+      </div>
+
+      {actionError && <p className="form-feedback is-err">{actionError}</p>}
+      {aiMessage && <p className="form-feedback is-ok">{aiMessage}</p>}
+
+      <div className="admin-summary">
+        <div className="admin-kpi-card">
+          <span className="stat-metric-label">전체 문항</span>
+          <strong className="stat-metric-val">{totalQuestions.toLocaleString("ko-KR")}</strong>
+        </div>
+        <div className="admin-kpi-card">
+          <span className="stat-metric-label">총 제출 답변</span>
+          <strong className="stat-metric-val">{totalSubmissions.toLocaleString("ko-KR")}</strong>
+        </div>
+        <div className="admin-kpi-card">
+          <span className="stat-metric-label">전체 정답률</span>
+          <strong className="stat-metric-val is-accent">{correctRateText}</strong>
+        </div>
+      </div>
+
+      <div className="admin-tool-bar" role="group" aria-label="관리자 도구">
+        <button
+          type="button"
+          className={`admin-tool-btn is-amber${activeTool === "ai" ? " is-active" : ""}`}
+          onClick={() => toggleTool("ai")}
+        >
+          <Sparkles size={13} aria-hidden="true" />
+          <span>AI 문제 등록</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${aiAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "ai-auto" ? " is-active" : ""}`}
+          onClick={() => toggleTool("ai-auto")}
+        >
+          <Clock size={13} aria-hidden="true" />
+          <span>자동등록 {aiAutoConfig.enabled ? "ON" : "OFF"}</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${studyAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "study-auto" ? " is-active" : ""}`}
+          onClick={() => toggleTool("study-auto")}
+        >
+          <BookOpen size={13} aria-hidden="true" />
+          <span>학습정보 {studyAutoConfig.enabled ? "ON" : "OFF"}</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-tool-btn is-emerald${activeTool === "shuffle" ? " is-active" : ""}`}
+          onClick={() => toggleTool("shuffle")}
+        >
+          <Shuffle size={13} aria-hidden="true" />
+          <span>정답 섞기</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${activeTool === "auto-submit" ? " is-active" : ""}`}
+          onClick={() => toggleTool("auto-submit")}
+        >
+          <FlaskConical size={13} aria-hidden="true" />
+          <span>자동 제출</span>
+        </button>
+      </div>
+
+      {activeTool === "ai" && (
+        <form className="admin-ai-form" onSubmit={generateAiQuestions}>
+          <h3>✨ AI 문제 생성</h3>
+          <div className="admin-inline-fields">
+            <label>
+              모델
+              <select value={aiModel} onChange={(event) => setAiModel(event.target.value)}>
+                {aiModels.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name || item.id}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              개수
+              <input type="number" min={1} max={50} value={aiCount} onChange={(event) => setAiCount(Number(event.target.value) || 1)} />
+            </label>
+          </div>
+          <div className="admin-inline-fields">
+            <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">필수</option><option value="anyone">누구나</option></select></label>
+            <label>난이도<select value={aiLevel} onChange={(event) => setAiLevel(event.target.value)}><option value="">전체</option><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
+          </div>
+          <label>주제 (선택)<input value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} placeholder="예: 주택임대차 · 대항력" /></label>
+          <button type="submit" className="btn-primary submit-full-btn">AI 생성 실행</button>
+        </form>
+      )}
+      {activeTool === "ai-auto" && (
+        <AiAutoConfigSection
+          key={`ai-auto-${aiAutoKey}`}
+          accessToken={accessToken}
+          models={aiModels}
+          config={aiAutoConfig}
+          cronSchedule={aiAutoCron}
+          onUpdated={(nextCfg, nextCron, nextModels) => {
+            setAiAutoConfig(nextCfg);
+            if (nextCron !== undefined) setAiAutoCron(nextCron);
+            if (Array.isArray(nextModels) && nextModels.length > 0) setAiModels(nextModels);
+          }}
+          onMessage={setAiMessage}
+          onAfterRun={async () => {
+            await loadStats();
+            await loadAutoConfig();
+          }}
+        />
+      )}
+      {activeTool === "study-auto" && (
+        <StudyAutoConfigSection
+          key={`study-auto-${studyAutoKey}`}
+          accessToken={accessToken}
+          models={aiModels}
+          config={studyAutoConfig}
+          stats={studyAutoStats}
+          onUpdated={(nextCfg, nextStats) => {
+            setStudyAutoConfig(nextCfg);
+            if (nextStats !== undefined) setStudyAutoStats(nextStats);
+          }}
+          onMessage={setAiMessage}
+          onAfterRun={async () => {
+            await loadStats();
+            await loadStudyAutoConfig();
+          }}
+        />
+      )}
+      {activeTool === "shuffle" && (
+        <ShuffleAnswersSection
+          accessToken={accessToken}
+          onMessage={setAiMessage}
+          onAfterRun={loadStats}
+        />
+      )}
+      {activeTool === "auto-submit" && (
+        <AdminAutoSubmitSection onMessage={setAiMessage} />
+      )}
+
       <div className="admin-filter-panel">
         <input
           type="search"
           value={statsSearch}
           onChange={(event) => setStatsSearch(event.target.value)}
-          placeholder="문제·주제·보기·해설 통합 검색"
+          placeholder="통합 검색 (번호·문제·주제·보기·해설)"
         />
         <input
           value={statsTopic}
           onChange={(event) => setStatsTopic(event.target.value)}
           placeholder="주제 필터"
         />
+        <select value={statsSort} onChange={(event) => setStatsSort(event.target.value)}>
+          <option value="no_asc">번호 오름차순</option>
+          <option value="no_desc">번호 내림차순</option>
+          <option value="topic_asc">주제순</option>
+        </select>
         <select value={statsLevelFilter} onChange={(event) => setStatsLevelFilter(event.target.value)}>
           <option value="">난이도 전체</option>
           <option value="하">하</option>
@@ -304,16 +432,20 @@ export function AdminView({ accessToken }: AdminViewProps) {
           <option value="essential">필수</option>
           <option value="anyone">누구나</option>
         </select>
-        <select value={statsSort} onChange={(event) => setStatsSort(event.target.value)}>
-          <option value="no_asc">번호 오름차순</option>
-          <option value="no_desc">번호 내림차순</option>
-          <option value="topic_asc">주제순</option>
-        </select>
-      </div>
-      <div className="admin-summary">
-        <div>문항 {summary?.totalQuestions ?? data?.total ?? data?.questions?.length ?? 0}</div>
-        <div>누적 답변 {summary?.totalSubmissions ?? 0}</div>
-        <div>전체 정답률 {typeof summary?.correctRate === "number" ? `${summary.correctRate}%` : "-"}</div>
+        {hasFilter && (
+          <button
+            type="button"
+            className="auth-button admin-filter-reset-btn"
+            onClick={() => {
+              setStatsSearch("");
+              setStatsTopic("");
+              setStatsLevelFilter("");
+              setStatsCategoryFilter("all");
+            }}
+          >
+            필터 초기화
+          </button>
+        )}
       </div>
 
       {editing && (
@@ -324,68 +456,84 @@ export function AdminView({ accessToken }: AdminViewProps) {
             <label>난이도<select value={["하", "중", "상"].includes(editing.level || "") ? editing.level : "중"} onChange={(event) => setEditing({ ...editing, level: event.target.value })}><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
           </div>
           <label>주제<input value={editing.topic || ""} onChange={(event) => setEditing({ ...editing, topic: event.target.value })} /></label>
-          <label>문제<textarea value={editing.q || ""} onChange={(event) => setEditing({ ...editing, q: event.target.value })} /></label>
-          <fieldset className="admin-option-editor">
+          <label>문제<textarea rows={3} value={editing.q || ""} onChange={(event) => setEditing({ ...editing, q: event.target.value })} /></label>
+          <fieldset className="option-fieldset admin-option-editor">
             <legend>보기 및 정답</legend>
-            {(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4).map((option, index) => (
-              <label key={index}>
-                <input type="radio" name="editingAnswer" checked={editing.answer === index} onChange={() => setEditing({ ...editing, answer: index })} />
-                <input
-                  value={option}
-                  onChange={(event) => {
-                    const nextOptions = [...(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4)];
-                    nextOptions[index] = event.target.value;
-                    setEditing({ ...editing, options: nextOptions });
-                  }}
-                  placeholder={`보기 ${index + 1}${index < 2 ? " (필수)" : " (선택)"}`}
-                />
-              </label>
-            ))}
+            <div className="option-editor-list">
+              {(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4).map((option, index) => (
+                <label className="create-option-row" key={index}>
+                  <input type="radio" name="editingAnswer" checked={editing.answer === index} onChange={() => setEditing({ ...editing, answer: index })} />
+                  <input
+                    type="text"
+                    value={option}
+                    onChange={(event) => {
+                      const nextOptions = [...(editing.options?.length ? editing.options : ["", "", "", ""]).slice(0, 4)];
+                      nextOptions[index] = event.target.value;
+                      setEditing({ ...editing, options: nextOptions });
+                    }}
+                    placeholder={`보기 ${index + 1}${index < 2 ? " (필수)" : " (선택)"}`}
+                  />
+                </label>
+              ))}
+            </div>
           </fieldset>
-          <label>해설<textarea value={editing.explain || ""} onChange={(event) => setEditing({ ...editing, explain: event.target.value })} /></label>
-          <label>학습 정보<textarea value={editing.studyInfo || ""} onChange={(event) => setEditing({ ...editing, studyInfo: event.target.value })} /></label>
-          <div>
-            <button type="submit">저장</button>
-            <button type="button" onClick={() => setEditing(null)}>취소</button>
+          <label>해설<textarea rows={3} value={editing.explain || ""} onChange={(event) => setEditing({ ...editing, explain: event.target.value })} /></label>
+          <label>학습 정보<textarea rows={3} value={editing.studyInfo || ""} onChange={(event) => setEditing({ ...editing, studyInfo: event.target.value })} /></label>
+          <div className="admin-actions-row">
+            <button type="submit" className="btn-primary">수정 저장</button>
+            <button type="button" className="auth-button" onClick={() => setEditing(null)}>취소</button>
           </div>
         </form>
       )}
 
+      <div className="admin-list-meta">
+        <span>표시 문항 {filteredQuestions.length.toLocaleString("ko-KR")}개</span>
+      </div>
+
       <div className="admin-question-list">
-        {(data?.questions ?? [])
-          .filter((question) => {
-            const haystack = [question.no, question.topic, question.q, question.explain, ...(question.options ?? [])]
-              .map((value) => String(value ?? "").toLowerCase())
-              .join(" ");
-            return (!statsSearch || haystack.includes(statsSearch.trim().toLowerCase()))
-              && (!statsTopic || String(question.topic || "").toLowerCase().includes(statsTopic.trim().toLowerCase()))
-              && (!statsLevelFilter || question.level === statsLevelFilter)
-              && (statsCategoryFilter === "all" || question.category === statsCategoryFilter);
-          })
-          .slice()
-          .sort((a, b) => {
-            if (statsSort === "no_desc") return (b.no ?? 0) - (a.no ?? 0);
-            if (statsSort === "topic_asc") return String(a.topic || "").localeCompare(String(b.topic || ""));
-            return (a.no ?? 0) - (b.no ?? 0);
-          })
-          .map((question) => (
-          <article key={question.id ?? question.no}>
-            <strong>#{question.no ?? question.id}</strong>
-            <span>{question.topic || "-"}</span>
-            <p>{question.q || "-"}</p>
-            <div className="admin-actions-row">
-              <button type="button" className="auth-button" onClick={() => setEditing(question)}>수정</button>
-              {confirmDeleteId === String(question.id ?? question.no) ? (
-                <span className="inline-confirm">
-                  <button type="button" className="danger-btn" onClick={() => void deleteQuestion(question)}>확인 삭제</button>
-                  <button type="button" className="auth-button" onClick={() => setConfirmDeleteId(null)}>취소</button>
-                </span>
-              ) : (
-                <button type="button" className="auth-button" onClick={() => setConfirmDeleteId(String(question.id ?? question.no))}>삭제</button>
-              )}
-            </div>
-          </article>
-          ))}
+        {filteredQuestions.map((question) => {
+          const itemKey = String(question.id ?? question.no);
+          return (
+            <article className="admin-q-card" key={itemKey}>
+              <div className="admin-q-head">
+                <div className="admin-q-badges">
+                  <strong className="admin-q-no">#{question.no ?? question.id}</strong>
+                  <span className="admin-q-pill">{question.category === "anyone" ? "누구나" : "필수"}</span>
+                  {question.level && <span className="admin-q-pill is-muted">{question.level}</span>}
+                  {question.topic && <span className="admin-q-topic">{question.topic}</span>}
+                </div>
+                <div className="admin-actions-row">
+                  <button
+                    type="button"
+                    className="auth-button admin-icon-action"
+                    onClick={() => setEditing(question)}
+                    title="문제 수정"
+                  >
+                    <Pencil size={12} aria-hidden="true" />
+                    <span>수정</span>
+                  </button>
+                  {confirmDeleteId === itemKey ? (
+                    <span className="inline-confirm">
+                      <button type="button" className="danger-btn" onClick={() => void deleteQuestion(question)}>확인</button>
+                      <button type="button" className="auth-button" onClick={() => setConfirmDeleteId(null)}>취소</button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="wrong-delete-btn admin-inline-delete"
+                      onClick={() => setConfirmDeleteId(itemKey)}
+                      title="문제 삭제"
+                      aria-label="문제 삭제"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="admin-q-text">{question.q || "-"}</p>
+            </article>
+          );
+        })}
       </div>
     </section>
   );

@@ -1223,18 +1223,20 @@ button {
   color: var(--text-soft);
 }
 
-.field-label input,
+.field-label input:not([type="checkbox"]):not([type="radio"]),
 .comments-panel textarea,
-.create-question-page input,
+.create-question-page input:not([type="checkbox"]):not([type="radio"]),
 .create-question-page select,
 .create-question-page textarea,
 .admin-filter-panel input,
 .admin-filter-panel select,
-.admin-edit-form input,
+.admin-edit-form input:not([type="checkbox"]):not([type="radio"]),
+.admin-edit-form select,
 .admin-edit-form textarea,
-.admin-ai-form input,
+.admin-ai-form input:not([type="checkbox"]):not([type="radio"]),
 .admin-ai-form select,
-.admin-auto-config input,
+.admin-ai-form textarea,
+.admin-auto-config input:not([type="checkbox"]):not([type="radio"]),
 .admin-auto-config select,
 .drawer-select {
   width: 100%;
@@ -1245,6 +1247,25 @@ button {
   background: var(--surface);
   color: var(--text);
   font-size: 0.84rem;
+}
+
+.create-question-page textarea,
+.admin-edit-form textarea,
+.admin-ai-form textarea {
+  min-height: 78px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.create-question-page input[type="radio"],
+.admin-edit-form input[type="radio"],
+.admin-auto-config input[type="checkbox"],
+.admin-ai-form input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  flex-shrink: 0;
 }
 
 .nickname-check-row {
@@ -1797,28 +1818,50 @@ button {
 }
 
 /* Create Question View */
-.create-question-page h2,
+.create-question-page {
+  display: grid;
+  gap: 10px;
+}
+
+.page-head-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.page-head-card h2,
 .admin-page h2 {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 1.02rem;
+  font-weight: 800;
   color: var(--text-strong);
 }
 
-.create-question-page form,
+.page-head-sub {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.page-head-sub strong {
+  color: var(--primary);
+}
+
+.create-form-card,
 .admin-ai-form,
 .admin-auto-config,
 .admin-edit-form {
   display: grid;
   gap: 10px;
-  margin-bottom: 12px;
   padding: 14px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--card);
 }
 
-.create-question-page form > label,
-.create-question-page fieldset,
+.create-form-card label,
 .admin-ai-form label,
 .admin-auto-config label,
 .admin-edit-form label {
@@ -1829,27 +1872,148 @@ button {
   color: var(--text-soft);
 }
 
-.create-option-row,
-.admin-option-editor label {
+.option-fieldset {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.option-fieldset legend {
+  padding: 0 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.option-editor-list {
   display: grid;
-  grid-template-columns: 18px 1fr;
-  align-items: center;
   gap: 8px;
 }
 
-.create-question-page button[type="submit"] {
-  min-height: 40px;
+.create-option-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 9px;
+}
+
+.form-feedback {
+  margin: 0;
+  padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 800;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.form-feedback.is-ok {
+  background: var(--ok-bg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--ok-text);
+}
+
+.form-feedback.is-err {
+  background: var(--bad-bg);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--bad-text);
+}
+
+.submit-full-btn {
+  width: 100%;
+  min-height: 42px;
 }
 
 /* Admin View */
 .admin-page {
   display: grid;
+  gap: 10px;
+}
+
+.admin-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.admin-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.admin-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.admin-kpi-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  text-align: center;
+}
+
+.stat-metric-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.stat-metric-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-metric-val.is-accent {
+  color: var(--primary);
+}
+
+.admin-tool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-tool-btn.is-amber {
+  background: var(--primary-soft);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: var(--primary);
+}
+
+.admin-tool-btn.is-emerald {
+  background: var(--emerald-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--emerald);
+}
+
+.admin-tool-btn.is-active {
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .admin-section-header {
@@ -1897,11 +2061,7 @@ button {
   flex-direction: row !important;
   align-items: center;
   gap: 8px;
-}
-
-.admin-checkbox-row input {
-  width: auto !important;
-  min-height: auto !important;
+  cursor: pointer;
 }
 
 .admin-inline-fields {
@@ -1942,30 +2102,30 @@ button {
 .admin-filter-panel {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
 }
 
 .admin-filter-panel input[type="search"] {
   grid-column: 1 / -1;
 }
 
-.admin-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-bottom: 8px;
+.admin-filter-reset-btn {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
-.admin-summary div {
-  padding: 10px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
+.admin-list-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-size: 0.76rem;
-  font-weight: 800;
-  text-align: center;
-  color: var(--text-strong);
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 2px;
 }
 
 .admin-question-list {
@@ -1973,9 +2133,9 @@ button {
   gap: 8px;
 }
 
-.admin-question-list article {
+.admin-q-card {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   padding: 12px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -1983,9 +2143,73 @@ button {
   font-size: 0.84rem;
 }
 
-.admin-question-list article p {
-  margin: 0;
+.admin-q-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-q-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-q-no {
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-q-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-border);
+  color: var(--badge-info-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.admin-q-pill.is-muted {
+  background: var(--surface-elevated);
+  border-color: var(--border);
   color: var(--text-soft);
+}
+
+.admin-q-topic {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.admin-q-text {
+  margin: 0;
+  color: var(--text-strong);
+  line-height: 1.48;
+  word-break: keep-all;
+}
+
+.admin-icon-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.74rem;
+}
+
+.admin-inline-delete {
+  position: static;
+  width: 28px;
+  height: 28px;
 }
 
 .admin-progress {
@@ -2005,8 +2229,13 @@ button {
   margin: 0;
   max-height: 160px;
   overflow: auto;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
   white-space: pre-wrap;
   font-size: 0.74rem;
+  line-height: 1.45;
   color: var(--text-soft);
 }
 
