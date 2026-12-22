@@ -37,3 +37,11 @@ export function getAnonymousUserKey() {
   localStorage.setItem("auction_quiz_user_key", created);
   return created;
 }
+
+export function getGuestNickname(userKey: string) {
+  let hash = 0;
+  for (let i = 0; i < userKey.length; i += 1) {
+    hash = (hash * 31 + userKey.charCodeAt(i)) >>> 0;
+  }
+  return `학습자${String(hash % 10000).padStart(4, "0")}`;
+}

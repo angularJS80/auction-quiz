@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { getAnonymousUserKey, isAdminSession } from "./auth";
+import { getAnonymousUserKey, getGuestNickname, isAdminSession } from "./auth";
 import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
@@ -369,6 +369,7 @@ export default function App() {
         favoriteCount={favoriteIds.length}
         session={session}
         isAdmin={isAdmin}
+        guestNickname={getGuestNickname(anonymousUserKey)}
         profileNickname={profileNickname}
         needsNickname={needsNickname}
         onNicknameUpdated={(nextNick) => {

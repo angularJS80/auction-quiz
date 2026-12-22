@@ -1520,8 +1520,18 @@ button {
   font-size: 0.78rem;
 }
 
-.drawer-logout-btn,
-.drawer-login-btn {
+.nickname-inline-row input:disabled {
+  opacity: 0.72;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.nickname-inline-row button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.drawer-logout-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1531,9 +1541,6 @@ button {
   padding: 0 12px;
   font-size: 0.8rem;
   font-weight: 700;
-}
-
-.drawer-logout-btn {
   margin-top: 0;
 }
 

@@ -9,7 +9,6 @@ import {
   Clock,
   KeyRound,
   LoaderCircle,
-  LogIn,
   Menu,
   Settings,
   Settings2,
@@ -59,10 +58,10 @@ type MenuDrawerProps = {
   difficulty: QuizDifficulty;
   session: Session | null;
   isAdmin: boolean;
+  guestNickname?: string;
   profileNickname?: string;
   needsNickname?: boolean;
   onNicknameUpdated?: (nickname: string) => void;
-  onRequestLogin?: () => void;
   fcm?: MenuFcmState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
@@ -73,10 +72,10 @@ export function MenuDrawer({
   difficulty,
   session,
   isAdmin,
+  guestNickname,
   profileNickname,
   needsNickname,
   onNicknameUpdated,
-  onRequestLogin,
   fcm,
   onViewChange,
   onDifficultyChange,
@@ -133,31 +132,13 @@ export function MenuDrawer({
               </button>
             </div>
 
-            {session ? (
-              <NicknameSection
-                session={session}
-                profileNickname={profileNickname}
-                needsNickname={needsNickname}
-                onNicknameUpdated={onNicknameUpdated}
-              />
-            ) : (
-              onRequestLogin && (
-                <section>
-                  <h3>계정 정보</h3>
-                  <button
-                    type="button"
-                    className="btn-primary drawer-login-btn"
-                    onClick={() => {
-                      setOpen(false);
-                      onRequestLogin();
-                    }}
-                  >
-                    <LogIn size={15} aria-hidden="true" />
-                    <span>로그인 / 회원가입</span>
-                  </button>
-                </section>
-              )
-            )}
+            <NicknameSection
+              session={session}
+              guestNickname={guestNickname}
+              profileNickname={profileNickname}
+              needsNickname={needsNickname}
+              onNicknameUpdated={onNicknameUpdated}
+            />
 
             <section>
               <div className="drawer-section-head">

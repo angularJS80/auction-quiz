@@ -5,7 +5,8 @@ import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
 
 type NicknameSectionProps = {
-  session: Session;
+  session: Session | null;
+  guestNickname?: string;
   profileNickname?: string;
   needsNickname?: boolean;
   onNicknameUpdated?: (nickname: string) => void;
@@ -13,22 +14,27 @@ type NicknameSectionProps = {
 
 export function NicknameSection({
   session,
+  guestNickname,
   profileNickname,
   needsNickname,
   onNicknameUpdated,
 }: NicknameSectionProps) {
   const [nickname, setNickname] = useState(
-    () => profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "",
+    () => (session
+      ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "")
+      : ""),
   );
   const [nicknameMessage, setNicknameMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!session) return;
     const current = profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "";
     if (current) setNickname(current);
-  }, [session.user.user_metadata?.nickname, profileNickname]);
+  }, [session, profileNickname]);
 
   async function checkNickname() {
+    if (!session) return;
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
@@ -50,7 +56,7 @@ export function NicknameSection({
   }
 
   async function saveNicknameProfile() {
-    if (!supabase) return;
+    if (!session || !supabase) return;
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
@@ -78,11 +84,18 @@ export function NicknameSection({
     }
   }
 
+  const isGuest = !session;
+  const displayValue = isGuest ? (guestNickname || "게스트") : nickname;
+
   return (
     <section>
       <div className="drawer-section-head">
         <h3>닉네임</h3>
-        {needsNickname && <span className="drawer-section-hint is-warn">설정 필요</span>}
+        {isGuest ? (
+          <span className="drawer-section-hint">게스트</span>
+        ) : (
+          needsNickname && <span className="drawer-section-hint is-warn">설정 필요</span>
+        )}
       </div>
       <form
         className="auth-form-stack"
@@ -94,20 +107,27 @@ export function NicknameSection({
         <div className="nickname-inline-row">
           <input
             aria-label="닉네임"
-            value={nickname}
+            value={displayValue}
             onChange={(event) => setNickname(event.target.value)}
             placeholder="닉네임 (2~20자)"
             minLength={2}
             maxLength={20}
+            readOnly={isGuest}
+            disabled={isGuest}
           />
-          <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={isGuest}
+            onClick={() => void checkNickname()}
+          >
             중복확인
           </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
+          <button type="submit" className="btn-primary" disabled={isGuest || busy}>
             저장
           </button>
         </div>
-        {(nicknameMessage || needsNickname) && (
+        {!isGuest && (nicknameMessage || needsNickname) && (
           <p className="auth-message">
             {nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}
           </p>

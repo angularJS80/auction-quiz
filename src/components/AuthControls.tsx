@@ -14,10 +14,9 @@ const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
 type AuthControlsProps = {
   session: Session | null;
   authSyncing?: boolean;
-  loginOpenTrigger?: number;
 };
 
-export function AuthControls({ session, authSyncing, loginOpenTrigger }: AuthControlsProps) {
+export function AuthControls({ session, authSyncing }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
@@ -40,14 +39,6 @@ export function AuthControls({ session, authSyncing, loginOpenTrigger }: AuthCon
       setOpen(true);
     }
   }, []);
-
-  useEffect(() => {
-    if (!loginOpenTrigger) return;
-    setMode("login");
-    setEmailExpanded(false);
-    setMessage("");
-    setOpen(true);
-  }, [loginOpenTrigger]);
 
   useEffect(() => {
     const resetConnecting = () => {

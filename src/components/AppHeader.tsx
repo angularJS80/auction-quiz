@@ -15,6 +15,7 @@ type AppHeaderProps = {
   favoriteCount: number;
   session: Session | null;
   isAdmin: boolean;
+  guestNickname?: string;
   profileNickname?: string;
   needsNickname?: boolean;
   onNicknameUpdated?: (nickname: string) => void;
@@ -43,6 +44,7 @@ export function AppHeader({
   favoriteCount,
   session,
   isAdmin,
+  guestNickname,
   profileNickname,
   needsNickname,
   onNicknameUpdated,
@@ -55,7 +57,6 @@ export function AppHeader({
   authSyncing,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [loginTrigger, setLoginTrigger] = useState(0);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
 
   return (
@@ -79,17 +80,16 @@ export function AppHeader({
           <AuthControls
             session={session}
             authSyncing={authSyncing}
-            loginOpenTrigger={loginTrigger}
           />
           <MenuDrawer
             view={view}
             difficulty={difficulty}
             session={session}
             isAdmin={isAdmin}
+            guestNickname={guestNickname}
             profileNickname={profileNickname}
             needsNickname={needsNickname}
             onNicknameUpdated={onNicknameUpdated}
-            onRequestLogin={() => setLoginTrigger((current) => current + 1)}
             fcm={fcm}
             onViewChange={onViewChange}
             onDifficultyChange={onDifficultyChange}
