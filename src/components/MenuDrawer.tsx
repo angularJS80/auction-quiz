@@ -8,12 +8,14 @@ import {
   Clock,
   KeyRound,
   LoaderCircle,
+  LogIn,
   Menu,
   Settings,
   Settings2,
   X,
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
+import { AccountInfoSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -56,6 +58,10 @@ type MenuDrawerProps = {
   difficulty: QuizDifficulty;
   session: Session | null;
   isAdmin: boolean;
+  profileNickname?: string;
+  needsNickname?: boolean;
+  onNicknameUpdated?: (nickname: string) => void;
+  onRequestLogin?: () => void;
   fcm?: MenuFcmState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
@@ -66,6 +72,10 @@ export function MenuDrawer({
   difficulty,
   session,
   isAdmin,
+  profileNickname,
+  needsNickname,
+  onNicknameUpdated,
+  onRequestLogin,
   fcm,
   onViewChange,
   onDifficultyChange,
@@ -98,7 +108,7 @@ export function MenuDrawer({
     <div className="menu-drawer-controls">
       <button
         type="button"
-        className="header-menu-btn"
+        className={`header-menu-btn${session && needsNickname ? " needs-nick" : ""}`}
         onClick={() => setOpen(true)}
         aria-label="메뉴 열기"
         title="메뉴"
@@ -120,6 +130,34 @@ export function MenuDrawer({
                 <X size={16} strokeWidth={2.2} />
               </button>
             </div>
+
+            {session ? (
+              <AccountInfoSection
+                session={session}
+                profileNickname={profileNickname}
+                needsNickname={needsNickname}
+                fcmToken={fcm?.fcmToken}
+                onNicknameUpdated={onNicknameUpdated}
+                onSignedOut={() => setOpen(false)}
+              />
+            ) : (
+              onRequestLogin && (
+                <section>
+                  <h3>계정 정보</h3>
+                  <button
+                    type="button"
+                    className="btn-primary drawer-login-btn"
+                    onClick={() => {
+                      setOpen(false);
+                      onRequestLogin();
+                    }}
+                  >
+                    <LogIn size={15} aria-hidden="true" />
+                    <span>로그인 / 회원가입</span>
+                  </button>
+                </section>
+              )
+            )}
 
             <section>
               <h3>화면 모드</h3>

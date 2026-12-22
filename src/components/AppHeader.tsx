@@ -55,6 +55,7 @@ export function AppHeader({
   authSyncing,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [loginTrigger, setLoginTrigger] = useState(0);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
 
   return (
@@ -77,17 +78,18 @@ export function AppHeader({
           </button>
           <AuthControls
             session={session}
-            profileNickname={profileNickname}
-            needsNickname={needsNickname}
-            onNicknameUpdated={onNicknameUpdated}
-            fcmToken={fcm?.fcmToken}
             authSyncing={authSyncing}
+            loginOpenTrigger={loginTrigger}
           />
           <MenuDrawer
             view={view}
             difficulty={difficulty}
             session={session}
             isAdmin={isAdmin}
+            profileNickname={profileNickname}
+            needsNickname={needsNickname}
+            onNicknameUpdated={onNicknameUpdated}
+            onRequestLogin={() => setLoginTrigger((current) => current + 1)}
             fcm={fcm}
             onViewChange={onViewChange}
             onDifficultyChange={onDifficultyChange}

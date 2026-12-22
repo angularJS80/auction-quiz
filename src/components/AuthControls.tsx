@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
-import { ChevronDown, LoaderCircle, LogIn, LogOut, User, X } from "lucide-react";
+import { ChevronDown, LoaderCircle, LogIn, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
 
@@ -13,14 +13,11 @@ const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
 
 type AuthControlsProps = {
   session: Session | null;
-  profileNickname?: string;
-  needsNickname?: boolean;
-  onNicknameUpdated?: (nickname: string) => void;
-  fcmToken?: string;
   authSyncing?: boolean;
+  loginOpenTrigger?: number;
 };
 
-export function AuthControls({ session, profileNickname, needsNickname, onNicknameUpdated, fcmToken, authSyncing }: AuthControlsProps) {
+export function AuthControls({ session, authSyncing, loginOpenTrigger }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
@@ -45,10 +42,12 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
   }, []);
 
   useEffect(() => {
-    if (!session) return;
-    const current = profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "";
-    if (current) setNickname(current);
-  }, [session, profileNickname]);
+    if (!loginOpenTrigger) return;
+    setMode("login");
+    setEmailExpanded(false);
+    setMessage("");
+    setOpen(true);
+  }, [loginOpenTrigger]);
 
   useEffect(() => {
     const resetConnecting = () => {
@@ -113,35 +112,6 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "OAuth 로그인에 실패했습니다.");
       setConnectingProvider(null);
-      setBusy(false);
-    }
-  }
-
-  async function saveNicknameProfile() {
-    if (!session || !supabase) return;
-    const value = nickname.trim();
-    if (value.length < 2 || value.length > 20 || value.includes("@")) {
-      setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
-      return;
-    }
-    setBusy(true);
-    setNicknameMessage("");
-    try {
-      await apiRequest<{ nickname?: string }>("/api/profile/nickname", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ nickname: value }),
-      });
-      const { error } = await supabase.auth.updateUser({ data: { nickname: value } });
-      if (error) throw error;
-      onNicknameUpdated?.(value);
-      setNicknameMessage("닉네임을 저장했습니다.");
-    } catch (caught) {
-      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
-    } finally {
       setBusy(false);
     }
   }
@@ -218,54 +188,32 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
     }
   }
 
-  async function signOut() {
-    if (!supabase) return;
-    setBusy(true);
-    if (session?.access_token && fcmToken) {
-      try {
-        await apiRequest<{ ok?: boolean }>(
-          `/api/fcm/tokens?fcmToken=${encodeURIComponent(fcmToken)}`,
-          {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          },
-        );
-      } catch {
-        // Proceed with local sign-out even if token cleanup fails.
-      }
-    }
-    await supabase.auth.signOut();
-    try {
-      localStorage.removeItem("auction_quiz_auth_session_v1");
-      sessionStorage.removeItem("auction_quiz_auth_session_v1");
-      localStorage.removeItem("auction_quiz_auth_remember_v1");
-      sessionStorage.removeItem("auction_quiz_auth_oauth_remember_pending_v1");
-    } catch {}
-    setBusy(false);
-    setOpen(false);
-  }
+  const showOverlay = Boolean(connectingProvider || authSyncing);
+  const showModal = open && (!session || recoverySet);
 
-  const displayName = session
-    ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "계정")
-    : "";
+  if (session && !recoverySet && !showOverlay) {
+    return null;
+  }
 
   return (
     <div className="auth-controls">
-      <button
-        type="button"
-        className={`header-icon-btn${session ? " is-signed-in" : ""}${session && needsNickname ? " needs-nick" : ""}`}
-        onClick={() => {
-          setEmailExpanded(false);
-          setMessage("");
-          setOpen(true);
-        }}
-        title={session ? displayName : "로그인"}
-        aria-label={session ? "계정 관리" : "로그인"}
-      >
-        {session ? <User size={16} strokeWidth={2.2} /> : <LogIn size={16} strokeWidth={2.2} />}
-      </button>
+      {!session && (
+        <button
+          type="button"
+          className="header-icon-btn"
+          onClick={() => {
+            setEmailExpanded(false);
+            setMessage("");
+            setOpen(true);
+          }}
+          title="로그인"
+          aria-label="로그인"
+        >
+          <LogIn size={16} strokeWidth={2.2} />
+        </button>
+      )}
 
-      {open && createPortal(
+      {showModal && createPortal(
         <div
           className="modal-backdrop-react"
           role="presentation"
@@ -273,40 +221,15 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <div className="auth-modal-card" role="dialog" aria-modal="true" aria-label={session ? "계정 관리" : "로그인"}>
+          <div className="auth-modal-card" role="dialog" aria-modal="true" aria-label={recoverySet ? "새 비밀번호 설정" : "로그인"}>
             <div className="modal-card-header">
-              <h2>{recoverySet ? "새 비밀번호 설정" : session ? "계정 정보" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "비밀번호 찾기"}</h2>
+              <h2>{recoverySet ? "새 비밀번호 설정" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "비밀번호 찾기"}</h2>
               <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
                 <X size={16} />
               </button>
             </div>
 
-            {session && !recoverySet ? (
-              <div className="auth-form-stack">
-                <form className="auth-form-stack" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
-                  <div className="nickname-inline-row">
-                    <input
-                      aria-label="닉네임"
-                      value={nickname}
-                      onChange={(event) => setNickname(event.target.value)}
-                      placeholder="닉네임 (2~20자)"
-                      minLength={2}
-                      maxLength={20}
-                    />
-                    <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
-                    <button type="submit" className="btn-primary" disabled={busy}>저장</button>
-                  </div>
-                  {(nicknameMessage || needsNickname) && (
-                    <p className="auth-message">{nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}</p>
-                  )}
-                </form>
-                <button type="button" className="btn-secondary logout-btn" onClick={() => void signOut()} disabled={busy}>
-                  <LogOut size={15} />
-                  <span>로그아웃</span>
-                </button>
-              </div>
-            ) : (
-              <div className="auth-form-stack">
+            <div className="auth-form-stack">
                 {!recoverySet && mode !== "recovery" && (
                   <label className="auth-remember-row is-shared">
                     <input
@@ -528,7 +451,6 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
                   </>
                 )}
               </div>
-            )}
           </div>
         </div>,
         document.body,

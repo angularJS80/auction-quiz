@@ -130,6 +130,7 @@ button {
 }
 
 .header-menu-btn {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 34px;
@@ -139,6 +140,18 @@ button {
   background: var(--primary);
   color: var(--on-primary);
   flex-shrink: 0;
+}
+
+.header-menu-btn.needs-nick::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bad-text);
+  border: 2px solid var(--card);
 }
 
 /* Top Quiz Controls Row */
@@ -1500,6 +1513,33 @@ button {
   padding: 0 10px;
   font-size: 0.8rem;
   white-space: nowrap;
+}
+
+.drawer .nickname-inline-row button {
+  padding: 0 9px;
+  font-size: 0.78rem;
+}
+
+.drawer-logout-btn,
+.drawer-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.drawer-logout-btn {
+  margin-top: 8px;
+}
+
+.drawer-section-hint.is-warn {
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .auth-remember-row {
