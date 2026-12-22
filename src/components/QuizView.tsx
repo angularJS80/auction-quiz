@@ -359,35 +359,87 @@ export function QuizView({
             )}
           </article>
 
-          <article className="q-card study-face study-face-back">
+          <article className="q-card study-face study-face-back" aria-hidden={!flipped}>
             <div className="study-back-header">
-              <strong>💡 핵심 법리 · 학습 포인트</strong>
-              <span className="q-meta-line">#{question.no}</span>
+              <span className="study-back-badge">
+                <Pencil size={13} aria-hidden="true" />
+                <span>학습 정보</span>
+              </span>
+              <span className="study-back-meta">
+                {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
+                {question.level ? ` · 복잡도 ${question.level}` : ""}
+                {question.no ? ` · #${question.no}` : ""}
+              </span>
             </div>
-            <div className="study-back-body">
+
+            {question.topic && (
+              <div className="study-back-topic">{question.topic}</div>
+            )}
+
+            <div className="study-back-q-ref">
+              <span className="study-back-q-ref-label">관련 문제</span>
+              {question.q}
+            </div>
+
+            <div className="study-info-box">
               {currentStudyLoading ? (
-                <p className="study-loading-row">
-                  <LoaderCircle className="spin" size={16} />
-                  <span>AI 학습 정보를 생성하는 중...</span>
-                </p>
+                <div className="study-loading-wrap">
+                  <LoaderCircle className="spin study-spinner-icon" size={18} aria-hidden="true" />
+                  <div className="study-loading-copy">
+                    <span className="study-loading-title">AI가 핵심 학습 정보를 만들고 있습니다...</span>
+                    <span className="study-loading-sub">생성된 학습 정보는 DB에 저장되어 다음부터 바로 표시됩니다.</span>
+                  </div>
+                </div>
               ) : (
-                <p className="study-info-text">{currentStudyInfo || "등록된 학습 정보가 없습니다."}</p>
+                <>
+                  <div className="study-info-label">
+                    <span className="study-info-label-main">💡 핵심 법리 · 학습 포인트</span>
+                    {currentStudyInfo && isAdmin && (
+                      <button
+                        type="button"
+                        className="study-regen-btn"
+                        disabled={currentStudyLoading}
+                        onClick={() => void ensureStudyInfo(question, true)}
+                        title="AI로 학습 정보 다시 생성"
+                      >
+                        ↻ AI 재생성
+                      </button>
+                    )}
+                  </div>
+                  {currentStudyError ? (
+                    <div className="study-error-box">
+                      <span>학습 정보를 불러오지 못했습니다: {currentStudyError}</span>
+                      <button
+                        type="button"
+                        className="study-retry-btn"
+                        onClick={() => void ensureStudyInfo(question, false)}
+                      >
+                        ↻ 다시 요청
+                      </button>
+                    </div>
+                  ) : null}
+                  {currentStudyInfo ? (
+                    <p className="study-info-text">{currentStudyInfo}</p>
+                  ) : !currentStudyError ? (
+                    <div className="study-empty-action">
+                      <p className="study-info-empty">등록된 학습 정보가 없습니다.</p>
+                      <button
+                        type="button"
+                        className="study-regen-btn"
+                        onClick={() => void ensureStudyInfo(question, false)}
+                      >
+                        AI 학습정보 생성
+                      </button>
+                    </div>
+                  ) : null}
+                </>
               )}
-              {currentStudyError && <p className="auth-message">{currentStudyError}</p>}
             </div>
-            <div className="study-back-actions">
-              {!currentStudyInfo && !currentStudyLoading && (
-                <button type="button" className="btn-secondary" onClick={() => void ensureStudyInfo(question, false)}>
-                  AI 학습정보 생성
-                </button>
-              )}
-              {currentStudyInfo && isAdmin && (
-                <button type="button" className="btn-secondary" disabled={currentStudyLoading} onClick={() => void ensureStudyInfo(question, true)}>
-                  AI 재생성
-                </button>
-              )}
-              <button type="button" className="btn-primary" onClick={() => setFlipped(false)}>
-                ✏️ 퀴즈 풀기 ↺
+
+            <div className="study-back-footer">
+              <button type="button" className="btn-primary study-back-quiz-btn" onClick={() => setFlipped(false)}>
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>퀴즈로 돌아가기</span>
               </button>
             </div>
           </article>
