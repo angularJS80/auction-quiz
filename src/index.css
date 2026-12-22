@@ -1257,14 +1257,132 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.auth-remember-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.auth-social-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .oauth-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 8px;
+}
+
+.oauth-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.oauth-btn:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.oauth-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.oauth-kakao {
+  background: #fee500;
+  color: #191919;
+  border: none;
+}
+
+.oauth-google {
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid var(--border);
+}
+
+.oauth-github {
+  background: #24292e;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin: 2px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-submit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.auth-submit-btn {
+  flex: 1;
+  min-height: 42px;
+}
+
+.auth-inline-link {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  white-space: nowrap;
+}
+
+.auth-inline-link:hover {
+  color: var(--text-strong);
+}
+
+.auth-bottom-switch {
+  text-align: center;
+  margin-top: 4px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.auth-switch-link {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  font-size: 0.84rem;
+  padding: 0;
 }
 
 .auth-message,

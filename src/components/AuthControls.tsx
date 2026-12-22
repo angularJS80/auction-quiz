@@ -269,62 +269,163 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
                 </button>
               </div>
             ) : (
-              <form className="auth-form-stack" onSubmit={submit}>
-                {!recoverySet && (
-                  <div className="seg-group full-width">
-                    <button type="button" className={`seg-btn${mode === "login" ? " active" : ""}`} onClick={() => setMode("login")}>로그인</button>
-                    <button type="button" className={`seg-btn${mode === "signup" ? " active" : ""}`} onClick={() => setMode("signup")}>회원가입</button>
-                    <button type="button" className={`seg-btn${mode === "recovery" ? " active" : ""}`} onClick={() => setMode("recovery")}>찾기</button>
+              <div className="auth-form-stack">
+                {!recoverySet && mode === "login" && (
+                  <div className="auth-social-wrap">
+                    <div className="oauth-buttons">
+                      <button
+                        type="button"
+                        className="oauth-btn oauth-kakao"
+                        onClick={() => void signInOAuth("kakao")}
+                        disabled={busy}
+                        title="카카오로 로그인"
+                        aria-label="카카오로 로그인"
+                      >
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M12 3C6.477 3 2 6.463 2 10.737c0 2.754 1.833 5.17 4.597 6.535l-.932 3.434a.45.45 0 0 0 .684.492l4.027-2.665c.53.07 1.073.108 1.624.108 5.523 0 10-3.463 10-7.737S17.523 3 12 3z" />
+                        </svg>
+                        <span>카카오</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="oauth-btn oauth-google"
+                        onClick={() => void signInOAuth("google")}
+                        disabled={busy}
+                        title="Google로 로그인"
+                        aria-label="Google로 로그인"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                        </svg>
+                        <span>Google</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="oauth-btn oauth-github"
+                        onClick={() => void signInOAuth("github")}
+                        disabled={busy}
+                        title="GitHub로 로그인"
+                        aria-label="GitHub로 로그인"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+                        </svg>
+                        <span>GitHub</span>
+                      </button>
+                    </div>
+                    <div className="auth-divider">
+                      <span>또는 이메일</span>
+                    </div>
                   </div>
                 )}
-                {mode === "signup" && !recoverySet && (
-                  <>
+
+                <form className="auth-form-stack" onSubmit={submit}>
+                  {!recoverySet && (
                     <label className="field-label">
-                      닉네임
-                      <div className="nickname-check-row">
-                        <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required />
-                        <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
-                      </div>
+                      이메일
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        autoComplete="email"
+                        placeholder="example@email.com"
+                        required
+                      />
                     </label>
-                    {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
-                  </>
-                )}
-                {!recoverySet && (
-                  <label className="field-label">
-                    이메일
-                    <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-                  </label>
-                )}
-                {(mode !== "recovery" || recoverySet) && (
-                  <label className="field-label">
-                    {recoverySet ? "새 비밀번호" : "비밀번호"}
-                    <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
-                  </label>
-                )}
-                {(mode === "signup" || recoverySet) && (
-                  <label className="field-label">
-                    비밀번호 확인
-                    <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
-                  </label>
-                )}
-                {mode !== "recovery" && !recoverySet && (
-                  <>
+                  )}
+                  {mode === "signup" && !recoverySet && (
+                    <>
+                      <label className="field-label">
+                        닉네임 (필수 · 2~20자)
+                        <div className="nickname-check-row">
+                          <input
+                            value={nickname}
+                            onChange={(event) => setNickname(event.target.value)}
+                            autoComplete="nickname"
+                            placeholder="퀴즈·랭킹에 표시할 이름 (2~20자, @ 불가)"
+                            minLength={2}
+                            maxLength={20}
+                            required
+                          />
+                          <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
+                        </div>
+                      </label>
+                      {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
+                    </>
+                  )}
+                  {(mode !== "recovery" || recoverySet) && (
+                    <label className="field-label">
+                      {recoverySet ? "새 비밀번호 (6자 이상)" : "비밀번호"}
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        autoComplete={recoverySet || mode === "signup" ? "new-password" : "current-password"}
+                        placeholder={recoverySet ? "새 비밀번호 입력" : "비밀번호를 입력해 주세요"}
+                        minLength={6}
+                        required
+                      />
+                    </label>
+                  )}
+                  {(mode === "signup" || recoverySet) && (
+                    <label className="field-label">
+                      {recoverySet ? "새 비밀번호 확인" : "비밀번호 확인"}
+                      <input
+                        type="password"
+                        value={passwordConfirm}
+                        onChange={(event) => setPasswordConfirm(event.target.value)}
+                        autoComplete="new-password"
+                        placeholder="비밀번호를 다시 입력해 주세요"
+                        minLength={6}
+                        required
+                      />
+                    </label>
+                  )}
+                  {mode !== "recovery" && !recoverySet && (
                     <label className="auth-remember-row">
                       <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
-                      <span>로그인 상태 유지</span>
+                      <span>로그인 유지</span>
                     </label>
-                    <div className="oauth-buttons">
-                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
-                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
-                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
-                    </div>
-                  </>
+                  )}
+                  {message && <p className="auth-message">{message}</p>}
+                  <div className="auth-submit-row">
+                    <button type="submit" className="btn-primary auth-submit-btn" disabled={busy}>
+                      {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
+                    </button>
+                    {!recoverySet && mode === "login" && (
+                      <button
+                        type="button"
+                        className="auth-inline-link"
+                        onClick={() => {
+                          setMode("recovery");
+                          setMessage("");
+                        }}
+                      >
+                        비밀번호 재설정
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                {!recoverySet && (
+                  <div className="auth-bottom-switch">
+                    <span>{mode === "login" ? "계정이 없으신가요? " : "이미 계정이 있으신가요? "}</span>
+                    <button
+                      type="button"
+                      className="auth-switch-link"
+                      onClick={() => {
+                        setMode(mode === "login" ? "signup" : "login");
+                        setMessage("");
+                      }}
+                    >
+                      {mode === "login" ? "회원가입" : "로그인"}
+                    </button>
+                  </div>
                 )}
-                {message && <p className="auth-message">{message}</p>}
-                <button type="submit" className="btn-primary" disabled={busy}>
-                  {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
-                </button>
-              </form>
+              </div>
             )}
           </div>
         </div>
