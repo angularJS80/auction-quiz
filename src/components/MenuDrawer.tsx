@@ -1,16 +1,36 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Menu, X } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  ChevronRight,
+  KeyRound,
+  Menu,
+  PlusCircle,
+  Settings2,
+  Shield,
+  Trophy,
+  User,
+  X,
+} from "lucide-react";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 const THEMES = [
-  ["default", "기본 (다크)"],
-  ["light", "라이트"],
-  ["sepia", "세피아"],
-  ["forest", "포레스트"],
+  { id: "default", label: "기본 다크", bg: "#0b0f17", accent: "#f59e0b" },
+  { id: "light", label: "클린 라이트", bg: "#ffffff", accent: "#d97706" },
+  { id: "sepia", label: "웜 페이퍼", bg: "#f3ece0", accent: "#b45309" },
+  { id: "forest", label: "딥 포레스트", bg: "#0a1813", accent: "#34d399" },
 ] as const;
+
+const DIFFICULTIES: Array<{ value: QuizDifficulty; label: string }> = [
+  { value: "rank", label: "내 랭크" },
+  { value: "all", label: "전체" },
+  { value: "하", label: "하" },
+  { value: "중", label: "중" },
+  { value: "상", label: "상" },
+];
 
 type MenuDrawerProps = {
   view: AppView;
@@ -41,7 +61,7 @@ export function MenuDrawer({
 
   useEffect(() => {
     const saved = localStorage.getItem("auction_365_theme_v1") || "default";
-    const initial = THEMES.some(([id]) => id === saved) ? saved : "default";
+    const initial = THEMES.some((item) => item.id === saved) ? saved : "default";
     setTheme(initial);
     document.documentElement.setAttribute("data-theme", initial);
   }, []);
@@ -82,65 +102,140 @@ export function MenuDrawer({
             <div className="drawer-heading">
               <strong>메뉴 및 설정</strong>
               <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
-                <X size={16} />
+                <X size={16} strokeWidth={2.2} />
               </button>
             </div>
+
             <section>
               <h3>화면 모드</h3>
               <div className="drawer-view-buttons">
-                <button type="button" className={view === "quiz" ? "active" : ""} onClick={() => { onViewChange("quiz"); setOpen(false); }}>퀴즈 풀기</button>
-                <button type="button" className={view === "rank" ? "active" : ""} onClick={() => { onViewChange("rank"); setOpen(false); }}>랭킹</button>
-                <button type="button" className={view === "create" ? "active" : ""} onClick={() => { onViewChange("create"); setOpen(false); }}>문제 등록</button>
+                <button
+                  type="button"
+                  className={view === "quiz" ? "active" : ""}
+                  onClick={() => { onViewChange("quiz"); setOpen(false); }}
+                >
+                  <BookOpen size={15} aria-hidden="true" />
+                  <span>퀴즈 풀기</span>
+                </button>
+                <button
+                  type="button"
+                  className={view === "rank" ? "active" : ""}
+                  onClick={() => { onViewChange("rank"); setOpen(false); }}
+                >
+                  <Trophy size={15} aria-hidden="true" />
+                  <span>랭킹</span>
+                </button>
+                <button
+                  type="button"
+                  className={view === "create" ? "active" : ""}
+                  onClick={() => { onViewChange("create"); setOpen(false); }}
+                >
+                  <PlusCircle size={15} aria-hidden="true" />
+                  <span>문제 등록</span>
+                </button>
                 {isAdmin && (
-                  <button type="button" className={view === "admin" ? "active" : ""} onClick={() => { onViewChange("admin"); setOpen(false); }}>문제 관리</button>
+                  <button
+                    type="button"
+                    className={view === "admin" ? "active" : ""}
+                    onClick={() => { onViewChange("admin"); setOpen(false); }}
+                  >
+                    <Settings2 size={15} aria-hidden="true" />
+                    <span>문제 관리</span>
+                  </button>
                 )}
               </div>
             </section>
+
             <section>
-              <h3>난이도 설정</h3>
-              <select
-                className="drawer-select"
-                value={difficulty}
-                onChange={(event) => onDifficultyChange(event.target.value as QuizDifficulty)}
-                aria-label="난이도 선택"
-              >
-                <option value="rank">랭크 맞춤 (추천)</option>
-                <option value="all">전체 순서</option>
-                <option value="하">하 (기초)</option>
-                <option value="중">중 (실전)</option>
-                <option value="상">상 (심화)</option>
-              </select>
-            </section>
-            <section>
-              <h3>테마</h3>
-              <div className="drawer-theme-grid">
-                {THEMES.map(([id, label]) => (
+              <div className="drawer-section-head">
+                <h3>출제 난이도</h3>
+                <span className="drawer-section-hint">기본값: 내 랭크</span>
+              </div>
+              <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
+                {DIFFICULTIES.map((item) => (
                   <button
                     type="button"
-                    key={id}
-                    className={theme === id ? "active" : ""}
-                    onClick={() => chooseTheme(id)}
+                    key={item.value}
+                    className={`seg-btn${difficulty === item.value ? " active" : ""}`}
+                    onClick={() => onDifficultyChange(item.value)}
                   >
-                    {label}
+                    {item.label}
                   </button>
                 ))}
               </div>
             </section>
+
+            <section>
+              <h3>테마</h3>
+              <div className="drawer-theme-grid" role="group" aria-label="테마 선택">
+                {THEMES.map((item) => {
+                  const isActive = theme === item.id;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={`theme-option-btn${isActive ? " active" : ""}`}
+                      aria-pressed={isActive}
+                      onClick={() => chooseTheme(item.id)}
+                    >
+                      <span
+                        className="theme-swatch"
+                        style={{ background: item.bg }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="theme-swatch-accent"
+                          style={{ background: item.accent }}
+                        />
+                      </span>
+                      <span className="theme-option-label">{item.label}</span>
+                      <span className="theme-option-check" aria-hidden="true">
+                        {isActive ? <Check size={14} strokeWidth={2.6} /> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             <section>
               <h3>계정</h3>
-              <p className="drawer-account-text">{session ? (session.user.email || "로그인 사용자") : "게스트 모드로 이용 중"}</p>
+              <div className="drawer-account-row">
+                <User size={14} aria-hidden="true" />
+                <span className="drawer-account-text">
+                  {session ? (session.user.email || "로그인 사용자") : "게스트 모드로 이용 중"}
+                </span>
+              </div>
               {rankMe && (
-                <p className="drawer-rank-summary">
-                  {rankMe.tier?.label || rankMe.tier?.key || "Lv1"} · {rankMe.totalPoints ?? 0}P
-                  {rankMe.position ? ` · ${rankMe.position}위` : ""}
-                </p>
+                <button
+                  type="button"
+                  className="menu-rank-card"
+                  onClick={() => { onViewChange("rank"); setOpen(false); }}
+                  aria-label="내 랭크 상세 보기"
+                >
+                  <span className="menu-rank-emblem" aria-hidden="true">
+                    <Shield size={18} strokeWidth={2.2} />
+                  </span>
+                  <div className="menu-rank-body">
+                    <div className="menu-rank-top">
+                      <span className="menu-rank-title">{rankMe.tier?.label || rankMe.tier?.key || "Lv1 임차인"}</span>
+                      <span className="menu-rank-pts">{rankMe.totalPoints ?? 0}P</span>
+                    </div>
+                    <div className="menu-rank-meta">
+                      {rankMe.position ? `현재 ${rankMe.position}위` : "순위 집계 전"}
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="menu-rank-arrow" aria-hidden="true" />
+                </button>
               )}
             </section>
+
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
-                <button type="button" className="btn-secondary full-width" onClick={() => void copyToken()}>
-                  {copied ? "토큰 복사 완료" : "JWT 토큰 복사"}
+                <button type="button" className="drawer-admin-btn" onClick={() => void copyToken()}>
+                  {copied ? <Check size={14} aria-hidden="true" /> : <KeyRound size={14} aria-hidden="true" />}
+                  <span>{copied ? "토큰 복사 완료" : "JWT 토큰 복사"}</span>
                 </button>
               </section>
             )}
