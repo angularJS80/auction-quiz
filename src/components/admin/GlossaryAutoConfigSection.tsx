@@ -9,17 +9,22 @@ export type GlossaryAutoConfigData = {
   model?: string;
   batchSize?: number;
   count?: number;
+  extractFromQuestions?: boolean;
   lastStatus?: string;
+  lastExtractedCount?: number;
   lastUpdatedCount?: number;
   lastRunAt?: string;
   nextRunAt?: string;
-  lastError?: string;
+  lastError?: string | null;
 };
 
 export type GlossaryAutoStats = {
   totalTerms?: number;
+  missingCount?: number;
+  filledCount?: number;
   readyCount?: number;
   termOnlyCount?: number;
+  totalQuestions?: number;
 };
 
 type GlossaryAutoConfigSectionProps = {
@@ -59,8 +64,9 @@ export function GlossaryAutoConfigSection({
   const [intervalMinutes, setIntervalMinutes] = useState(
     Number(config.intervalMinutes) || (Number(config.intervalHours) ? Number(config.intervalHours) * 60 : 60),
   );
-  const [model, setModel] = useState(config.model || "gemini-2.5-flash");
+  const [model, setModel] = useState(config.model || models[0]?.id || "gemini-3.5-flash-lite");
   const [batchSize, setBatchSize] = useState(Number(config.batchSize || config.count) || 5);
+  const [extractOnRun, setExtractOnRun] = useState(config.extractFromQuestions !== false);
   const [busy, setBusy] = useState(false);
   const [extracting, setExtracting] = useState(false);
 
@@ -71,6 +77,9 @@ export function GlossaryAutoConfigSection({
     empty: "누락 없음",
   };
   const lastStatusText = statusMap[config.lastStatus || ""] || config.lastStatus || "-";
+
+  const readyCount = stats?.readyCount ?? stats?.filledCount;
+  const missingCount = stats?.termOnlyCount ?? stats?.missingCount;
 
   async function save() {
     if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 10080) {
@@ -90,6 +99,7 @@ export function GlossaryAutoConfigSection({
         intervalHours: Number((intervalMinutes / 60).toFixed(4)),
         batchSize,
         count: batchSize,
+        extractFromQuestions: extractOnRun,
       };
       const data = await apiRequest<{
         config?: GlossaryAutoConfigData;
@@ -100,9 +110,9 @@ export function GlossaryAutoConfigSection({
         body: JSON.stringify(payload),
       });
       onUpdated(data.config ?? { ...config, ...payload }, data.stats ?? stats);
-      onMessage("용어 사전 자동수집 설정을 저장했습니다.");
+      onMessage("용어 수집 자동화 설정을 저장했습니다.");
     } catch (caught) {
-      onMessage(caught instanceof Error ? caught.message : "용어 사전 자동수집 설정 저장에 실패했습니다.");
+      onMessage(caught instanceof Error ? caught.message : "용어 수집 자동화 설정 저장에 실패했습니다.");
     } finally {
       setBusy(false);
     }
@@ -113,12 +123,18 @@ export function GlossaryAutoConfigSection({
     try {
       await apiRequest<{ ok?: boolean }>("/api/admin/glossary/auto-config/run-now", {
         method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({
+          model,
+          batchSize,
+          count: batchSize,
+          extractFromQuestions: extractOnRun,
+        }),
       });
-      onMessage("용어 사전 자동수집을 1회 실행했습니다.");
+      onMessage("용어 수집 자동화를 1회 실행했습니다.");
       await onAfterRun();
     } catch (caught) {
-      onMessage(caught instanceof Error ? caught.message : "용어 사전 자동수집 실행에 실패했습니다.");
+      onMessage(caught instanceof Error ? caught.message : "용어 수집 자동화 실행에 실패했습니다.");
     } finally {
       setBusy(false);
     }
@@ -146,18 +162,23 @@ export function GlossaryAutoConfigSection({
   return (
     <div className="admin-auto-config">
       <div className="admin-section-header">
-        <h3>용어 사전 자동수집 · AI 생성 설정</h3>
+        <h3>용어 수집 · AI 해설 자동화 설정</h3>
         <span className={`admin-status-text${config.enabled ? " is-on" : ""}`}>
           {config.enabled ? `ON (${intervalMinutes}분마다 최대 ${batchSize}개)` : "OFF (중지됨)"}
         </span>
       </div>
-      {stats && typeof stats.readyCount === "number" && (
+      {stats && typeof readyCount === "number" && (
         <p className="admin-status-summary">
-          설정완료 {stats.readyCount}개 / 설명대기 {stats.termOnlyCount ?? 0}개 (전체 용어 {stats.totalTerms ?? "-"}개)
+          설명완료 {readyCount}개 / 설명대기 {missingCount ?? 0}개 (전체 용어 {stats.totalTerms ?? "-"}개)
         </p>
       )}
       <div className="admin-status-meta">
-        <span>최근 실행: {config.lastRunAt ? `${formatTime(config.lastRunAt)} (${lastStatusText}${config.lastUpdatedCount ? ` · ${config.lastUpdatedCount}개 채움` : ""})` : `없음 (${lastStatusText})`}</span>
+        <span>
+          최근 실행:{" "}
+          {config.lastRunAt
+            ? `${formatTime(config.lastRunAt)} (${lastStatusText}${config.lastExtractedCount ? ` · 추출 ${config.lastExtractedCount}개` : ""}${config.lastUpdatedCount ? ` · 채움 ${config.lastUpdatedCount}개` : ""})`
+            : `없음 (${lastStatusText})`}
+        </span>
         <span>다음 실행: {config.enabled && config.nextRunAt ? formatTime(config.nextRunAt) : "-"}</span>
       </div>
       {config.lastError && <p className="admin-error">최근 오류: {config.lastError}</p>}
@@ -165,6 +186,14 @@ export function GlossaryAutoConfigSection({
       <label className="admin-checkbox-row">
         <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
         <span>자동수집 · AI 설명 생성 사용</span>
+      </label>
+      <label className="admin-checkbox-row">
+        <input
+          type="checkbox"
+          checked={extractOnRun}
+          onChange={(event) => setExtractOnRun(event.target.checked)}
+        />
+        <span>실행 시 등록 문항에서 신규 용어명 추출 병행</span>
       </label>
       <div className="admin-inline-fields">
         <label>

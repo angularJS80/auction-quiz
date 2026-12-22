@@ -1748,23 +1748,25 @@ button {
 
 .drawer-view-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 6px;
 }
 
 .drawer-view-buttons button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 5px;
   min-height: 38px;
-  padding: 0 11px;
+  padding: 0 7px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-elevated);
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  text-align: left;
+  white-space: nowrap;
+  text-align: center;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -2724,6 +2726,32 @@ button {
   border: 1px solid var(--border);
   background: var(--card);
   text-align: center;
+}
+
+.admin-kpi-btn {
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.admin-kpi-btn:hover {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}
+
+.admin-kpi-btn.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.admin-kpi-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-metric-label {

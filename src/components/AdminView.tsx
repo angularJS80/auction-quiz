@@ -1,8 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  BookOpen,
-  Clock,
-  FlaskConical,
   LoaderCircle,
   Pencil,
   RefreshCw,
@@ -11,23 +8,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiRequest } from "../api";
-import {
-  AiAutoConfigSection,
-  type AiAutoConfigData,
-  type AiModelOption,
-} from "./admin/AiAutoConfigSection";
-import {
-  StudyAutoConfigSection,
-  type StudyAutoConfigData,
-  type StudyAutoStats,
-} from "./admin/StudyAutoConfigSection";
+import type { AiModelOption } from "./admin/AiAutoConfigSection";
 import { ShuffleAnswersSection } from "./admin/ShuffleAnswersSection";
-import { AdminAutoSubmitSection } from "./admin/AdminAutoSubmitSection";
-import {
-  GlossaryAutoConfigSection,
-  type GlossaryAutoConfigData,
-  type GlossaryAutoStats,
-} from "./admin/GlossaryAutoConfigSection";
 
 type AdminViewProps = { accessToken?: string };
 
@@ -68,22 +50,13 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [aiModel, setAiModel] = useState("gemini-2.5-flash");
   const [aiModels, setAiModels] = useState<AiModelOption[]>(FALLBACK_MODELS);
   const [aiMessage, setAiMessage] = useState("");
-  const [aiAutoConfig, setAiAutoConfig] = useState<AiAutoConfigData>({});
-  const [aiAutoCron, setAiAutoCron] = useState<string | undefined>();
-  const [aiAutoKey, setAiAutoKey] = useState(0);
-  const [studyAutoConfig, setStudyAutoConfig] = useState<StudyAutoConfigData>({});
-  const [studyAutoStats, setStudyAutoStats] = useState<StudyAutoStats | null>(null);
-  const [studyAutoKey, setStudyAutoKey] = useState(0);
-  const [glossaryAutoConfig, setGlossaryAutoConfig] = useState<GlossaryAutoConfigData>({});
-  const [glossaryAutoStats, setGlossaryAutoStats] = useState<GlossaryAutoStats | null>(null);
-  const [glossaryAutoKey, setGlossaryAutoKey] = useState(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statsSearch, setStatsSearch] = useState("");
   const [statsTopic, setStatsTopic] = useState("");
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
-  const [activeTool, setActiveTool] = useState<null | "ai" | "ai-auto" | "study-auto" | "glossary-auto" | "shuffle" | "auto-submit">(null);
+  const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,79 +96,6 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
-  async function loadAutoConfig() {
-    if (!accessToken) return;
-    try {
-      const data = await apiRequest<{
-        enabled?: boolean;
-        intervalMinutes?: number;
-        cronSchedule?: string;
-        availableModels?: AiModelOption[];
-        config?: AiAutoConfigData;
-      }>("/api/admin/questions/ai-auto-config", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const nextCfg = data.config ?? {
-        enabled: data.enabled ?? false,
-        intervalMinutes: data.intervalMinutes ?? 60,
-      };
-      setAiAutoConfig(nextCfg);
-      setAiAutoCron(data.cronSchedule);
-      if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
-        setAiModels(data.availableModels);
-      }
-      setAiAutoKey((current) => current + 1);
-    } catch {
-      // Older API deployments may not expose this optional configuration endpoint.
-    }
-  }
-
-  async function loadStudyAutoConfig() {
-    if (!accessToken) return;
-    try {
-      const data = await apiRequest<{
-        enabled?: boolean;
-        intervalMinutes?: number;
-        config?: StudyAutoConfigData;
-        stats?: StudyAutoStats | null;
-      }>("/api/admin/questions/study-info-auto-config", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const nextCfg = data.config ?? {
-        enabled: data.enabled ?? false,
-        intervalMinutes: data.intervalMinutes ?? 60,
-      };
-      setStudyAutoConfig(nextCfg);
-      setStudyAutoStats(data.stats ?? null);
-      setStudyAutoKey((current) => current + 1);
-    } catch {
-      // Older API deployments may not expose this optional endpoint.
-    }
-  }
-
-  async function loadGlossaryAutoConfig() {
-    if (!accessToken) return;
-    try {
-      const data = await apiRequest<{
-        enabled?: boolean;
-        intervalMinutes?: number;
-        config?: GlossaryAutoConfigData;
-        stats?: GlossaryAutoStats | null;
-      }>("/api/admin/glossary/auto-config", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const nextCfg = data.config ?? {
-        enabled: data.enabled ?? false,
-        intervalMinutes: data.intervalMinutes ?? 60,
-      };
-      setGlossaryAutoConfig(nextCfg);
-      setGlossaryAutoStats(data.stats ?? null);
-      setGlossaryAutoKey((current) => current + 1);
-    } catch {
-      // Older API deployments may not expose this optional endpoint.
-    }
-  }
-
   async function loadStats() {
     if (!accessToken) return;
     setLoading(true);
@@ -214,9 +114,6 @@ export function AdminView({ accessToken }: AdminViewProps) {
   useEffect(() => {
     void loadStats();
     void loadAiModels();
-    void loadAutoConfig();
-    void loadStudyAutoConfig();
-    void loadGlossaryAutoConfig();
   }, [accessToken]);
 
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
@@ -288,7 +185,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   const hasFilter = Boolean(statsSearch || statsTopic || statsLevelFilter || statsCategoryFilter !== "all");
 
-  function toggleTool(tool: "ai" | "ai-auto" | "study-auto" | "glossary-auto" | "shuffle" | "auto-submit") {
+  function toggleTool(tool: "ai" | "shuffle") {
     setActiveTool((current) => (current === tool ? null : tool));
   }
 
@@ -331,44 +228,11 @@ export function AdminView({ accessToken }: AdminViewProps) {
         </button>
         <button
           type="button"
-          className={`admin-tool-btn${aiAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "ai-auto" ? " is-active" : ""}`}
-          onClick={() => toggleTool("ai-auto")}
-        >
-          <Clock size={13} aria-hidden="true" />
-          <span>자동등록 {aiAutoConfig.enabled ? "ON" : "OFF"}</span>
-        </button>
-        <button
-          type="button"
-          className={`admin-tool-btn${studyAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "study-auto" ? " is-active" : ""}`}
-          onClick={() => toggleTool("study-auto")}
-        >
-          <BookOpen size={13} aria-hidden="true" />
-          <span>학습정보 {studyAutoConfig.enabled ? "ON" : "OFF"}</span>
-        </button>
-        <button
-          type="button"
-          className={`admin-tool-btn${glossaryAutoConfig.enabled ? " is-emerald" : ""}${activeTool === "glossary-auto" ? " is-active" : ""}`}
-          onClick={() => toggleTool("glossary-auto")}
-        >
-          <BookOpen size={13} aria-hidden="true" />
-          <span>용어수집 {glossaryAutoConfig.enabled ? "ON" : "OFF"}</span>
-        </button>
-
-        <button
-          type="button"
           className={`admin-tool-btn is-emerald${activeTool === "shuffle" ? " is-active" : ""}`}
           onClick={() => toggleTool("shuffle")}
         >
           <Shuffle size={13} aria-hidden="true" />
           <span>정답 섞기</span>
-        </button>
-        <button
-          type="button"
-          className={`admin-tool-btn${activeTool === "auto-submit" ? " is-active" : ""}`}
-          onClick={() => toggleTool("auto-submit")}
-        >
-          <FlaskConical size={13} aria-hidden="true" />
-          <span>자동 제출</span>
         </button>
       </div>
 
@@ -397,70 +261,12 @@ export function AdminView({ accessToken }: AdminViewProps) {
           <button type="submit" className="btn-primary submit-full-btn">AI 생성 실행</button>
         </form>
       )}
-      {activeTool === "ai-auto" && (
-        <AiAutoConfigSection
-          key={`ai-auto-${aiAutoKey}`}
-          accessToken={accessToken}
-          models={aiModels}
-          config={aiAutoConfig}
-          cronSchedule={aiAutoCron}
-          onUpdated={(nextCfg, nextCron, nextModels) => {
-            setAiAutoConfig(nextCfg);
-            if (nextCron !== undefined) setAiAutoCron(nextCron);
-            if (Array.isArray(nextModels) && nextModels.length > 0) setAiModels(nextModels);
-          }}
-          onMessage={setAiMessage}
-          onAfterRun={async () => {
-            await loadStats();
-            await loadAutoConfig();
-          }}
-        />
-      )}
-      {activeTool === "study-auto" && (
-        <StudyAutoConfigSection
-          key={`study-auto-${studyAutoKey}`}
-          accessToken={accessToken}
-          models={aiModels}
-          config={studyAutoConfig}
-          stats={studyAutoStats}
-          onUpdated={(nextCfg, nextStats) => {
-            setStudyAutoConfig(nextCfg);
-            if (nextStats !== undefined) setStudyAutoStats(nextStats);
-          }}
-          onMessage={setAiMessage}
-          onAfterRun={async () => {
-            await loadStats();
-            await loadStudyAutoConfig();
-          }}
-        />
-      )}
-      {activeTool === "glossary-auto" && (
-        <GlossaryAutoConfigSection
-          key={`glossary-auto-${glossaryAutoKey}`}
-          accessToken={accessToken}
-          models={aiModels}
-          config={glossaryAutoConfig}
-          stats={glossaryAutoStats}
-          onUpdated={(nextCfg, nextStats) => {
-            setGlossaryAutoConfig(nextCfg);
-            if (nextStats !== undefined) setGlossaryAutoStats(nextStats);
-          }}
-          onMessage={setAiMessage}
-          onAfterRun={async () => {
-            await loadStats();
-            await loadGlossaryAutoConfig();
-          }}
-        />
-      )}
       {activeTool === "shuffle" && (
         <ShuffleAnswersSection
           accessToken={accessToken}
           onMessage={setAiMessage}
           onAfterRun={loadStats}
         />
-      )}
-      {activeTool === "auto-submit" && (
-        <AdminAutoSubmitSection onMessage={setAiMessage} />
       )}
 
       <div className="admin-filter-panel">

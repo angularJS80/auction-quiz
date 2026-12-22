@@ -10,6 +10,7 @@ import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
 import { StatusAlerts } from "./components/StatusAlerts";
 import { AdminView } from "./components/AdminView";
+import { AdminAutomationView } from "./components/AdminAutomationView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
@@ -77,7 +78,7 @@ export default function App() {
   const session = useSupabaseSession();
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
-  const [view, setView] = useState<"quiz" | "rank" | "admin" | "create">("quiz");
+  const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "create">("quiz");
   const userKey = session?.user.id ?? anonymousUserKey;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
@@ -393,6 +394,8 @@ export default function App() {
           <CreateQuestionView userKey={userKey} accessToken={session?.access_token} onCreated={() => setCategory("anyone")} />
         ) : view === "admin" ? (
           <AdminView accessToken={session?.access_token} />
+        ) : view === "automation" ? (
+          <AdminAutomationView accessToken={session?.access_token} />
         ) : view === "rank" ? (
           <RankView
             loading={rankLoading}

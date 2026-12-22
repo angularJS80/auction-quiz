@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   Check,
+  Clock,
   KeyRound,
   LoaderCircle,
   Menu,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
 
-type AppView = "quiz" | "rank" | "admin" | "create";
+type AppView = "quiz" | "rank" | "admin" | "automation" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 const THEMES = [
@@ -132,14 +133,24 @@ export function MenuDrawer({
                   <span>퀴즈 풀기</span>
                 </button>
                 {isAdmin && (
-                  <button
-                    type="button"
-                    className={view === "admin" ? "active" : ""}
-                    onClick={() => { onViewChange("admin"); setOpen(false); }}
-                  >
-                    <Settings2 size={15} aria-hidden="true" />
-                    <span>문제 관리</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={view === "admin" ? "active" : ""}
+                      onClick={() => { onViewChange("admin"); setOpen(false); }}
+                    >
+                      <Settings2 size={15} aria-hidden="true" />
+                      <span>문제 관리</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={view === "automation" ? "active" : ""}
+                      onClick={() => { onViewChange("automation"); setOpen(false); }}
+                    >
+                      <Clock size={15} aria-hidden="true" />
+                      <span>자동화 설정</span>
+                    </button>
+                  </>
                 )}
               </div>
             </section>
