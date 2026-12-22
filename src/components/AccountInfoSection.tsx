@@ -4,23 +4,19 @@ import { LogOut } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
 
-type AccountInfoSectionProps = {
+type NicknameSectionProps = {
   session: Session;
   profileNickname?: string;
   needsNickname?: boolean;
-  fcmToken?: string;
   onNicknameUpdated?: (nickname: string) => void;
-  onSignedOut?: () => void;
 };
 
-export function AccountInfoSection({
+export function NicknameSection({
   session,
   profileNickname,
   needsNickname,
-  fcmToken,
   onNicknameUpdated,
-  onSignedOut,
-}: AccountInfoSectionProps) {
+}: NicknameSectionProps) {
   const [nickname, setNickname] = useState(
     () => profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "",
   );
@@ -82,38 +78,11 @@ export function AccountInfoSection({
     }
   }
 
-  async function signOut() {
-    if (!supabase) return;
-    setBusy(true);
-    if (session.access_token && fcmToken) {
-      try {
-        await apiRequest<{ ok?: boolean }>(
-          `/api/fcm/tokens?fcmToken=${encodeURIComponent(fcmToken)}`,
-          {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          },
-        );
-      } catch {
-        // Proceed with local sign-out even if token cleanup fails.
-      }
-    }
-    await supabase.auth.signOut();
-    try {
-      localStorage.removeItem("auction_quiz_auth_session_v1");
-      sessionStorage.removeItem("auction_quiz_auth_session_v1");
-      localStorage.removeItem("auction_quiz_auth_remember_v1");
-      sessionStorage.removeItem("auction_quiz_auth_oauth_remember_pending_v1");
-    } catch {}
-    setBusy(false);
-    onSignedOut?.();
-  }
-
   return (
     <section>
       <div className="drawer-section-head">
-        <h3>계정 정보</h3>
-        {needsNickname && <span className="drawer-section-hint is-warn">닉네임 필요</span>}
+        <h3>닉네임</h3>
+        {needsNickname && <span className="drawer-section-hint is-warn">설정 필요</span>}
       </div>
       <form
         className="auth-form-stack"
@@ -144,6 +113,48 @@ export function AccountInfoSection({
           </p>
         )}
       </form>
+    </section>
+  );
+}
+
+type LogoutSectionProps = {
+  session: Session;
+  fcmToken?: string;
+  onSignedOut?: () => void;
+};
+
+export function LogoutSection({ session, fcmToken, onSignedOut }: LogoutSectionProps) {
+  const [busy, setBusy] = useState(false);
+
+  async function signOut() {
+    if (!supabase) return;
+    setBusy(true);
+    if (session.access_token && fcmToken) {
+      try {
+        await apiRequest<{ ok?: boolean }>(
+          `/api/fcm/tokens?fcmToken=${encodeURIComponent(fcmToken)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          },
+        );
+      } catch {
+        // Proceed with local sign-out even if token cleanup fails.
+      }
+    }
+    await supabase.auth.signOut();
+    try {
+      localStorage.removeItem("auction_quiz_auth_session_v1");
+      sessionStorage.removeItem("auction_quiz_auth_session_v1");
+      localStorage.removeItem("auction_quiz_auth_remember_v1");
+      sessionStorage.removeItem("auction_quiz_auth_oauth_remember_pending_v1");
+    } catch {}
+    setBusy(false);
+    onSignedOut?.();
+  }
+
+  return (
+    <section className="drawer-logout-section">
       <button
         type="button"
         className="btn-secondary drawer-logout-btn"

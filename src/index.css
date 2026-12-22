@@ -1534,6 +1534,42 @@ button {
 }
 
 .drawer-logout-btn {
+  margin-top: 0;
+}
+
+.drawer-collapse-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.drawer-collapse-trigger h3 {
+  margin: 0;
+}
+
+.drawer-collapse-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-collapse-chevron {
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.drawer-collapse-trigger.is-open .drawer-collapse-chevron {
+  transform: rotate(180deg);
+}
+
+.drawer-collapse-body {
   margin-top: 8px;
 }
 

@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   Check,
+  ChevronDown,
   Clock,
   KeyRound,
   LoaderCircle,
@@ -15,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
-import { AccountInfoSection } from "./AccountInfoSection";
+import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -81,6 +82,7 @@ export function MenuDrawer({
   onDifficultyChange,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
 
@@ -132,13 +134,11 @@ export function MenuDrawer({
             </div>
 
             {session ? (
-              <AccountInfoSection
+              <NicknameSection
                 session={session}
                 profileNickname={profileNickname}
                 needsNickname={needsNickname}
-                fcmToken={fcm?.fcmToken}
                 onNicknameUpdated={onNicknameUpdated}
-                onSignedOut={() => setOpen(false)}
               />
             ) : (
               onRequestLogin && (
@@ -157,6 +157,146 @@ export function MenuDrawer({
                   </button>
                 </section>
               )
+            )}
+
+            <section>
+              <div className="drawer-section-head">
+                <h3>출제 난이도</h3>
+                <span className="drawer-section-hint">기본값: 자동</span>
+              </div>
+              <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
+                {DIFFICULTIES.map((item) => (
+                  <button
+                    type="button"
+                    key={item.value}
+                    className={`seg-btn${difficulty === item.value ? " active" : ""}`}
+                    onClick={() => onDifficultyChange(item.value)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {fcm && (
+              <section>
+                <button
+                  type="button"
+                  className={`drawer-collapse-trigger${notifOpen ? " is-open" : ""}`}
+                  aria-expanded={notifOpen}
+                  onClick={() => setNotifOpen((current) => !current)}
+                >
+                  <h3>알림 설정</h3>
+                  <span className="drawer-collapse-right">
+                    <span
+                      className={`drawer-fcm-status${
+                        fcm.masterEnabled
+                          ? " is-ready"
+                          : fcm.awaitingToken
+                            ? " is-pending"
+                            : ""
+                      }`}
+                    >
+                      {fcm.masterEnabled
+                        ? "알림 켜짐"
+                        : fcm.awaitingToken
+                          ? "연결 중"
+                          : "알림 꺼짐"}
+                    </span>
+                    <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
+                  </span>
+                </button>
+
+                {notifOpen && (
+                  <div className="drawer-collapse-body">
+                    <div className={`drawer-notif-box${fcm.masterEnabled ? " is-active" : ""}`}>
+                      <label
+                        className={`drawer-master-row${fcm.awaitingToken ? " is-disabled" : ""}`}
+                      >
+                        <div className="drawer-master-copy">
+                          <span className="drawer-master-title">
+                            <Bell size={15} aria-hidden="true" />
+                            <span>전체 알림</span>
+                          </span>
+                          <span className="drawer-master-desc">
+                            {fcm.awaitingToken
+                              ? "알림 허용을 확인하고 있습니다."
+                              : "앱에서 알림 허용"}
+                          </span>
+                        </div>
+                        <div className="drawer-master-control">
+                          {fcm.awaitingToken && (
+                            <LoaderCircle
+                              size={15}
+                              className="spin drawer-master-spinner"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="drawer-switch">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              className="drawer-switch-input"
+                              checked={fcm.masterEnabled || fcm.awaitingToken}
+                              disabled={fcm.awaitingToken}
+                              onChange={(event) => fcm.toggleMaster(event.target.checked)}
+                              aria-label="전체 알림"
+                            />
+                            <span className="drawer-switch-track" aria-hidden="true">
+                              <span className="drawer-switch-thumb" />
+                            </span>
+                          </span>
+                        </div>
+                      </label>
+
+                      {fcm.isBridgeAvailable && !fcm.hasPermission && fcm.canOpenAppSettings && (
+                        <button
+                          type="button"
+                          className="drawer-settings-link-btn"
+                          onClick={fcm.openAppNotificationSettings}
+                        >
+                          <Settings size={13} aria-hidden="true" />
+                          <span>기기 알림 설정 열기</span>
+                        </button>
+                      )}
+
+                      <div className="drawer-subtopics" role="group" aria-label="세부 알림 항목">
+                        {fcm.topics.map((topic) => {
+                          const isBusy = fcm.busyTopicCode === topic.code;
+                          const isDisabled = !fcm.masterEnabled || !fcm.hasFcmToken || isBusy;
+                          const isChecked = Boolean(fcm.topicEnabled[topic.code]);
+                          return (
+                            <label
+                              key={topic.code}
+                              className={`drawer-subtopic-item${isDisabled ? " is-disabled" : ""}`}
+                            >
+                              <div className="drawer-subtopic-copy">
+                                <span className="drawer-subtopic-title">
+                                  <span>{topic.label}</span>
+                                  {isBusy && <span className="drawer-subtopic-busy">적용 중...</span>}
+                                </span>
+                                <span className="drawer-subtopic-desc">{topic.description}</span>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                disabled={isDisabled}
+                                onChange={(event) => fcm.toggleTopic(topic, event.target.checked)}
+                                aria-label={topic.label}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {fcm.topicError && <p className="drawer-fcm-feedback is-err">{fcm.topicError}</p>}
+                    {fcm.topicMessage && !fcm.topicError && (
+                      <p className="drawer-fcm-feedback is-ok">{fcm.topicMessage}</p>
+                    )}
+                  </div>
+                )}
+              </section>
             )}
 
             <section>
@@ -194,25 +334,6 @@ export function MenuDrawer({
             </section>
 
             <section>
-              <div className="drawer-section-head">
-                <h3>출제 난이도</h3>
-                <span className="drawer-section-hint">기본값: 자동</span>
-              </div>
-              <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
-                {DIFFICULTIES.map((item) => (
-                  <button
-                    type="button"
-                    key={item.value}
-                    className={`seg-btn${difficulty === item.value ? " active" : ""}`}
-                    onClick={() => onDifficultyChange(item.value)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section>
               <h3>테마</h3>
               <div className="drawer-theme-grid" role="group" aria-label="테마 선택">
                 {THEMES.map((item) => {
@@ -245,115 +366,6 @@ export function MenuDrawer({
               </div>
             </section>
 
-            {fcm && (
-              <section>
-                <div className="drawer-section-head">
-                  <h3>알림 설정</h3>
-                  <span
-                    className={`drawer-fcm-status${
-                      fcm.masterEnabled
-                        ? " is-ready"
-                        : fcm.awaitingToken
-                          ? " is-pending"
-                          : ""
-                    }`}
-                  >
-                    {fcm.masterEnabled
-                      ? "알림 켜짐"
-                      : fcm.awaitingToken
-                        ? "연결 중"
-                        : "알림 꺼짐"}
-                  </span>
-                </div>
-
-                <div className={`drawer-notif-box${fcm.masterEnabled ? " is-active" : ""}`}>
-                  <label
-                    className={`drawer-master-row${fcm.awaitingToken ? " is-disabled" : ""}`}
-                  >
-                    <div className="drawer-master-copy">
-                      <span className="drawer-master-title">
-                        <Bell size={15} aria-hidden="true" />
-                        <span>전체 알림</span>
-                      </span>
-                      <span className="drawer-master-desc">
-                        {fcm.awaitingToken
-                          ? "알림 허용을 확인하고 있습니다."
-                          : "앱에서 알림 허용"}
-                      </span>
-                    </div>
-                    <div className="drawer-master-control">
-                      {fcm.awaitingToken && (
-                        <LoaderCircle
-                          size={15}
-                          className="spin drawer-master-spinner"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="drawer-switch">
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          className="drawer-switch-input"
-                          checked={fcm.masterEnabled || fcm.awaitingToken}
-                          disabled={fcm.awaitingToken}
-                          onChange={(event) => fcm.toggleMaster(event.target.checked)}
-                          aria-label="전체 알림"
-                        />
-                        <span className="drawer-switch-track" aria-hidden="true">
-                          <span className="drawer-switch-thumb" />
-                        </span>
-                      </span>
-                    </div>
-                  </label>
-
-                  {fcm.isBridgeAvailable && !fcm.hasPermission && fcm.canOpenAppSettings && (
-                    <button
-                      type="button"
-                      className="drawer-settings-link-btn"
-                      onClick={fcm.openAppNotificationSettings}
-                    >
-                      <Settings size={13} aria-hidden="true" />
-                      <span>기기 알림 설정 열기</span>
-                    </button>
-                  )}
-
-                  <div className="drawer-subtopics" role="group" aria-label="세부 알림 항목">
-                    {fcm.topics.map((topic) => {
-                      const isBusy = fcm.busyTopicCode === topic.code;
-                      const isDisabled = !fcm.masterEnabled || !fcm.hasFcmToken || isBusy;
-                      const isChecked = Boolean(fcm.topicEnabled[topic.code]);
-                      return (
-                        <label
-                          key={topic.code}
-                          className={`drawer-subtopic-item${isDisabled ? " is-disabled" : ""}`}
-                        >
-                          <div className="drawer-subtopic-copy">
-                            <span className="drawer-subtopic-title">
-                              <span>{topic.label}</span>
-                              {isBusy && <span className="drawer-subtopic-busy">적용 중...</span>}
-                            </span>
-                            <span className="drawer-subtopic-desc">{topic.description}</span>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={isDisabled}
-                            onChange={(event) => fcm.toggleTopic(topic, event.target.checked)}
-                            aria-label={topic.label}
-                          />
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {fcm.topicError && <p className="drawer-fcm-feedback is-err">{fcm.topicError}</p>}
-                {fcm.topicMessage && !fcm.topicError && (
-                  <p className="drawer-fcm-feedback is-ok">{fcm.topicMessage}</p>
-                )}
-              </section>
-            )}
-
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
@@ -362,6 +374,14 @@ export function MenuDrawer({
                   <span>{copied ? "토큰 복사 완료" : "JWT 토큰 복사"}</span>
                 </button>
               </section>
+            )}
+
+            {session && (
+              <LogoutSection
+                session={session}
+                fcmToken={fcm?.fcmToken}
+                onSignedOut={() => setOpen(false)}
+              />
             )}
           </aside>
         </div>,
