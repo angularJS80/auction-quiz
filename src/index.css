@@ -397,7 +397,7 @@ button {
   font-size: 0.9rem;
 }
 
-/* Card Meta Row: D1 | 오답 | 학습 | 관심 | 의견 */
+/* Card Meta Row: 1일 (left) | 학습 | 오답 | 관심 | 의견 (right) */
 .q-card-meta-row {
   display: flex;
   align-items: center;
@@ -411,6 +411,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  margin-right: auto;
   padding: 0 7px;
   min-height: 28px;
   border-radius: 8px;

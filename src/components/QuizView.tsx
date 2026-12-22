@@ -256,6 +256,15 @@ export function QuizView({
               {daySelectControl}
               <button
                 type="button"
+                className={`meta-action-btn study-btn${flipped ? " active" : ""}`}
+                onClick={toggleStudyFlip}
+                title="학습 정보 보기"
+              >
+                <Pencil size={13} aria-hidden="true" />
+                <span>학습</span>
+              </button>
+              <button
+                type="button"
                 className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
                 onClick={onOpenWrongNotes}
                 title="오답노트 보기"
@@ -263,15 +272,6 @@ export function QuizView({
                 <FileText size={13} aria-hidden="true" />
                 <span>오답</span>
                 <span className="wrong-note-count-badge">{wrongCount}</span>
-              </button>
-              <button
-                type="button"
-                className={`meta-action-btn study-btn${flipped ? " active" : ""}`}
-                onClick={toggleStudyFlip}
-                title="학습 정보 보기"
-              >
-                <Pencil size={13} aria-hidden="true" />
-                <span>학습</span>
               </button>
               <button
                 type="button"
