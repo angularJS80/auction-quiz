@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { QuizQuestion } from "../types";
 
@@ -69,7 +70,7 @@ export function CommentsModal({
     );
   }
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop-react"
       role="presentation"
@@ -129,6 +130,7 @@ export function CommentsModal({
           <p>의견을 등록하려면 로그인해 주세요.</p>
         )}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

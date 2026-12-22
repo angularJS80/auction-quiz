@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Trash2, X } from "lucide-react";
 
 export type WrongNoteItem = {
@@ -25,7 +26,7 @@ export function WrongNotesModal({
 }: WrongNotesModalProps) {
   const [confirmClear, setConfirmClear] = useState(false);
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop-react"
       role="presentation"
@@ -103,6 +104,7 @@ export function WrongNotesModal({
           )}
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

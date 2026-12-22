@@ -19,6 +19,7 @@ import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
+import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import type {
   QuizQuestion,
 } from "./types";
@@ -74,6 +75,7 @@ export default function App() {
   });
   const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
   const session = useSupabaseSession();
+  const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "create">("quiz");
   const userKey = session?.user.id ?? anonymousUserKey;
@@ -381,6 +383,7 @@ export default function App() {
         onResetDay={resetDay}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
+        fcm={fcm}
       />
 
       <main className="app-content">

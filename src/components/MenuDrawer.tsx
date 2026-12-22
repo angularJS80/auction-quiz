@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import {
+  Bell,
   BookOpen,
   Check,
   KeyRound,
@@ -8,6 +10,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
+import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -27,16 +30,26 @@ const DIFFICULTIES: Array<{ value: QuizDifficulty; label: string }> = [
   { value: "상", label: "상" },
 ];
 
+export type MenuFcmState = {
+  isBridgeAvailable: boolean;
+  fcmToken: string;
+  hasFcmToken: boolean;
+  hasPermission: boolean;
+  commentTopic: FcmTopicSpec;
+  commentEnabled: boolean;
+  topicBusy: boolean;
+  topicMessage: string;
+  topicError: string;
+  requestPermission: () => void;
+  toggleCommentTopic: (nextChecked: boolean) => void;
+};
+
 type MenuDrawerProps = {
   view: AppView;
   difficulty: QuizDifficulty;
   session: Session | null;
   isAdmin: boolean;
-  rankMe?: {
-    totalPoints?: number;
-    position?: number | null;
-    tier?: { label?: string; key?: string };
-  } | null;
+  fcm?: MenuFcmState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
 };
@@ -46,6 +59,7 @@ export function MenuDrawer({
   difficulty,
   session,
   isAdmin,
+  fcm,
   onViewChange,
   onDifficultyChange,
 }: MenuDrawerProps) {
@@ -84,7 +98,7 @@ export function MenuDrawer({
       >
         <Menu size={17} strokeWidth={2.5} />
       </button>
-      {open && (
+      {open && createPortal(
         <div
           className="drawer-overlay"
           role="presentation"
@@ -176,6 +190,63 @@ export function MenuDrawer({
               </div>
             </section>
 
+            {fcm && (
+              <section>
+                <div className="drawer-section-head">
+                  <h3>알림 설정</h3>
+                  <span className={`drawer-fcm-status${fcm.hasFcmToken ? " is-ready" : ""}`}>
+                    {fcm.hasFcmToken
+                      ? "FCM 연결됨"
+                      : fcm.isBridgeAvailable
+                        ? (fcm.hasPermission ? "토큰 확인 중" : "권한 필요")
+                        : "앱 전용"}
+                  </span>
+                </div>
+
+                {fcm.isBridgeAvailable && !fcm.hasPermission && (
+                  <button
+                    type="button"
+                    className="drawer-permission-btn"
+                    onClick={fcm.requestPermission}
+                  >
+                    <Bell size={14} aria-hidden="true" />
+                    <span>알림 권한 허용하기</span>
+                  </button>
+                )}
+
+                <label className={`drawer-topic-card${!fcm.hasFcmToken ? " is-disabled" : ""}`}>
+                  <div className="drawer-topic-copy">
+                    <span className="drawer-topic-title">
+                      <Bell size={14} aria-hidden="true" />
+                      <span>{fcm.commentTopic.label}</span>
+                    </span>
+                    <span className="drawer-topic-desc">{fcm.commentTopic.description}</span>
+                    {!fcm.hasFcmToken && (
+                      <span className="drawer-topic-req">
+                        {!fcm.isBridgeAvailable
+                          ? "FCM 토큰이 있는 안드로이드 앱에서 설정할 수 있습니다."
+                          : !fcm.hasPermission
+                            ? "알림 권한 허용 후 FCM 토큰이 발급되면 체크할 수 있습니다."
+                            : "FCM 토큰 발급을 기다리는 중입니다."}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={fcm.commentEnabled}
+                    disabled={!fcm.hasFcmToken || fcm.topicBusy}
+                    onChange={(event) => fcm.toggleCommentTopic(event.target.checked)}
+                    aria-label={fcm.commentTopic.label}
+                  />
+                </label>
+
+                {fcm.topicError && <p className="drawer-fcm-feedback is-err">{fcm.topicError}</p>}
+                {fcm.topicMessage && !fcm.topicError && (
+                  <p className="drawer-fcm-feedback is-ok">{fcm.topicMessage}</p>
+                )}
+              </section>
+            )}
+
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
@@ -186,7 +257,8 @@ export function MenuDrawer({
               </section>
             )}
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

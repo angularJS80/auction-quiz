@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Calendar,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -12,9 +14,19 @@ import {
   Plus,
   RotateCcw,
   Star,
+  X,
 } from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest } from "../api";
+
+const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [1, 60],
+  [61, 120],
+  [121, 180],
+  [181, 240],
+  [241, 300],
+  [301, 365],
+];
 
 type QuizViewProps = {
   day: number;
@@ -66,6 +78,8 @@ export function QuizView({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [validationMsg, setValidationMsg] = useState("");
+  const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [dayRangeIndex, setDayRangeIndex] = useState(() => Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
@@ -75,6 +89,15 @@ export function QuizView({
     setFlipped(false);
     setValidationMsg("");
   }, [day, category, questions.length, resetSignal]);
+
+  useEffect(() => {
+    if (!dayPickerOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDayPickerOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dayPickerOpen]);
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];
@@ -141,22 +164,99 @@ export function QuizView({
     scrollToTop();
   }
 
+  function openDayPicker() {
+    setDayRangeIndex(Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
+    setDayPickerOpen(true);
+  }
+
+  function pickDay(nextDayNumber: number) {
+    setDayPickerOpen(false);
+    if (nextDayNumber !== day) {
+      onDayChange(nextDayNumber);
+      scrollToTop();
+    }
+  }
+
   const daySelectControl = category === "essential" && (
-    <div
-      className={`day-select-wrap${isToday ? " is-today" : ""}`}
-      title={isToday ? `시작 1일차 (오늘) · ${day}일` : `${day}일`}
+    <button
+      type="button"
+      className={`day-select-wrap day-select-trigger${isToday ? " is-today" : ""}`}
+      onClick={openDayPicker}
+      title={isToday ? `시작 1일차 (오늘) · ${day}일` : `${day}일 선택`}
+      aria-label={`일차 선택 (${day}일)`}
+      aria-haspopup="dialog"
+      aria-expanded={dayPickerOpen}
     >
       <Calendar size={12} className="day-select-icon" aria-hidden="true" />
-      <select
-        value={day}
-        onChange={(event) => onDayChange(Number(event.target.value) || 1)}
-        aria-label="일차 선택"
-      >
-        {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
-          <option value={dayNumber} key={dayNumber}>{dayNumber}일</option>
-        ))}
-      </select>
-    </div>
+      <span className="day-select-value">{day}일</span>
+      <ChevronDown size={11} className="day-select-chevron" aria-hidden="true" />
+    </button>
+  );
+
+  const [rangeStart, rangeEnd] = DAY_RANGES[dayRangeIndex] ?? DAY_RANGES[0];
+  const dayPickerModal = dayPickerOpen && category === "essential" && createPortal(
+    <div
+      className="modal-backdrop-react"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setDayPickerOpen(false);
+      }}
+    >
+      <section className="day-picker-modal modal-card-react" role="dialog" aria-modal="true" aria-label="일차 선택">
+        <div className="modal-card-header day-picker-header">
+          <div className="day-picker-title-group">
+            <Calendar size={16} className="day-picker-title-icon" aria-hidden="true" />
+            <h2>일차 선택</h2>
+            <span className="day-picker-current-badge">{day}일</span>
+          </div>
+          <button
+            type="button"
+            className="icon-close-btn"
+            onClick={() => setDayPickerOpen(false)}
+            aria-label="닫기"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="day-range-tabs" role="tablist" aria-label="일차 구간 선택">
+          {DAY_RANGES.map(([start, end], idx) => (
+            <button
+              type="button"
+              key={`${start}-${end}`}
+              role="tab"
+              aria-selected={dayRangeIndex === idx}
+              className={`day-range-tab${dayRangeIndex === idx ? " active" : ""}`}
+              onClick={() => setDayRangeIndex(idx)}
+            >
+              {start}~{end}일
+            </button>
+          ))}
+        </div>
+
+        <div className="day-picker-grid">
+          {Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i).map((dayNumber) => {
+            const isSelected = dayNumber === day;
+            const isFirstDay = dayNumber === 1;
+            return (
+              <button
+                type="button"
+                key={dayNumber}
+                className={[
+                  "day-grid-btn",
+                  isSelected ? " is-active" : "",
+                  isFirstDay && !isSelected ? " is-today" : "",
+                ].filter(Boolean).join("")}
+                onClick={() => pickDay(dayNumber)}
+              >
+                {dayNumber}일
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>,
+    document.body,
   );
 
   if (loading) {
@@ -170,40 +270,43 @@ export function QuizView({
 
   if (!question) {
     return (
-      <section className="q-card empty-card">
-        <div className="q-card-meta-row">
-          {daySelectControl}
-          <button
-            type="button"
-            className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
-            onClick={onOpenWrongNotes}
-          >
-            <FileText size={13} aria-hidden="true" />
-            <span>오답</span>
-            <span className="wrong-note-count-badge">{wrongCount}</span>
-          </button>
-        </div>
-        <p className="empty-card-msg">
-          {emptyMessage ||
-            (category === "favorites"
-              ? "아직 관심 문제로 체크한 문항이 없습니다."
-              : "표시할 문제가 없습니다.")}
-        </p>
-        {category === "favorites" ? (
-          <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
-            필수 문제 풀기
-          </button>
-        ) : category === "anyone" ? (
-          <button type="button" className="btn-primary" onClick={() => onOpenCreate?.()}>
-            <Plus size={15} aria-hidden="true" />
-            <span>첫 누구나 문제 등록하기</span>
-          </button>
-        ) : (
-          <button type="button" className="btn-primary" onClick={goToNextDay}>
-            다음 일차 ({nextDay}일) →
-          </button>
-        )}
-      </section>
+      <>
+        <section className="q-card empty-card">
+          <div className="q-card-meta-row">
+            {daySelectControl}
+            <button
+              type="button"
+              className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+              onClick={onOpenWrongNotes}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>오답</span>
+              <span className="wrong-note-count-badge">{wrongCount}</span>
+            </button>
+          </div>
+          <p className="empty-card-msg">
+            {emptyMessage ||
+              (category === "favorites"
+                ? "아직 관심 문제로 체크한 문항이 없습니다."
+                : "표시할 문제가 없습니다.")}
+          </p>
+          {category === "favorites" ? (
+            <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
+              필수 문제 풀기
+            </button>
+          ) : category === "anyone" ? (
+            <button type="button" className="btn-primary" onClick={() => onOpenCreate?.()}>
+              <Plus size={15} aria-hidden="true" />
+              <span>첫 누구나 문제 등록하기</span>
+            </button>
+          ) : (
+            <button type="button" className="btn-primary" onClick={goToNextDay}>
+              다음 일차 ({nextDay}일) →
+            </button>
+          )}
+        </section>
+        {dayPickerModal}
+      </>
     );
   }
 
@@ -570,6 +673,7 @@ export function QuizView({
           </button>
         )}
       </footer>
+      {dayPickerModal}
     </div>
   );
 }

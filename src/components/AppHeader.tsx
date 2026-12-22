@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Plus, Shield } from "lucide-react";
 import { AuthControls } from "./AuthControls";
-import { MenuDrawer } from "./MenuDrawer";
+import { MenuDrawer, type MenuFcmState } from "./MenuDrawer";
 
 type AppView = "quiz" | "rank" | "admin" | "create";
 type QuizCategory = "essential" | "anyone" | "favorites";
@@ -32,6 +32,7 @@ type AppHeaderProps = {
     position?: number | null;
     tier?: { label?: string; key?: string };
   } | null;
+  fcm?: MenuFcmState;
 };
 
 export function AppHeader({
@@ -49,6 +50,7 @@ export function AppHeader({
   onDifficultyChange,
   onResetDay,
   rankMe,
+  fcm,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
@@ -76,13 +78,14 @@ export function AppHeader({
             profileNickname={profileNickname}
             needsNickname={needsNickname}
             onNicknameUpdated={onNicknameUpdated}
+            fcmToken={fcm?.fcmToken}
           />
           <MenuDrawer
             view={view}
             difficulty={difficulty}
             session={session}
             isAdmin={isAdmin}
-            rankMe={rankMe}
+            fcm={fcm}
             onViewChange={onViewChange}
             onDifficultyChange={onDifficultyChange}
           />

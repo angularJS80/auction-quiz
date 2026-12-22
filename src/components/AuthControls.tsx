@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import { ChevronDown, LogIn, LogOut, User, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
@@ -9,9 +10,10 @@ type AuthControlsProps = {
   profileNickname?: string;
   needsNickname?: boolean;
   onNicknameUpdated?: (nickname: string) => void;
+  fcmToken?: string;
 };
 
-export function AuthControls({ session, profileNickname, needsNickname, onNicknameUpdated }: AuthControlsProps) {
+export function AuthControls({ session, profileNickname, needsNickname, onNicknameUpdated, fcmToken }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
@@ -200,6 +202,19 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
   async function signOut() {
     if (!supabase) return;
     setBusy(true);
+    if (session?.access_token && fcmToken) {
+      try {
+        await apiRequest<{ ok?: boolean }>(
+          `/api/fcm/tokens?fcmToken=${encodeURIComponent(fcmToken)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          },
+        );
+      } catch {
+        // Proceed with local sign-out even if token cleanup fails.
+      }
+    }
     await supabase.auth.signOut();
     try {
       localStorage.removeItem("auction_quiz_auth_session_v1");
@@ -231,7 +246,7 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
         {session ? <User size={16} strokeWidth={2.2} /> : <LogIn size={16} strokeWidth={2.2} />}
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
           className="modal-backdrop-react"
           role="presentation"
@@ -487,7 +502,8 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
