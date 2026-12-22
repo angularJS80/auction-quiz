@@ -49,17 +49,23 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [liveHit, setLiveHit] = useState<DetectedTermHit | null>(null);
   const [pinnedRects, setPinnedRects] = useState<DOMRect[]>([]);
+  const [pinnedRange, setPinnedRange] = useState<Range | null>(null);
   const [inspectMode, setInspectMode] = useState(false);
   const [queryInput, setQueryInput] = useState("");
 
   const dragRef = useRef<DragState | null>(null);
   const liveHitRef = useRef<DetectedTermHit | null>(null);
+  const lastHitKeyRef = useRef("");
   const knownTermsRef = useRef(knownTerms);
   knownTermsRef.current = knownTerms;
   const contextRef = useRef(context);
   contextRef.current = context;
 
   const isSheetOpen = Boolean(activeTerm || loading || activeEntry || error);
+  const supportsCssHighlights =
+    typeof CSS !== "undefined" &&
+    "highlights" in CSS &&
+    typeof (globalThis as { Highlight?: unknown }).Highlight === "function";
 
   useEffect(() => {
     setQueryInput(activeEntry?.term || activeTerm || "");
@@ -71,7 +77,9 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       dragRef.current = null;
       setLiveHit(null);
       liveHitRef.current = null;
+      lastHitKeyRef.current = "";
       setPinnedRects([]);
+      setPinnedRange(null);
       setInspectMode(false);
     }
   }, [enabled]);
@@ -83,6 +91,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
         if (isSheetOpen) {
           closeGlossary();
           setPinnedRects([]);
+          setPinnedRange(null);
         } else if (inspectMode) {
           setInspectMode(false);
         }
@@ -93,9 +102,10 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
   }, [closeGlossary, inspectMode, isSheetOpen]);
 
   useEffect(() => {
-    if (pinnedRects.length === 0) return;
+    if (pinnedRects.length === 0 && !pinnedRange) return;
     function clearPins() {
       setPinnedRects([]);
+      setPinnedRange(null);
     }
     window.addEventListener("scroll", clearPins, true);
     window.addEventListener("resize", clearPins);
@@ -103,7 +113,29 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       window.removeEventListener("scroll", clearPins, true);
       window.removeEventListener("resize", clearPins);
     };
-  }, [pinnedRects.length]);
+  }, [pinnedRange, pinnedRects.length]);
+
+  const activeHighlightRange = dragState?.dragging ? (liveHit?.range ?? null) : pinnedRange;
+
+  useEffect(() => {
+    const cssWithHighlights =
+      typeof CSS !== "undefined"
+        ? (CSS as typeof CSS & { highlights?: Map<string, unknown> })
+        : undefined;
+    const HighlightCtor = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown })
+      .Highlight;
+    if (!cssWithHighlights?.highlights || !HighlightCtor) return;
+
+    if (activeHighlightRange) {
+      cssWithHighlights.highlights.set("glossary-match", new HighlightCtor(activeHighlightRange));
+    } else {
+      cssWithHighlights.highlights.delete("glossary-match");
+    }
+
+    return () => {
+      cssWithHighlights.highlights?.delete("glossary-match");
+    };
+  }, [activeHighlightRange]);
 
   // Tap-to-inspect mode: capture clicks on quiz text so tapping an option doesn't accidentally answer.
   useEffect(() => {
@@ -124,6 +156,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
         event.preventDefault();
         event.stopPropagation();
         setPinnedRects(hit.rects);
+        setPinnedRange(hit.range);
         setInspectMode(false);
         void lookupTerm(hit.term, contextRef.current);
         return;
@@ -176,6 +209,18 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
         const hit = detectTermAtPoint(lensX, lensY, knownTermsRef.current);
         liveHitRef.current = hit;
         setLiveHit(hit);
+
+        const nextHitKey = hit
+          ? `${hit.term}:${Math.round(hit.rects[0]?.left ?? 0)}:${Math.round(hit.rects[0]?.top ?? 0)}`
+          : "";
+        if (hit && nextHitKey !== lastHitKeyRef.current && current.pointerType === "touch") {
+          try {
+            navigator.vibrate?.(10);
+          } catch {
+            // Vibration is optional tactile feedback.
+          }
+        }
+        lastHitKeyRef.current = nextHitKey;
       }
     }
 
@@ -185,6 +230,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
 
       dragRef.current = null;
       setDragState(null);
+      lastHitKeyRef.current = "";
 
       const hit = liveHitRef.current;
       liveHitRef.current = null;
@@ -198,6 +244,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       setInspectMode(false);
       if (hit?.term) {
         setPinnedRects(hit.rects);
+        setPinnedRange(hit.range);
         void lookupTerm(hit.term, contextRef.current);
       }
     }
@@ -236,6 +283,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
     };
     dragRef.current = initial;
     liveHitRef.current = null;
+    lastHitKeyRef.current = "";
     setDragState(initial);
     setLiveHit(null);
   }
@@ -243,12 +291,15 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
   function handleDismissSheet() {
     closeGlossary();
     setPinnedRects([]);
+    setPinnedRange(null);
   }
 
   function handleSearchSubmit(event: FormEvent) {
     event.preventDefault();
     const cleaned = queryInput.trim();
     if (!cleaned) return;
+    setPinnedRects([]);
+    setPinnedRange(null);
     void lookupTerm(cleaned, context);
   }
 
@@ -263,10 +314,14 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
           {activeHighlightRects.map((rect, index) => (
             <span
               key={`${rect.left}-${rect.top}-${index}`}
-              className={`glossary-word-highlight${dragState?.dragging ? " is-live" : " is-pinned"}`}
+              className={[
+                "glossary-word-highlight",
+                dragState?.dragging ? "is-live" : "is-pinned",
+                supportsCssHighlights ? "has-text-highlight" : "",
+              ].filter(Boolean).join(" ")}
               style={{
-                transform: `translate3d(${rect.left - 2}px, ${rect.top - 1}px, 0)`,
-                width: `${rect.width + 4}px`,
+                transform: `translate3d(${rect.left - 3}px, ${rect.top - 1}px, 0)`,
+                width: `${rect.width + 6}px`,
                 height: `${rect.height + 2}px`,
               }}
             />
@@ -284,7 +339,12 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
         >
           <div className={`glossary-lens-badge${liveHit ? " is-hit" : ""}`}>
             <Search size={12} strokeWidth={2.5} />
-            <span>{liveHit ? liveHit.term : "용어 위로 이동"}</span>
+            <span className="glossary-lens-term">{liveHit ? liveHit.term : "용어 위로 이동"}</span>
+            {liveHit && (
+              <span className="glossary-lens-ready">
+                {dragState.pointerType === "touch" ? "떼면 조회" : "놓으면 조회"}
+              </span>
+            )}
           </div>
           <div className={`glossary-lens-glass${liveHit ? " is-hit" : ""}`}>
             <span className="glossary-lens-crosshair" />

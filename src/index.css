@@ -3015,6 +3015,26 @@ button {
 }
 
 /* Floating Glossary Loupe & Dictionary Sheet */
+::highlight(glossary-match) {
+  background-color: #f59e0b;
+  color: #0b0f17;
+}
+
+:root[data-theme="light"]::highlight(glossary-match) {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+:root[data-theme="sepia"]::highlight(glossary-match) {
+  background-color: #b45309;
+  color: #ffffff;
+}
+
+:root[data-theme="forest"]::highlight(glossary-match) {
+  background-color: #34d399;
+  color: #06140f;
+}
+
 .glossary-highlight-layer {
   position: fixed;
   inset: 0;
@@ -3027,13 +3047,19 @@ button {
   top: 0;
   left: 0;
   border-radius: 5px;
-  background: rgba(245, 158, 11, 0.24);
-  border-bottom: 2px solid var(--primary);
+  background: rgba(245, 158, 11, 0.28);
+  border-bottom: 2.5px solid var(--primary);
   pointer-events: none;
 }
 
+.glossary-word-highlight.has-text-highlight {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: 0 0 0 1.5px var(--primary), 0 4px 12px rgba(245, 158, 11, 0.22);
+}
+
 .glossary-word-highlight.is-pinned {
-  background: rgba(245, 158, 11, 0.18);
+  opacity: 0.9;
 }
 
 .glossary-lens-layer {
@@ -3057,12 +3083,15 @@ button {
   box-shadow: 0 10px 26px rgba(2, 6, 23, 0.28);
   display: grid;
   place-items: center;
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .glossary-lens-glass.is-hit {
+  transform: scale(1.08);
+  border-width: 2.5px;
   border-color: var(--primary);
-  background: rgba(245, 158, 11, 0.1);
-  box-shadow: 0 0 0 4px var(--primary-soft), 0 12px 28px rgba(2, 6, 23, 0.34);
+  background: rgba(245, 158, 11, 0.12);
+  box-shadow: 0 0 0 4px var(--primary-soft), 0 12px 28px rgba(2, 6, 23, 0.36);
 }
 
 .glossary-lens-crosshair {
@@ -3098,28 +3127,46 @@ button {
 .glossary-lens-badge {
   position: absolute;
   left: 0;
-  top: -36px;
+  top: -38px;
   transform: translate(-50%, -100%);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: min(220px, 70vw);
-  padding: 5px 10px;
-  border-radius: 9px;
+  gap: 6px;
+  max-width: min(260px, 78vw);
+  padding: 6px 11px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   font-weight: 800;
   white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
+}
+
+.glossary-lens-term {
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
 }
 
 .glossary-lens-badge.is-hit {
   border-color: var(--primary);
-  color: var(--text-strong);
+  background: var(--primary);
+  color: #0b0f17;
+}
+
+:root[data-theme="light"] .glossary-lens-badge.is-hit,
+:root[data-theme="sepia"] .glossary-lens-badge.is-hit {
+  color: #ffffff;
+}
+
+.glossary-lens-ready {
+  padding-left: 6px;
+  border-left: 1px solid currentColor;
+  opacity: 0.85;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .glossary-lens-stem {

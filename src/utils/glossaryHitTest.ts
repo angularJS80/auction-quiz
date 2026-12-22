@@ -1,6 +1,7 @@
 export type DetectedTermHit = {
   term: string;
   rects: DOMRect[];
+  range: Range;
 };
 
 const TOKEN_CHAR_RE = /[가-힣A-Za-z0-9]/;
@@ -256,5 +257,6 @@ export function detectTermAtPoint(
   return {
     term: matchedTerm,
     rects,
+    range: highlightRange,
   };
 }
