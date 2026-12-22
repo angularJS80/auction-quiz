@@ -299,39 +299,37 @@ export function MenuDrawer({
               </section>
             )}
 
-            <section>
-              <h3>화면 모드</h3>
-              <div className="drawer-view-buttons">
-                <button
-                  type="button"
-                  className={view === "quiz" ? "active" : ""}
-                  onClick={() => { onViewChange("quiz"); setOpen(false); }}
-                >
-                  <BookOpen size={15} aria-hidden="true" />
-                  <span>퀴즈 풀기</span>
-                </button>
-                {isAdmin && (
-                  <>
-                    <button
-                      type="button"
-                      className={view === "admin" ? "active" : ""}
-                      onClick={() => { onViewChange("admin"); setOpen(false); }}
-                    >
-                      <Settings2 size={15} aria-hidden="true" />
-                      <span>문제 관리</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={view === "automation" ? "active" : ""}
-                      onClick={() => { onViewChange("automation"); setOpen(false); }}
-                    >
-                      <Clock size={15} aria-hidden="true" />
-                      <span>자동화 설정</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </section>
+            {isAdmin && (
+              <section>
+                <h3>화면 모드</h3>
+                <div className="drawer-view-buttons">
+                  <button
+                    type="button"
+                    className={view === "quiz" ? "active" : ""}
+                    onClick={() => { onViewChange("quiz"); setOpen(false); }}
+                  >
+                    <BookOpen size={15} aria-hidden="true" />
+                    <span>퀴즈 풀기</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={view === "admin" ? "active" : ""}
+                    onClick={() => { onViewChange("admin"); setOpen(false); }}
+                  >
+                    <Settings2 size={15} aria-hidden="true" />
+                    <span>문제 관리</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={view === "automation" ? "active" : ""}
+                    onClick={() => { onViewChange("automation"); setOpen(false); }}
+                  >
+                    <Clock size={15} aria-hidden="true" />
+                    <span>자동화 설정</span>
+                  </button>
+                </div>
+              </section>
+            )}
 
             <section>
               <h3>테마</h3>
