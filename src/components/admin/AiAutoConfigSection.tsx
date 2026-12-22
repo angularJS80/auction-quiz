@@ -33,7 +33,7 @@ type AiAutoConfigSectionProps = {
   onAfterRun: () => Promise<void>;
 };
 
-const PRESET_MINUTES = [15, 30, 60, 180, 360, 1440];
+const PRESET_MINUTES = [1, 5, 10, 15, 30, 60, 180, 360, 1440];
 
 function formatTime(value?: string) {
   if (!value) return "-";
@@ -60,7 +60,7 @@ export function AiAutoConfigSection({
   const [intervalMinutes, setIntervalMinutes] = useState(
     Number(config.intervalMinutes) || (Number(config.intervalHours) ? Number(config.intervalHours) * 60 : 60),
   );
-  const [model, setModel] = useState(config.model || "gemini-2.5-flash");
+  const [model, setModel] = useState(config.model || models[0]?.id || "gemini-3.5-flash-lite");
   const [category, setCategory] = useState(config.category || "essential");
   const [level, setLevel] = useState(config.level || "");
   const [topic, setTopic] = useState(config.topic || "");
@@ -75,18 +75,24 @@ export function AiAutoConfigSection({
       onMessage("자동등록 주기는 1~10080분 사이의 정수로 입력해 주세요.");
       return;
     }
+    if (!Number.isInteger(count) || count < 1 || count > 10) {
+      onMessage("회당 문항 수는 1~10 사이의 정수로 입력해 주세요.");
+      return;
+    }
     setBusy(true);
     try {
-      const payload = {
+      const payload: Record<string, string | number | boolean | undefined> = {
         enabled,
         intervalMinutes,
-        intervalHours: Number((intervalMinutes / 60).toFixed(4)),
         model,
         category,
         level: level || undefined,
         topic: topic.trim() || undefined,
         count,
       };
+      if (intervalMinutes >= 60 && intervalMinutes % 60 === 0) {
+        payload.intervalHours = intervalMinutes / 60;
+      }
       const data = await apiRequest<{
         config?: AiAutoConfigData;
         cronSchedule?: string;
@@ -150,7 +156,7 @@ export function AiAutoConfigSection({
           </select>
         </label>
         <label>
-          간격(분)
+          간격(분, 1~10080)
           <input
             type="number"
             min={1}
@@ -196,8 +202,8 @@ export function AiAutoConfigSection({
           <input value={topic} onChange={(event) => setTopic(event.target.value)} />
         </label>
         <label>
-          회당 문항 수
-          <input type="number" min={1} max={50} value={count} onChange={(event) => setCount(Number(event.target.value) || 1)} />
+          회당 문항 수 (1~10)
+          <input type="number" min={1} max={10} value={count} onChange={(event) => setCount(Number(event.target.value) || 1)} />
         </label>
       </div>
       <div className="admin-actions-row">

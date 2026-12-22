@@ -32,7 +32,7 @@ type StudyAutoConfigSectionProps = {
   onAfterRun: () => Promise<void>;
 };
 
-const PRESET_MINUTES = [15, 30, 60, 180, 360, 1440];
+const PRESET_MINUTES = [1, 5, 10, 15, 30, 60, 180, 360, 1440];
 
 function formatTime(value?: string) {
   if (!value) return "-";
@@ -59,7 +59,7 @@ export function StudyAutoConfigSection({
   const [intervalMinutes, setIntervalMinutes] = useState(
     Number(config.intervalMinutes) || (Number(config.intervalHours) ? Number(config.intervalHours) * 60 : 60),
   );
-  const [model, setModel] = useState(config.model || "gemini-2.5-flash");
+  const [model, setModel] = useState(config.model || models[0]?.id || "gemini-3.5-flash-lite");
   const [batchSize, setBatchSize] = useState(Number(config.batchSize || config.count) || 10);
   const [busy, setBusy] = useState(false);
 
@@ -82,14 +82,16 @@ export function StudyAutoConfigSection({
     }
     setBusy(true);
     try {
-      const payload = {
+      const payload: Record<string, string | number | boolean> = {
         enabled,
         model,
         intervalMinutes,
-        intervalHours: Number((intervalMinutes / 60).toFixed(4)),
         batchSize,
         count: batchSize,
       };
+      if (intervalMinutes >= 60 && intervalMinutes % 60 === 0) {
+        payload.intervalHours = intervalMinutes / 60;
+      }
       const data = await apiRequest<{
         config?: StudyAutoConfigData;
         stats?: StudyAutoStats | null;
@@ -156,7 +158,7 @@ export function StudyAutoConfigSection({
           </select>
         </label>
         <label>
-          간격(분)
+          간격(분, 1~10080)
           <input
             type="number"
             min={1}
