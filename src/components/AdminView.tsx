@@ -353,6 +353,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
           <BookOpen size={13} aria-hidden="true" />
           <span>용어수집 {glossaryAutoConfig.enabled ? "ON" : "OFF"}</span>
         </button>
+
         <button
           type="button"
           className={`admin-tool-btn is-emerald${activeTool === "shuffle" ? " is-active" : ""}`}
