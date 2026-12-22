@@ -818,6 +818,11 @@
         isStudyCardFlipped = false;
         const emptyStudySlot = document.getElementById("cardStudySlot");
         if (emptyStudySlot) emptyStudySlot.innerHTML = "";
+        const dayNavCluster = document.getElementById("dayNavCluster");
+        const resetDayBtnEl = document.getElementById("resetDayBtn");
+        if (daySelectWrap && dayNavCluster && resetDayBtnEl && daySelectWrap.parentElement !== dayNavCluster) {
+          dayNavCluster.insertBefore(daySelectWrap, resetDayBtnEl);
+        }
         if (quizCategory === "favorites") {
           quizList.innerHTML =
             '<article class="q-card">' +
@@ -1060,7 +1065,13 @@
       const cardMetaRow = frontCard.querySelector("#cardMetaRow");
       if (cardMetaRow) {
         if (quickCreateAnyoneBtn) cardMetaRow.appendChild(quickCreateAnyoneBtn);
-        if (scoreWrongGroup) cardMetaRow.appendChild(scoreWrongGroup);
+        if (scoreWrongGroup) {
+          const wrongBtnEl = document.getElementById("openWrongNoteBtn");
+          if (daySelectWrap && wrongBtnEl && daySelectWrap.parentElement !== scoreWrongGroup) {
+            scoreWrongGroup.insertBefore(daySelectWrap, wrongBtnEl);
+          }
+          cardMetaRow.appendChild(scoreWrongGroup);
+        }
       }
 
       if (!showAnswerReveal) {

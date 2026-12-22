@@ -8,6 +8,7 @@ type UseSubmitAnswersOptions = {
   selectedIndexes: Record<string, number>;
   day: number;
   category: "essential" | "anyone" | "favorites";
+  difficulty: "rank" | "all" | "하" | "중" | "상";
   userKey: string;
   session: Session | null;
   setQuestions: (questions: QuizQuestion[]) => void;
@@ -23,6 +24,7 @@ export function useSubmitAnswers({
   selectedIndexes,
   day,
   category,
+  difficulty,
   userKey,
   session,
   setQuestions,
@@ -136,20 +138,32 @@ export function useSubmitAnswers({
         };
       }));
 
-      const params = new URLSearchParams({
-        category: category === "favorites" ? "all" : category,
-        day: String(day),
-        limit: "5",
-        matchRank: "false",
-      });
-      try {
-        const reloadData = await apiRequest<{ ok: boolean; questions?: QuizQuestion[]; error?: string }>(
-          `/api/db/questions?${params}`,
-          { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
-        );
-        if (reloadData.ok) setQuestions(reloadData.questions ?? []);
-      } catch {
-        // Wrong-note and grading state should still be updated if reload fails.
+      if (category !== "favorites") {
+        const params = new URLSearchParams({
+          category,
+          day: String(day),
+          limit: "5",
+          autoStudyInfo: "false",
+        });
+        if (difficulty === "rank") {
+          params.set("matchRank", "true");
+          if (!session?.access_token) params.set("userKey", userKey);
+        } else if (difficulty === "하" || difficulty === "중" || difficulty === "상") {
+          params.set("level", difficulty);
+          params.set("matchRank", "false");
+          if (!session?.access_token) params.set("userKey", userKey);
+        } else {
+          params.set("matchRank", "false");
+        }
+        try {
+          const reloadData = await apiRequest<{ ok: boolean; questions?: QuizQuestion[]; error?: string }>(
+            `/api/db/questions?${params}`,
+            { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
+          );
+          if (reloadData.ok) setQuestions(reloadData.questions ?? []);
+        } catch {
+          // Wrong-note and grading state should still be updated if reload fails.
+        }
       }
       onWrongAnswers(
         day,

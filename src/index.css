@@ -931,6 +931,19 @@ h1 {
   margin: 28px auto 0;
 }
 
+.quiz-meta-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.quiz-list > .loading {
+  width: 100%;
+  margin: 0;
+}
+
 .question-card {
   margin-bottom: 18px;
   padding: 26px;
@@ -1313,4 +1326,421 @@ h1 {
   .rank-stat {
     display: none;
   }
+}
+
+/* Theme variable alignment for React preview (matches /styles/theme.css) */
+.quiz-page {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.topbar {
+  background: var(--card);
+  border-bottom-color: var(--border);
+  color: var(--text);
+}
+
+.topbar h1,
+.question-card h2,
+.rank-heading h2,
+.wrong-notes-heading h2,
+.comments-heading h2,
+.drawer-heading strong {
+  color: var(--text-strong);
+}
+
+.eyebrow,
+.header-rank-summary,
+.topic,
+.question-source,
+.difficulty-picker,
+.rank-user span,
+.rank-stat span,
+.submit-bar p,
+.drawer-rank-summary,
+.rank-difficulty-summary {
+  color: var(--muted);
+}
+
+.question-card,
+.admin-summary div,
+.admin-question-list article,
+.admin-edit-form,
+.admin-ai-form,
+.admin-auto-config,
+.create-question-page form,
+.rank-row,
+.rank-rules,
+.rank-my-summary,
+.loading,
+.empty,
+.wrong-notes-panel,
+.comments-panel,
+.auth-popover,
+.theme-menu,
+.drawer {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.option,
+.auth-button,
+.theme-toggle,
+.reset-day-button,
+.difficulty-picker select,
+.admin-filter-panel input,
+.admin-filter-panel select,
+.admin-edit-form input,
+.admin-edit-form textarea,
+.admin-ai-form input,
+.admin-ai-form select,
+.admin-auto-config input,
+.create-question-page input,
+.create-question-page select,
+.create-question-page textarea,
+.comments-panel textarea,
+.auth-popover input,
+.nickname-check-row button,
+.auth-profile-nickname input,
+.auth-profile-nickname button,
+.oauth-buttons button,
+.drawer-view-buttons button,
+.drawer section > button {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.category-tabs,
+.view-tabs,
+.auth-tabs {
+  background: var(--surface);
+}
+
+.category-tabs button,
+.view-tabs button,
+.auth-tabs button {
+  color: var(--muted);
+}
+
+.category-tabs button.active,
+.view-tabs button.active,
+.auth-tabs button.active,
+.theme-menu button.active {
+  background: var(--card);
+  color: var(--text-strong);
+}
+
+.menu-toggle,
+.drawer-view-buttons button.active,
+.auth-submit,
+.submit-bar button {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.study-panel,
+.study-flip-front,
+.study-flip-back,
+.answer-review,
+.comments-panel .comment-reply {
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+}
+
+.option:not(:disabled):hover {
+  border-color: var(--primary);
+  background: var(--card-hover);
+}
+
+.option-index {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.option.chosen {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.option.correct,
+.submitted.correct,
+.alert.success {
+  color: var(--ok-text);
+  background: var(--ok-bg);
+  border-color: var(--emerald);
+}
+
+.option.wrong,
+.submitted.wrong,
+.alert.error {
+  color: var(--bad-text);
+  background: var(--bad-bg);
+  border-color: var(--bad-text);
+}
+
+.option-icon {
+  color: var(--ok-text);
+}
+
+.question-number,
+.rank-position,
+.rank-eyebrow {
+  color: var(--primary);
+}
+
+.favorite-button,
+.comment-button {
+  color: var(--muted);
+}
+
+.favorite-button.active {
+  color: var(--fav-accent);
+}
+
+.auth-user,
+.rank-stat strong {
+  color: var(--text-strong);
+}
+
+.auth-message,
+.study-error,
+.admin-error {
+  color: var(--bad-text);
+}
+
+.auth-remember-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.auth-remember-row input {
+  width: auto;
+  height: auto;
+}
+
+.submit-bar {
+  background: var(--card);
+  border-top-color: var(--border);
+}
+
+.submit-bar p strong {
+  color: var(--text-strong);
+}
+
+.wrong-notes-panel article,
+.comments-panel article,
+.drawer section {
+  border-color: var(--border);
+}
+
+.drawer-overlay {
+  background: var(--overlay-bg);
+}
+
+.reset-user {
+  background: transparent;
+  border-color: var(--bad-text);
+  color: var(--bad-text);
+}
+
+.theme-menu button {
+  color: var(--text);
+}
+
+.admin-progress {
+  background: var(--surface);
+}
+
+.admin-progress span {
+  background: var(--emerald);
+}
+
+/* Step 4: Modal overlays, inline confirm actions, and rank ladder */
+.modal-backdrop-react {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--overlay-bg);
+}
+
+.modal-card-react {
+  position: relative;
+  inset: auto;
+  width: min(520px, 100%);
+  max-height: min(82vh, 720px);
+  overflow-y: auto;
+}
+
+.inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.danger-btn {
+  border: 1px solid var(--bad-text);
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comment-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wrong-note-explain {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rank-tier-ladder {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.rank-tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  font-size: 13px;
+}
+
+.rank-tier-row.is-current {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.rank-tier-current {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.rank-tier-range {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-rules-box {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.rank-rule-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rank-rule-pts {
+  color: var(--primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Step 5: Admin auto-config sections */
+.admin-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-section-header h3 {
+  margin: 0;
+}
+
+.admin-status-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.admin-status-text.is-on {
+  color: var(--ok-text);
+}
+
+.admin-status-summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.admin-status-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.admin-checkbox-row {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-checkbox-row input {
+  width: auto;
+  height: auto;
+}
+
+.admin-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-preset-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-preset-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.admin-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }

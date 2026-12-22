@@ -1,5 +1,4 @@
 import type { Session } from "@supabase/supabase-js";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 import { ThemeControls } from "./ThemeControls";
 import { MenuDrawer } from "./MenuDrawer";
@@ -10,13 +9,15 @@ type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 type AppHeaderProps = {
   view: AppView;
-  day: number;
   category: QuizCategory;
   difficulty: QuizDifficulty;
+  favoriteCount: number;
   session: Session | null;
   isAdmin: boolean;
+  profileNickname?: string;
+  needsNickname?: boolean;
+  onNicknameUpdated?: (nickname: string) => void;
   onViewChange: (view: AppView) => void;
-  onDayChange: (day: number) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
   onResetDay: () => void;
@@ -34,13 +35,15 @@ type AppHeaderProps = {
 
 export function AppHeader({
   view,
-  day,
   category,
   difficulty,
+  favoriteCount,
   session,
   isAdmin,
+  profileNickname,
+  needsNickname,
+  onNicknameUpdated,
   onViewChange,
-  onDayChange,
   onCategoryChange,
   onDifficultyChange,
   onResetDay,
@@ -60,7 +63,12 @@ export function AppHeader({
         )}
       </div>
       <div className="topbar-actions">
-        <AuthControls session={session} />
+        <AuthControls
+          session={session}
+          profileNickname={profileNickname}
+          needsNickname={needsNickname}
+          onNicknameUpdated={onNicknameUpdated}
+        />
         <ThemeControls />
         <MenuDrawer view={view} session={session} isAdmin={isAdmin} rankMe={rankMe} onViewChange={onViewChange} />
         <nav className="view-tabs" aria-label="앱 화면">
@@ -74,7 +82,9 @@ export function AppHeader({
             <div className="category-tabs" aria-label="문제 분류">
               <button type="button" className={category === "essential" ? "active" : ""} onClick={() => onCategoryChange("essential")}>필수 문제</button>
               <button type="button" className={category === "anyone" ? "active" : ""} onClick={() => onCategoryChange("anyone")}>누구나 문제</button>
-              <button type="button" className={category === "favorites" ? "active" : ""} onClick={() => onCategoryChange("favorites")}>관심 문제</button>
+              <button type="button" className={category === "favorites" ? "active" : ""} onClick={() => onCategoryChange("favorites")}>
+                ★ 관심 <span>{favoriteCount}</span>
+              </button>
             </div>
             <label className="difficulty-picker" aria-label="난이도 선택">
               <span>난이도</span>
@@ -86,28 +96,6 @@ export function AppHeader({
                 <option value="상">상</option>
               </select>
             </label>
-            <div className="day-picker" aria-label="퀴즈 일차 선택">
-              <button type="button" onClick={() => onDayChange(day === 1 ? 365 : day - 1)} aria-label="이전 일차">
-                <ChevronLeft size={18} />
-              </button>
-              <label>
-                <span>일차</span>
-                <select
-                  value={day}
-                  onChange={(event) => onDayChange(Number(event.target.value) || 1)}
-                  aria-label="일차 선택"
-                >
-                  {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
-                    <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
-                  ))}
-                </select>
-                <strong>/ 365</strong>
-                {day === 1 && <span className="today-day-label">오늘</span>}
-              </label>
-              <button type="button" onClick={() => onDayChange(day === 365 ? 1 : day + 1)} aria-label="다음 일차">
-                <ChevronRight size={18} />
-              </button>
-            </div>
             <button type="button" className="reset-day-button" onClick={onResetDay}>다시풀기</button>
             {difficulty === "rank" && rankDifficulty?.applied && (
               <div className="rank-difficulty-summary">

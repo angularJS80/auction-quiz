@@ -5,15 +5,19 @@ import { apiRequest } from "../api";
 
 type AuthControlsProps = {
   session: Session | null;
+  profileNickname?: string;
+  needsNickname?: boolean;
+  onNicknameUpdated?: (nickname: string) => void;
 };
 
-export function AuthControls({ session }: AuthControlsProps) {
+export function AuthControls({ session, profileNickname, needsNickname, onNicknameUpdated }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [nickname, setNickname] = useState("");
+  const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("auction_quiz_auth_remember_v1") !== "false");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [nicknameMessage, setNicknameMessage] = useState("");
@@ -27,6 +31,12 @@ export function AuthControls({ session }: AuthControlsProps) {
       setOpen(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    const current = profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "";
+    if (current) setNickname(current);
+  }, [session, profileNickname]);
 
   async function checkNickname() {
     const value = nickname.trim();
@@ -103,6 +113,7 @@ export function AuthControls({ session }: AuthControlsProps) {
       });
       const { error } = await supabase.auth.updateUser({ data: { nickname: value } });
       if (error) throw error;
+      onNicknameUpdated?.(value);
       setNicknameMessage("닉네임을 저장했습니다.");
     } catch (caught) {
       setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
@@ -161,6 +172,7 @@ export function AuthControls({ session }: AuthControlsProps) {
     setBusy(true);
     setMessage("");
     try {
+      localStorage.setItem("auction_quiz_auth_remember_v1", String(rememberMe));
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -215,6 +227,7 @@ export function AuthControls({ session }: AuthControlsProps) {
       );
     }
     const nicknameLabel =
+      profileNickname ||
       (session.user.user_metadata?.nickname as string | undefined) ||
       session.user.email ||
       "로그인 사용자";
@@ -226,13 +239,15 @@ export function AuthControls({ session }: AuthControlsProps) {
             aria-label="닉네임"
             value={nickname}
             onChange={(event) => setNickname(event.target.value)}
-            placeholder="닉네임"
+            placeholder={needsNickname ? "닉네임 설정 필요" : "닉네임"}
             minLength={2}
             maxLength={20}
           />
           <button type="submit" disabled={busy}>닉네임 저장</button>
         </form>
-        {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
+        {(nicknameMessage || needsNickname) && (
+          <p className="auth-message">{nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}</p>
+        )}
         <button type="button" className="auth-button" onClick={() => void signOut()} disabled={busy}>
           로그아웃
         </button>
@@ -281,11 +296,21 @@ export function AuthControls({ session }: AuthControlsProps) {
             </label>
           )}
           {mode !== "recovery" && (
-            <div className="oauth-buttons">
-              <button type="button" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
-              <button type="button" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
-              <button type="button" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
-            </div>
+            <>
+              <label className="auth-remember-row">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                <span>로그인 상태 유지</span>
+              </label>
+              <div className="oauth-buttons">
+                <button type="button" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
+                <button type="button" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
+                <button type="button" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
+              </div>
+            </>
           )}
           {message && <p className="auth-message">{message}</p>}
           <button type="submit" className="auth-submit" disabled={busy}>

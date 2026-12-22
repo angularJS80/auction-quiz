@@ -54,16 +54,16 @@
             <button type="button" class="seg-btn hidden" id="favCatBtn" data-qcat="favorites" style="min-height:30px; padding:4px 9px; font-size:0.78rem; border-radius:7px; white-space:nowrap;">★ 관심 <span id="favCountBadge" style="font-variant-numeric:tabular-nums;">0</span></button>
           </div>
           <div id="dayNavCluster" style="display:inline-flex; align-items:center; gap:5px; margin-left:auto;">
-            <div id="daySelectWrap" class="day-select-wrap">
-              <span class="day-today-indicator" id="dayTodayIndicator" aria-hidden="true" title="오늘의 데이"></span>
-              <select id="daySelect" aria-label="일차 선택"></select>
-            </div>
             <button id="resetDayBtn" type="button" style="min-height:30px; padding:4px 8px; font-size:0.76rem; white-space:nowrap; flex-shrink:0; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:8px;">다시풀기</button>
           </div>
         </div>
         <div id="quizMetaVault" class="hidden">
           <button type="button" id="quickCreateAnyoneBtn" class="anyone-create-trigger-btn hidden" title="누구나 문제 등록" aria-label="누구나 문제 등록">➕ 문제 등록</button>
           <div id="scoreWrongGroup" class="q-card-score-wrap">
+            <div id="daySelectWrap" class="day-select-wrap">
+              <span class="day-today-indicator" id="dayTodayIndicator" aria-hidden="true" title="오늘의 데이"></span>
+              <select id="daySelect" aria-label="일차 선택"></select>
+            </div>
             <button type="button" id="openWrongNoteBtn" class="wrong-note-trigger-btn" title="오답노트 보기" aria-label="오답노트 보기"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>오답</span><span class="wrong-note-count-badge" id="wrongCount">0</span></button>
             <span id="cardStudySlot" style="display:inline-flex; align-items:center;"></span>
             <span id="cardFavSlot" style="display:inline-flex; align-items:center;"></span>

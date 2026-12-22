@@ -1,21 +1,27 @@
 import { useState } from "react";
-import { CheckCircle2, LoaderCircle } from "lucide-react";
+import { CheckCircle2, FileText, LoaderCircle } from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest } from "../api";
 
 type QuizViewProps = {
   day: number;
+  category: "essential" | "anyone" | "favorites";
   loading: boolean;
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   favoriteIds: string[];
+  wrongCount: number;
+  isAdmin: boolean;
+  emptyMessage?: string;
+  onDayChange: (day: number) => void;
+  onOpenWrongNotes: () => void;
   onToggleFavorite: (question: QuizQuestion) => void;
   onSelectOption: (question: QuizQuestion, index: number) => void;
   accessToken?: string;
   onOpenComments: (question: QuizQuestion) => void;
 };
 
-function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessToken?: string }) {
+function StudyPanel({ question, accessToken, isAdmin }: { question: QuizQuestion; accessToken?: string; isAdmin: boolean }) {
   const [flipped, setFlipped] = useState(false);
   const [info, setInfo] = useState(question.studyInfo || "");
   const [loading, setLoading] = useState(false);
@@ -45,20 +51,34 @@ function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessT
     }
   }
 
+  function handleFlipOpen() {
+    setFlipped(true);
+    if (!info && !loading) {
+      void generate(false);
+    }
+  }
+
   return (
     <div className={`study-flip ${flipped ? "flipped" : ""}`}>
       <div className="study-flip-inner">
         <div className="study-flip-front">
-          <button type="button" onClick={() => setFlipped(true)}>학습하기</button>
+          <button type="button" onClick={handleFlipOpen}>학습하기</button>
         </div>
         <div className="study-flip-back">
           <strong>핵심 법리 · 학습 포인트</strong>
           <p>{loading ? "학습 정보를 생성하는 중..." : (info || "등록된 학습 정보가 없습니다.")}</p>
           {error && <p className="study-error">{error}</p>}
           <div>
-            <button type="button" disabled={loading} onClick={() => void generate(Boolean(info))}>
-              {info ? "AI 재생성" : "AI 학습정보 생성"}
-            </button>
+            {!info && (
+              <button type="button" disabled={loading} onClick={() => void generate(false)}>
+                AI 학습정보 생성
+              </button>
+            )}
+            {info && isAdmin && (
+              <button type="button" disabled={loading} onClick={() => void generate(true)}>
+                AI 재생성
+              </button>
+            )}
             <button type="button" onClick={() => setFlipped(false)}>퀴즈로 돌아가기</button>
           </div>
         </div>
@@ -69,26 +89,74 @@ function StudyPanel({ question, accessToken }: { question: QuizQuestion; accessT
 
 export function QuizView({
   day,
+  category,
   loading,
   questions,
   selectedIndexes,
   favoriteIds,
+  wrongCount,
+  isAdmin,
+  emptyMessage,
+  onDayChange,
+  onOpenWrongNotes,
   onToggleFavorite,
   onSelectOption,
   accessToken,
   onOpenComments,
 }: QuizViewProps) {
+  const isToday = day === 1;
+  const metaRow = (
+    <div className="quiz-meta-row">
+      {category === "essential" && (
+        <div
+          className={`day-select-wrap${isToday ? " is-today" : ""}`}
+          title={isToday ? `시작 1일차 (오늘) · D${day}` : `D${day}`}
+        >
+          <span
+            className={`day-today-indicator${isToday ? " active" : ""}`}
+            aria-hidden="true"
+            title={isToday ? "D1 (오늘)" : `D${day}`}
+          />
+          <select
+            value={day}
+            onChange={(event) => onDayChange(Number(event.target.value) || 1)}
+            aria-label="일차 선택"
+          >
+            {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
+              <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <button
+        type="button"
+        className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+        onClick={onOpenWrongNotes}
+        title="오답노트 보기"
+        aria-label="오답노트 보기"
+      >
+        <FileText size={13} aria-hidden="true" />
+        <span>오답</span>
+        <span className="wrong-note-count-badge">{wrongCount}</span>
+      </button>
+    </div>
+  );
+
   if (loading) {
     return (
-      <section className="loading">
-        <LoaderCircle className="spin" size={28} />
-        <p>{day}일차 문제를 불러오는 중...</p>
+      <section className="quiz-list">
+        {metaRow}
+        <section className="loading">
+          <LoaderCircle className="spin" size={28} />
+          <p>{day}일차 문제를 불러오는 중...</p>
+        </section>
       </section>
     );
   }
 
   return (
     <section className="quiz-list">
+      {metaRow}
       {questions.map((question, questionIndex) => {
         const submittedIndex = question.selectedOptionIndex;
         const chosenIndex = question.isSubmitted
@@ -126,7 +194,7 @@ export function QuizView({
                 </div>
             </div>
             <h2>{question.q}</h2>
-            <StudyPanel question={question} accessToken={accessToken} />
+            <StudyPanel question={question} accessToken={accessToken} isAdmin={isAdmin} />
             <div className="options">
               {question.options.map((option, optionIndex) => {
                 const isChosen = chosenIndex === optionIndex;
@@ -166,7 +234,12 @@ export function QuizView({
       })}
       {!questions.length && (
         <section className="empty">
-          <p>이 일차에 표시할 문제가 없습니다.</p>
+          <p>
+            {emptyMessage ||
+              (category === "favorites"
+                ? "아직 관심 문제로 체크한 문항이 없습니다."
+                : "이 일차에 표시할 문제가 없습니다.")}
+          </p>
         </section>
       )}
     </section>

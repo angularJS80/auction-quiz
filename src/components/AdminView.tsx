@@ -1,8 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
+import {
+  AiAutoConfigSection,
+  type AiAutoConfigData,
+  type AiModelOption,
+} from "./admin/AiAutoConfigSection";
+import {
+  StudyAutoConfigSection,
+  type StudyAutoConfigData,
+  type StudyAutoStats,
+} from "./admin/StudyAutoConfigSection";
 
 type AdminViewProps = { accessToken?: string };
+
+const FALLBACK_MODELS: AiModelOption[] = [
+  { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
+  { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
+];
 
 type AdminQuestion = {
   id?: string;
@@ -33,11 +48,16 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [aiCount, setAiCount] = useState(5);
   const [aiCategory, setAiCategory] = useState("essential");
   const [aiLevel, setAiLevel] = useState("");
+  const [aiModel, setAiModel] = useState("gemini-2.5-flash");
+  const [aiModels, setAiModels] = useState<AiModelOption[]>(FALLBACK_MODELS);
   const [aiMessage, setAiMessage] = useState("");
-  const [autoEnabled, setAutoEnabled] = useState(false);
-  const [autoMinutes, setAutoMinutes] = useState(60);
-  const [studyAutoEnabled, setStudyAutoEnabled] = useState(false);
-  const [studyAutoMinutes, setStudyAutoMinutes] = useState(60);
+  const [aiAutoConfig, setAiAutoConfig] = useState<AiAutoConfigData>({});
+  const [aiAutoCron, setAiAutoCron] = useState<string | undefined>();
+  const [aiAutoKey, setAiAutoKey] = useState(0);
+  const [studyAutoConfig, setStudyAutoConfig] = useState<StudyAutoConfigData>({});
+  const [studyAutoStats, setStudyAutoStats] = useState<StudyAutoStats | null>(null);
+  const [studyAutoKey, setStudyAutoKey] = useState(0);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [shuffleOnlyZero, setShuffleOnlyZero] = useState(true);
   const [shuffleExcludeZero, setShuffleExcludeZero] = useState(true);
   const [shuffleMaxNo, setShuffleMaxNo] = useState("");
@@ -156,6 +176,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
       const body: Record<string, string | number> = {
         count: aiCount,
         category: aiCategory,
+        model: aiModel,
       };
       if (aiLevel) body.level = aiLevel;
       if (aiTopic.trim()) body.topic = aiTopic.trim();
@@ -171,87 +192,67 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
+  async function loadAiModels() {
+    if (!accessToken) return;
+    try {
+      const data = await apiRequest<{ models?: AiModelOption[] }>("/api/admin/questions/ai-models", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (Array.isArray(data.models) && data.models.length > 0) {
+        setAiModels(data.models);
+      }
+    } catch {
+      // Keep fallback model options if endpoint is unavailable.
+    }
+  }
+
   async function loadAutoConfig() {
     if (!accessToken) return;
     try {
-      const data = await apiRequest<{ enabled?: boolean; intervalMinutes?: number; config?: { enabled?: boolean; intervalMinutes?: number } }>(
-        "/api/admin/questions/ai-auto-config",
-        { headers: { Authorization: `Bearer ${accessToken}` } },
-      );
-      setAutoEnabled(data.enabled ?? data.config?.enabled ?? false);
-      setAutoMinutes(data.intervalMinutes ?? data.config?.intervalMinutes ?? 60);
-    } catch {
-      // Older API deployments may not expose this optional configuration endpoint.
-    }
-  }
-
-  async function saveAutoConfig() {
-    if (!accessToken) return;
-    try {
-      await apiRequest<{ ok?: boolean }>("/api/admin/questions/ai-auto-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ enabled: autoEnabled, intervalMinutes: autoMinutes, category: aiCategory, level: aiLevel, topic: aiTopic, count: aiCount }),
-      });
-      setAiMessage("AI 자동등록 설정을 저장했습니다.");
-    } catch (caught) {
-      setAiMessage(caught instanceof Error ? caught.message : "AI 자동등록 설정 저장에 실패했습니다.");
-    }
-  }
-
-  async function runAutoNow() {
-    if (!accessToken) return;
-    try {
-      await apiRequest<{ ok?: boolean }>("/api/admin/questions/ai-auto-config/run-now", {
-        method: "POST",
+      const data = await apiRequest<{
+        enabled?: boolean;
+        intervalMinutes?: number;
+        cronSchedule?: string;
+        availableModels?: AiModelOption[];
+        config?: AiAutoConfigData;
+      }>("/api/admin/questions/ai-auto-config", {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      setAiMessage("AI 자동등록을 1회 실행했습니다.");
-      await loadStats();
-    } catch (caught) {
-      setAiMessage(caught instanceof Error ? caught.message : "AI 자동등록 실행에 실패했습니다.");
+      const nextCfg = data.config ?? {
+        enabled: data.enabled ?? false,
+        intervalMinutes: data.intervalMinutes ?? 60,
+      };
+      setAiAutoConfig(nextCfg);
+      setAiAutoCron(data.cronSchedule);
+      if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
+        setAiModels(data.availableModels);
+      }
+      setAiAutoKey((current) => current + 1);
+    } catch {
+      // Older API deployments may not expose this optional configuration endpoint.
     }
   }
 
   async function loadStudyAutoConfig() {
     if (!accessToken) return;
     try {
-      const data = await apiRequest<{ enabled?: boolean; intervalMinutes?: number; config?: { enabled?: boolean; intervalMinutes?: number } }>(
-        "/api/admin/questions/study-info-auto-config",
-        { headers: { Authorization: `Bearer ${accessToken}` } },
-      );
-      setStudyAutoEnabled(data.enabled ?? data.config?.enabled ?? false);
-      setStudyAutoMinutes(data.intervalMinutes ?? data.config?.intervalMinutes ?? 60);
-    } catch {
-      // Older API deployments may not expose this optional endpoint.
-    }
-  }
-
-  async function saveStudyAutoConfig() {
-    if (!accessToken) return;
-    try {
-      await apiRequest<{ ok?: boolean }>("/api/admin/questions/study-info-auto-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ enabled: studyAutoEnabled, intervalMinutes: studyAutoMinutes }),
-      });
-      setAiMessage("학습정보 자동생성 설정을 저장했습니다.");
-    } catch (caught) {
-      setAiMessage(caught instanceof Error ? caught.message : "학습정보 자동생성 설정 저장에 실패했습니다.");
-    }
-  }
-
-  async function runStudyAutoNow() {
-    if (!accessToken) return;
-    try {
-      await apiRequest<{ ok?: boolean }>("/api/admin/questions/study-info-auto-config/run-now", {
-        method: "POST",
+      const data = await apiRequest<{
+        enabled?: boolean;
+        intervalMinutes?: number;
+        config?: StudyAutoConfigData;
+        stats?: StudyAutoStats | null;
+      }>("/api/admin/questions/study-info-auto-config", {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      setAiMessage("학습정보 자동생성을 1회 실행했습니다.");
-      await loadStats();
-    } catch (caught) {
-      setAiMessage(caught instanceof Error ? caught.message : "학습정보 자동생성 실행에 실패했습니다.");
+      const nextCfg = data.config ?? {
+        enabled: data.enabled ?? false,
+        intervalMinutes: data.intervalMinutes ?? 60,
+      };
+      setStudyAutoConfig(nextCfg);
+      setStudyAutoStats(data.stats ?? null);
+      setStudyAutoKey((current) => current + 1);
+    } catch {
+      // Older API deployments may not expose this optional endpoint.
     }
   }
 
@@ -300,6 +301,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   useEffect(() => {
     void loadStats();
+    void loadAiModels();
     void loadAutoConfig();
     void loadStudyAutoConfig();
   }, [accessToken]);
@@ -331,8 +333,9 @@ export function AdminView({ accessToken }: AdminViewProps) {
   }
 
   async function deleteQuestion(question: AdminQuestion) {
-    if (!accessToken || !window.confirm(`#${question.no ?? question.id} 문항을 삭제하시겠습니까?`)) return;
+    if (!accessToken) return;
     setActionError("");
+    setConfirmDeleteId(null);
     try {
       await apiRequest<{ ok?: boolean }>(`/api/admin/questions/${encodeURIComponent(String(question.id || `q_${question.no}`))}`, {
         method: "DELETE",
@@ -355,26 +358,53 @@ export function AdminView({ accessToken }: AdminViewProps) {
       {actionError && <p className="admin-error">{actionError}</p>}
       <form className="admin-ai-form" onSubmit={generateAiQuestions}>
         <h3>AI 문제 생성</h3>
+        <label>
+          모델
+          <select value={aiModel} onChange={(event) => setAiModel(event.target.value)}>
+            {aiModels.map((item) => (
+              <option key={item.id} value={item.id}>{item.name || item.id}</option>
+            ))}
+          </select>
+        </label>
         <label>주제<input value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} /></label>
         <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">필수</option><option value="anyone">누구나</option></select></label>
         <label>난이도<select value={aiLevel} onChange={(event) => setAiLevel(event.target.value)}><option value="">전체</option><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
         <label>개수<input type="number" min={1} max={50} value={aiCount} onChange={(event) => setAiCount(Number(event.target.value) || 1)} /></label>
-        <button type="submit">AI 생성</button>
+        <button type="submit" className="auth-submit">AI 생성</button>
       </form>
-      <div className="admin-auto-config">
-        <h3>AI 자동등록 설정</h3>
-        <label><input type="checkbox" checked={autoEnabled} onChange={(event) => setAutoEnabled(event.target.checked)} /> 자동등록 사용</label>
-        <label>간격(분)<input type="number" min={1} value={autoMinutes} onChange={(event) => setAutoMinutes(Number(event.target.value) || 1)} /></label>
-        <button type="button" onClick={() => void saveAutoConfig()}>설정 저장</button>
-        <button type="button" onClick={() => void runAutoNow()}>지금 1회 실행</button>
-      </div>
-      <div className="admin-auto-config">
-        <h3>학습정보 자동생성 설정</h3>
-        <label><input type="checkbox" checked={studyAutoEnabled} onChange={(event) => setStudyAutoEnabled(event.target.checked)} /> 자동생성 사용</label>
-        <label>간격(분)<input type="number" min={1} value={studyAutoMinutes} onChange={(event) => setStudyAutoMinutes(Number(event.target.value) || 1)} /></label>
-        <button type="button" onClick={() => void saveStudyAutoConfig()}>설정 저장</button>
-        <button type="button" onClick={() => void runStudyAutoNow()}>지금 1회 실행</button>
-      </div>
+      <AiAutoConfigSection
+        key={`ai-auto-${aiAutoKey}`}
+        accessToken={accessToken}
+        models={aiModels}
+        config={aiAutoConfig}
+        cronSchedule={aiAutoCron}
+        onUpdated={(nextCfg, nextCron, nextModels) => {
+          setAiAutoConfig(nextCfg);
+          if (nextCron !== undefined) setAiAutoCron(nextCron);
+          if (Array.isArray(nextModels) && nextModels.length > 0) setAiModels(nextModels);
+        }}
+        onMessage={setAiMessage}
+        onAfterRun={async () => {
+          await loadStats();
+          await loadAutoConfig();
+        }}
+      />
+      <StudyAutoConfigSection
+        key={`study-auto-${studyAutoKey}`}
+        accessToken={accessToken}
+        models={aiModels}
+        config={studyAutoConfig}
+        stats={studyAutoStats}
+        onUpdated={(nextCfg, nextStats) => {
+          setStudyAutoConfig(nextCfg);
+          if (nextStats !== undefined) setStudyAutoStats(nextStats);
+        }}
+        onMessage={setAiMessage}
+        onAfterRun={async () => {
+          await loadStats();
+          await loadStudyAutoConfig();
+        }}
+      />
       <form className="admin-ai-form" onSubmit={runShuffle}>
         <h3>정답 섞기</h3>
         <label><input type="checkbox" checked={shuffleOnlyZero} onChange={(event) => setShuffleOnlyZero(event.target.checked)} /> 정답 1번 문항만 대상</label>
@@ -489,9 +519,16 @@ export function AdminView({ accessToken }: AdminViewProps) {
             <strong>#{question.no ?? question.id}</strong>
             <span>{question.topic || "-"}</span>
             <p>{question.q || "-"}</p>
-            <div>
-              <button type="button" onClick={() => setEditing(question)}>수정</button>
-              <button type="button" onClick={() => void deleteQuestion(question)}>삭제</button>
+            <div className="admin-actions-row">
+              <button type="button" className="auth-button" onClick={() => setEditing(question)}>수정</button>
+              {confirmDeleteId === String(question.id ?? question.no) ? (
+                <span className="inline-confirm">
+                  <button type="button" className="danger-btn" onClick={() => void deleteQuestion(question)}>확인 삭제</button>
+                  <button type="button" className="auth-button" onClick={() => setConfirmDeleteId(null)}>취소</button>
+                </span>
+              ) : (
+                <button type="button" className="auth-button" onClick={() => setConfirmDeleteId(String(question.id ?? question.no))}>삭제</button>
+              )}
             </div>
           </article>
           ))}

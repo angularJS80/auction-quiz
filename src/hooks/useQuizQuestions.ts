@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 import type { QuizQuestion } from "../types";
@@ -7,6 +7,9 @@ type QuestionsResponse = {
   ok: boolean;
   questions?: QuizQuestion[];
   error?: string;
+  message?: string;
+  allSolved?: boolean;
+  hasNewQuestions?: boolean;
   rankDifficulty?: {
     applied?: boolean;
     description?: string;
@@ -40,6 +43,12 @@ export function useQuizQuestions({
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [rankDifficulty, setRankDifficulty] = useState<QuestionsResponse["rankDifficulty"]>();
+  const [serverMeta, setServerMeta] = useState<{ message: string; allSolved: boolean }>({
+    message: "",
+    allSolved: false,
+  });
+  const favoriteIdsRef = useRef<string[]>(favoriteIds);
+  favoriteIdsRef.current = favoriteIds;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,27 +57,31 @@ export function useQuizQuestions({
       setLoading(true);
       onStart();
       onError("");
+      setServerMeta({ message: "", allSolved: false });
 
       const headers: HeadersInit = {};
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
+      const isFav = category === "favorites";
       const params = new URLSearchParams({
-        category: category === "favorites" ? "all" : category,
-        day: String(day),
-        limit: "5",
-        autoStudyInfo: "false",
+        category: isFav ? "all" : category,
       });
-      if (difficulty === "rank") {
-        params.set("matchRank", "true");
-        if (!session?.access_token) params.set("userKey", userKey);
-      } else if (difficulty === "all") {
-        params.set("matchRank", "false");
-      } else if (difficulty === "하" || difficulty === "중" || difficulty === "상") {
-        params.set("level", difficulty);
-        params.set("matchRank", "false");
-        if (!session?.access_token) params.set("userKey", userKey);
-      } else {
-        params.set("matchRank", "false");
+      if (!isFav) {
+        params.set("day", String(day));
+        params.set("limit", "5");
+        params.set("autoStudyInfo", "false");
+        if (difficulty === "rank") {
+          params.set("matchRank", "true");
+          if (!session?.access_token) params.set("userKey", userKey);
+        } else if (difficulty === "all") {
+          params.set("matchRank", "false");
+        } else if (difficulty === "하" || difficulty === "중" || difficulty === "상") {
+          params.set("level", difficulty);
+          params.set("matchRank", "false");
+          if (!session?.access_token) params.set("userKey", userKey);
+        } else {
+          params.set("matchRank", "false");
+        }
       }
 
       try {
@@ -80,9 +93,14 @@ export function useQuizQuestions({
           throw new Error(data.error || "문제를 불러오지 못했습니다.");
         }
         const loadedQuestions = data.questions ?? [];
-        setRankDifficulty(data.rankDifficulty);
-        let compatibleQuestions = category === "favorites"
-          ? loadedQuestions.filter((question) => favoriteIds.includes(question.id))
+        setRankDifficulty(isFav ? undefined : data.rankDifficulty);
+        setServerMeta({
+          message: typeof data.message === "string" ? data.message : "",
+          allSolved: Boolean(data.allSolved),
+        });
+        const favSet = new Set(favoriteIdsRef.current.map(String));
+        let compatibleQuestions = isFav
+          ? loadedQuestions.filter((question) => favSet.has(String(question.id)))
           : loadedQuestions;
 
         try {
@@ -90,7 +108,7 @@ export function useQuizQuestions({
           const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
           const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
           compatibleQuestions = compatibleQuestions.map((question, index) => {
-            const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+            const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
             const legacyKey = `${day}_${index}`;
             const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
             const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
@@ -124,7 +142,7 @@ export function useQuizQuestions({
 
     void loadQuestions();
     return () => controller.abort();
-  }, [category, day, difficulty, favoriteIds, onError, onStart, reloadKey, session?.access_token, userKey]);
+  }, [category, day, difficulty, onError, onStart, reloadKey, session?.access_token, userKey]);
 
-  return { questions, setQuestions, loading, rankDifficulty };
+  return { questions, setQuestions, loading, rankDifficulty, serverMeta };
 }
