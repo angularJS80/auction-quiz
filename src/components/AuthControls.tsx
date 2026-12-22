@@ -284,23 +284,21 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
             {session && !recoverySet ? (
               <div className="auth-form-stack">
                 <form className="auth-form-stack" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
-                  <label className="field-label">
-                    닉네임
-                    <div className="nickname-check-row">
-                      <input
-                        value={nickname}
-                        onChange={(event) => setNickname(event.target.value)}
-                        placeholder="닉네임 (2~20자)"
-                        minLength={2}
-                        maxLength={20}
-                      />
-                      <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
-                    </div>
-                  </label>
+                  <div className="nickname-inline-row">
+                    <input
+                      aria-label="닉네임"
+                      value={nickname}
+                      onChange={(event) => setNickname(event.target.value)}
+                      placeholder="닉네임 (2~20자)"
+                      minLength={2}
+                      maxLength={20}
+                    />
+                    <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
+                    <button type="submit" className="btn-primary" disabled={busy}>저장</button>
+                  </div>
                   {(nicknameMessage || needsNickname) && (
                     <p className="auth-message">{nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}</p>
                   )}
-                  <button type="submit" className="btn-primary" disabled={busy}>닉네임 저장</button>
                 </form>
                 <button type="button" className="btn-secondary logout-btn" onClick={() => void signOut()} disabled={busy}>
                   <LogOut size={15} />
