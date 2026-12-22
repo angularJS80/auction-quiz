@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, FileText, LoaderCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  LoaderCircle,
+  MessageSquare,
+  Pencil,
+  Star,
+} from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest } from "../api";
 
@@ -7,6 +16,7 @@ type QuizViewProps = {
   day: number;
   category: "essential" | "anyone" | "favorites";
   loading: boolean;
+  submitting: boolean;
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   favoriteIds: string[];
@@ -17,86 +27,17 @@ type QuizViewProps = {
   onOpenWrongNotes: () => void;
   onToggleFavorite: (question: QuizQuestion) => void;
   onSelectOption: (question: QuizQuestion, index: number) => void;
+  onSubmit: () => void;
   accessToken?: string;
   onOpenComments: (question: QuizQuestion) => void;
+  onSwitchCategory: (category: "essential" | "anyone") => void;
 };
-
-function StudyPanel({ question, accessToken, isAdmin }: { question: QuizQuestion; accessToken?: string; isAdmin: boolean }) {
-  const [flipped, setFlipped] = useState(false);
-  const [info, setInfo] = useState(question.studyInfo || "");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (question.studyInfo) {
-      setInfo(question.studyInfo);
-    }
-  }, [question.studyInfo]);
-
-  async function generate(force = false) {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiRequest<{ studyInfo?: string }>(
-        `/api/questions/${encodeURIComponent(question.id)}/study-info`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          },
-          body: JSON.stringify({ force }),
-        },
-      );
-      setInfo(data.studyInfo || "");
-      if (!data.studyInfo) throw new Error("생성된 학습 정보가 없습니다.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "학습 정보를 불러오지 못했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleFlipOpen() {
-    setFlipped(true);
-    if (!info && !loading) {
-      void generate(false);
-    }
-  }
-
-  return (
-    <div className={`study-flip ${flipped ? "flipped" : ""}`}>
-      <div className="study-flip-inner">
-        <div className="study-flip-front">
-          <button type="button" onClick={handleFlipOpen}>학습하기</button>
-        </div>
-        <div className="study-flip-back">
-          <strong>핵심 법리 · 학습 포인트</strong>
-          <p>{loading ? "학습 정보를 생성하는 중..." : (info || "등록된 학습 정보가 없습니다.")}</p>
-          {error && <p className="study-error">{error}</p>}
-          <div>
-            {!info && (
-              <button type="button" disabled={loading} onClick={() => void generate(false)}>
-                AI 학습정보 생성
-              </button>
-            )}
-            {info && isAdmin && (
-              <button type="button" disabled={loading} onClick={() => void generate(true)}>
-                AI 재생성
-              </button>
-            )}
-            <button type="button" onClick={() => setFlipped(false)}>퀴즈로 돌아가기</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function QuizView({
   day,
   category,
   loading,
+  submitting,
   questions,
   selectedIndexes,
   favoriteIds,
@@ -107,101 +48,263 @@ export function QuizView({
   onOpenWrongNotes,
   onToggleFavorite,
   onSelectOption,
+  onSubmit,
   accessToken,
   onOpenComments,
+  onSwitchCategory,
 }: QuizViewProps) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
+  const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
+  const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setCurrentIndex(0);
+    setFlipped(false);
+  }, [day, category, questions.length]);
+
+  const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
+  const question = questions[safeIndex];
   const isToday = day === 1;
-  const metaRow = (
-    <div className="quiz-meta-row">
-      {category === "essential" && (
-        <div
-          className={`day-select-wrap${isToday ? " is-today" : ""}`}
-          title={isToday ? `시작 1일차 (오늘) · D${day}` : `D${day}`}
-        >
-          <span
-            className={`day-today-indicator${isToday ? " active" : ""}`}
-            aria-hidden="true"
-            title={isToday ? "D1 (오늘)" : `D${day}`}
-          />
-          <select
-            value={day}
-            onChange={(event) => onDayChange(Number(event.target.value) || 1)}
-            aria-label="일차 선택"
-          >
-            {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
-              <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
-            ))}
-          </select>
-        </div>
-      )}
-      <button
-        type="button"
-        className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
-        onClick={onOpenWrongNotes}
-        title="오답노트 보기"
-        aria-label="오답노트 보기"
+
+  const submittedQuestions = questions.filter((q) => q.isSubmitted);
+  const hasSubmitted = submittedQuestions.length > 0;
+  const allSubmitted = questions.length > 0 && submittedQuestions.length === questions.length;
+  const correctCount = submittedQuestions.filter((q) => q.submissionIsCorrect).length;
+  const wrongSubmittedCount = submittedQuestions.length - correctCount;
+  const scoreRate = submittedQuestions.length > 0 ? Math.round((correctCount / submittedQuestions.length) * 100) : 0;
+  const answeredTotal = questions.filter(
+    (q) => q.isSubmitted || selectedIndexes[q.id] !== undefined,
+  ).length;
+  const progressPct = questions.length > 0 ? Math.round(((safeIndex + 1) / questions.length) * 100) : 0;
+
+  async function ensureStudyInfo(target: QuizQuestion, force = false) {
+    const existing = studyInfoMap[target.id] ?? target.studyInfo ?? "";
+    if (existing && !force) return;
+    setStudyLoadingId(target.id);
+    setStudyErrorMap((prev) => ({ ...prev, [target.id]: "" }));
+    try {
+      const data = await apiRequest<{ studyInfo?: string }>(
+        `/api/questions/${encodeURIComponent(target.id)}/study-info`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify({ force }),
+        },
+      );
+      if (!data.studyInfo) throw new Error("생성된 학습 정보가 없습니다.");
+      setStudyInfoMap((prev) => ({ ...prev, [target.id]: data.studyInfo || "" }));
+    } catch (caught) {
+      setStudyErrorMap((prev) => ({
+        ...prev,
+        [target.id]: caught instanceof Error ? caught.message : "학습 정보를 불러오지 못했습니다.",
+      }));
+    } finally {
+      setStudyLoadingId(null);
+    }
+  }
+
+  function toggleStudyFlip() {
+    if (!question) return;
+    const nextFlipped = !flipped;
+    setFlipped(nextFlipped);
+    if (nextFlipped) {
+      void ensureStudyInfo(question, false);
+    }
+  }
+
+  const daySelectControl = category === "essential" && (
+    <div
+      className={`day-select-wrap${isToday ? " is-today" : ""}`}
+      title={isToday ? `시작 1일차 (오늘) · D${day}` : `D${day}`}
+    >
+      <span
+        className={`day-today-indicator${isToday ? " active" : ""}`}
+        aria-hidden="true"
+        title={isToday ? "D1 (오늘)" : `D${day}`}
+      />
+      <select
+        value={day}
+        onChange={(event) => onDayChange(Number(event.target.value) || 1)}
+        aria-label="일차 선택"
       >
-        <FileText size={13} aria-hidden="true" />
-        <span>오답</span>
-        <span className="wrong-note-count-badge">{wrongCount}</span>
-      </button>
+        {Array.from({ length: 365 }, (_, index) => index + 1).map((dayNumber) => (
+          <option value={dayNumber} key={dayNumber}>D{dayNumber}</option>
+        ))}
+      </select>
     </div>
   );
 
   if (loading) {
     return (
-      <section className="quiz-list">
-        {metaRow}
-        <section className="loading">
-          <LoaderCircle className="spin" size={28} />
-          <p>{day}일차 문제를 불러오는 중...</p>
-        </section>
+      <section className="q-card loading-card">
+        <LoaderCircle className="spin" size={26} />
+        <p>{category === "essential" ? `D${day}` : "문항을"} 불러오는 중...</p>
       </section>
     );
   }
 
-  return (
-    <section className="quiz-list">
-      {metaRow}
-      {questions.map((question, questionIndex) => {
-        const submittedIndex = question.selectedOptionIndex;
-        const chosenIndex = question.isSubmitted
-          ? (typeof submittedIndex === "number" ? submittedIndex : -1)
-          : (selectedIndexes[question.id] ?? (typeof submittedIndex === "number" ? submittedIndex : undefined));
-        const correctIndex = question.answer;
+  if (!question) {
+    return (
+      <section className="q-card empty-card">
+        <div className="q-card-meta-row">
+          {daySelectControl}
+          <button
+            type="button"
+            className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+            onClick={onOpenWrongNotes}
+          >
+            <FileText size={13} aria-hidden="true" />
+            <span>오답</span>
+            <span className="wrong-note-count-badge">{wrongCount}</span>
+          </button>
+        </div>
+        <p className="empty-card-msg">
+          {emptyMessage ||
+            (category === "favorites"
+              ? "아직 관심 문제로 체크한 문항이 없습니다."
+              : "표시할 문제가 없습니다.")}
+        </p>
+        {category === "favorites" && (
+          <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
+            필수 문제 풀기
+          </button>
+        )}
+      </section>
+    );
+  }
 
-        return (
-          <article className="question-card" key={question.id}>
-            <div className="question-heading">
-              <div>
-                <span className="question-number">Q{questionIndex + 1}</span>
-                {question.topic && <span className="topic">{question.topic}</span>}
-                <span className="question-source">
-                  {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
-                  {question.level ? ` · 난이도 ${question.level}` : ""}
-                  {question.source ? ` · ${question.source}` : ""}
-                </span>
-              </div>
-                <div>
-                  <button
-                    type="button"
-                    className={favoriteIds.includes(question.id) ? "favorite-button active" : "favorite-button"}
-                    onClick={() => onToggleFavorite(question)}
-                    aria-label="관심 문제"
-                  >
-                    {favoriteIds.includes(question.id) ? "★ 관심" : "☆ 관심"}
-                  </button>
-                  <button type="button" className="comment-button" onClick={() => onOpenComments(question)}>의견</button>
-                  {question.isSubmitted && (
-                    <span className={`submitted ${question.submissionIsCorrect ? "correct" : "wrong"}`}>
-                      {question.submissionIsCorrect ? "정답" : "오답"}
-                    </span>
-                  )}
-                </div>
+  const submittedIndex = question.selectedOptionIndex;
+  const chosenIndex = question.isSubmitted
+    ? (typeof submittedIndex === "number" ? submittedIndex : -1)
+    : (selectedIndexes[question.id] ?? (typeof submittedIndex === "number" ? submittedIndex : undefined));
+  const correctIndex = question.answer;
+  const isFav = favoriteIds.includes(question.id);
+  const currentStudyInfo = studyInfoMap[question.id] ?? question.studyInfo ?? "";
+  const currentStudyLoading = studyLoadingId === question.id;
+  const currentStudyError = studyErrorMap[question.id] || "";
+  const isLast = safeIndex === questions.length - 1;
+  const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
+
+  return (
+    <div className="quiz-stack">
+      {hasSubmitted && (
+        <section className="grade-summary-card" aria-label="채점 요약">
+          <div className="grade-summary-top">
+            <strong className="grade-summary-title">
+              채점 완료 · 정답 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span> ({scoreRate}%)
+            </strong>
+            <button type="button" className="wrong-summary-btn" onClick={onOpenWrongNotes}>
+              <FileText size={13} aria-hidden="true" />
+              <span>오답노트 보기</span>
+            </button>
+          </div>
+          <p className="grade-summary-sub">
+            {wrongSubmittedCount > 0
+              ? `오답 ${wrongSubmittedCount}문항이 오답노트에 저장되었습니다. 번호를 눌러 해설을 확인해 보세요.`
+              : "모든 문항을 정확히 맞혔습니다!"}
+          </p>
+          <div className="grade-chip-row">
+            {questions.map((q, idx) => {
+              const isCurrent = idx === safeIndex;
+              const statusClass = !q.isSubmitted
+                ? "is-pending"
+                : q.submissionIsCorrect
+                  ? "is-ok"
+                  : "is-bad";
+              const mark = !q.isSubmitted ? "-" : q.submissionIsCorrect ? "O" : "X";
+              return (
+                <button
+                  type="button"
+                  key={q.id}
+                  className={`grade-chip ${statusClass}${isCurrent ? " is-active" : ""}`}
+                  onClick={() => {
+                    setFlipped(false);
+                    setCurrentIndex(idx);
+                  }}
+                >
+                  <span>{idx + 1}</span>
+                  <span>{mark}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className={`study-flip-wrap${flipped ? " is-flipped" : ""}`}>
+        <div className="study-flip-inner">
+          <article className="q-card study-face study-face-front">
+            <div className="q-card-meta-row">
+              {daySelectControl}
+              <button
+                type="button"
+                className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+                onClick={onOpenWrongNotes}
+                title="오답노트 보기"
+              >
+                <FileText size={13} aria-hidden="true" />
+                <span>오답</span>
+                <span className="wrong-note-count-badge">{wrongCount}</span>
+              </button>
+              <button
+                type="button"
+                className={`meta-action-btn study-btn${flipped ? " active" : ""}`}
+                onClick={toggleStudyFlip}
+                title="학습 정보 보기"
+              >
+                <Pencil size={13} aria-hidden="true" />
+                <span>학습</span>
+              </button>
+              <button
+                type="button"
+                className={`meta-action-btn fav-btn${isFav ? " active" : ""}`}
+                onClick={() => onToggleFavorite(question)}
+                title="관심 문제"
+              >
+                <Star size={13} fill={isFav ? "currentColor" : "none"} aria-hidden="true" />
+                <span>관심</span>
+                <span className="meta-num">{favoriteIds.length}</span>
+              </button>
+              <button
+                type="button"
+                className="meta-action-btn"
+                onClick={() => onOpenComments(question)}
+                title="의견 보기"
+              >
+                <MessageSquare size={13} aria-hidden="true" />
+                <span>의견</span>
+              </button>
             </div>
-            <h2>{question.q}</h2>
-            <StudyPanel question={question} accessToken={accessToken} isAdmin={isAdmin} />
-            <div className="options">
+
+            <div className="q-progress-track" aria-hidden="true">
+              <div className="q-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+
+            <div className="q-meta-line">
+              <span className="q-meta-strong">문제</span>{" "}
+              <span className="accent-num">{safeIndex + 1} / {questions.length}</span>
+              {" · "}
+              {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
+              {question.level ? ` · 복잡도 ${question.level}` : ""}
+              {question.topic ? ` · ${question.topic}` : ""}
+              {question.no ? ` · #${question.no}` : ""}
+            </div>
+
+            <div className="q-meta-subline">
+              <span>진행률 {progressPct}%</span>
+              {question.topic && (
+                <span className="topic-badge">🏠 {question.topic}</span>
+              )}
+            </div>
+
+            <h2 className="q-text">{question.q}</h2>
+
+            <div className="options-list">
               {question.options.map((option, optionIndex) => {
                 const isChosen = chosenIndex === optionIndex;
                 const isCorrect = question.isSubmitted && correctIndex === optionIndex;
@@ -211,43 +314,115 @@ export function QuizView({
                     type="button"
                     key={`${question.id}-${optionIndex}`}
                     className={[
-                      "option",
-                      isChosen ? "chosen" : "",
+                      "opt-btn",
+                      isChosen && !question.isSubmitted ? "chosen" : "",
                       isCorrect ? "correct" : "",
                       isWrongChoice ? "wrong" : "",
-                    ].join(" ")}
+                    ].filter(Boolean).join(" ")}
                     onClick={() => onSelectOption(question, optionIndex)}
                     disabled={question.isSubmitted}
                   >
-                    <span className="option-index">{optionIndex + 1}</span>
-                    <span>{option}</span>
-                    {isCorrect && <CheckCircle2 className="option-icon" size={18} />}
+                    <span className="opt-idx">{optionIndex + 1}</span>
+                    <span className="opt-label">{option}</span>
+                    {isCorrect && <CheckCircle2 className="opt-ok-icon" size={16} />}
                   </button>
                 );
               })}
             </div>
+
             {question.isSubmitted && (
-              <div className="answer-review">
-                <p><strong>선택한 답:</strong> {question.selectedOption ?? question.options[chosenIndex] ?? "-"}</p>
+              <div className={`answer-review-box${question.submissionIsCorrect ? " is-ok" : " is-bad"}`}>
+                <div className="answer-review-head">
+                  <strong>{question.submissionIsCorrect ? "정답입니다!" : "오답입니다"}</strong>
+                  {typeof correctIndex === "number" && (
+                    <span>정답: {correctIndex + 1}번</span>
+                  )}
+                </div>
                 {typeof correctIndex === "number" && (
-                  <p><strong>정답:</strong> {question.options[correctIndex]}</p>
+                  <p className="answer-review-text">{question.options[correctIndex]}</p>
                 )}
-                {question.explain && <p className="explanation">{question.explain}</p>}
+                {question.explain && <p className="answer-review-explain">{question.explain}</p>}
               </div>
             )}
           </article>
-        );
-      })}
-      {!questions.length && (
-        <section className="empty">
-          <p>
-            {emptyMessage ||
-              (category === "favorites"
-                ? "아직 관심 문제로 체크한 문항이 없습니다."
-                : "이 일차에 표시할 문제가 없습니다.")}
-          </p>
-        </section>
-      )}
-    </section>
+
+          <article className="q-card study-face study-face-back">
+            <div className="study-back-header">
+              <strong>💡 핵심 법리 · 학습 포인트</strong>
+              <span className="q-meta-line">#{question.no}</span>
+            </div>
+            <div className="study-back-body">
+              {currentStudyLoading ? (
+                <p className="study-loading-row">
+                  <LoaderCircle className="spin" size={16} />
+                  <span>AI 학습 정보를 생성하는 중...</span>
+                </p>
+              ) : (
+                <p className="study-info-text">{currentStudyInfo || "등록된 학습 정보가 없습니다."}</p>
+              )}
+              {currentStudyError && <p className="auth-message">{currentStudyError}</p>}
+            </div>
+            <div className="study-back-actions">
+              {!currentStudyInfo && !currentStudyLoading && (
+                <button type="button" className="btn-secondary" onClick={() => void ensureStudyInfo(question, false)}>
+                  AI 학습정보 생성
+                </button>
+              )}
+              {currentStudyInfo && isAdmin && (
+                <button type="button" className="btn-secondary" disabled={currentStudyLoading} onClick={() => void ensureStudyInfo(question, true)}>
+                  AI 재생성
+                </button>
+              )}
+              <button type="button" className="btn-primary" onClick={() => setFlipped(false)}>
+                ✏️ 퀴즈 풀기 ↺
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <footer className="quiz-nav-footer">
+        <button
+          type="button"
+          className="nav-prev-btn"
+          disabled={safeIndex === 0}
+          onClick={() => {
+            setFlipped(false);
+            setCurrentIndex((prev) => Math.max(0, prev - 1));
+          }}
+        >
+          <ChevronLeft size={16} aria-hidden="true" />
+          <span>이전 문제</span>
+        </button>
+
+        {!isLast ? (
+          <button
+            type="button"
+            className="nav-next-btn"
+            onClick={() => {
+              setFlipped(false);
+              setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));
+            }}
+          >
+            <span>다음 문제</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ) : hasPendingUnsubmitted ? (
+          <button
+            type="button"
+            className="nav-next-btn"
+            disabled={submitting}
+            onClick={onSubmit}
+          >
+            {submitting ? <LoaderCircle className="spin" size={16} /> : null}
+            <span>답안 제출 ({answeredTotal}/{questions.length})</span>
+          </button>
+        ) : (
+          <button type="button" className="nav-next-btn" disabled={allSubmitted}>
+            <span>채점 완료</span>
+          </button>
+        )}
+      </footer>
+    </div>
   );
 }

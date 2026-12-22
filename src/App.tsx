@@ -3,13 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAnonymousUserKey, isAdminSession } from "./auth";
 import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
 import { StatusAlerts } from "./components/StatusAlerts";
-import { SubmitBar } from "./components/SubmitBar";
 import { AdminView } from "./components/AdminView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
@@ -287,12 +286,6 @@ export default function App() {
     onNotice: setNotice,
   });
 
-  const answeredCount = useMemo(
-    () => questions.filter((question) => question.isSubmitted).length +
-      questions.filter((question) => !question.isSubmitted && selectedIndexes[question.id] !== undefined).length,
-    [questions, selectedIndexes],
-  );
-
   function changeDay(nextDay: number) {
     const normalized = Number.isFinite(nextDay) ? nextDay : 1;
     const next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
@@ -342,7 +335,7 @@ export default function App() {
   }
 
   return (
-    <main className="quiz-page">
+    <div className="app-shell">
       <AppHeader
         view={view}
         category={category}
@@ -364,42 +357,47 @@ export default function App() {
         rankMe={rankMe}
       />
 
-      <StatusAlerts error={error} notice={notice} />
+      <main className="app-content">
+        <StatusAlerts error={error} notice={notice} />
 
-      {view === "create" ? (
-        <CreateQuestionView userKey={userKey} accessToken={session?.access_token} onCreated={() => setCategory("anyone")} />
-      ) : view === "admin" ? (
-        <AdminView accessToken={session?.access_token} />
-      ) : view === "rank" ? (
-        <RankView
-          loading={rankLoading}
-          users={leaderboard}
-          isAdmin={isAdmin}
-          currentUserId={session?.user.id}
-          resettingUserKey={resettingUserKey}
-          onResetUser={(userKey) => void resetUserActivity(userKey)}
-          rules={rankRules}
-          myRank={myRank}
-        />
-      ) : (
-        <QuizView
-          day={day}
-          category={category}
-          loading={loading}
-          questions={questions}
-          selectedIndexes={selectedIndexes}
-          favoriteIds={favoriteIds}
-          wrongCount={wrongNotes.length}
-          isAdmin={isAdmin}
-          emptyMessage={serverMeta.message}
-          onDayChange={changeDay}
-          onOpenWrongNotes={() => setWrongOpen(true)}
-          onToggleFavorite={(question) => void toggleFavorite(question.id)}
-          onSelectOption={selectOption}
-          accessToken={session?.access_token}
-          onOpenComments={(question) => void openComments(question)}
-        />
-      )}
+        {view === "create" ? (
+          <CreateQuestionView userKey={userKey} accessToken={session?.access_token} onCreated={() => setCategory("anyone")} />
+        ) : view === "admin" ? (
+          <AdminView accessToken={session?.access_token} />
+        ) : view === "rank" ? (
+          <RankView
+            loading={rankLoading}
+            users={leaderboard}
+            isAdmin={isAdmin}
+            currentUserId={session?.user.id}
+            resettingUserKey={resettingUserKey}
+            onResetUser={(userKey) => void resetUserActivity(userKey)}
+            rules={rankRules}
+            myRank={myRank}
+          />
+        ) : (
+          <QuizView
+            day={day}
+            category={category}
+            loading={loading}
+            submitting={submitting}
+            questions={questions}
+            selectedIndexes={selectedIndexes}
+            favoriteIds={favoriteIds}
+            wrongCount={wrongNotes.length}
+            isAdmin={isAdmin}
+            emptyMessage={serverMeta.message}
+            onDayChange={changeDay}
+            onOpenWrongNotes={() => setWrongOpen(true)}
+            onToggleFavorite={(question) => void toggleFavorite(question.id)}
+            onSelectOption={selectOption}
+            onSubmit={() => void submitAnswers()}
+            accessToken={session?.access_token}
+            onOpenComments={(question) => void openComments(question)}
+            onSwitchCategory={(nextCat) => setCategory(nextCat)}
+          />
+        )}
+      </main>
 
       {activeCommentQuestion && (
         <CommentsModal
@@ -426,15 +424,6 @@ export default function App() {
           onClose={() => setWrongOpen(false)}
         />
       )}
-
-      {view === "quiz" && questions.some((question) => !question.isSubmitted) && (
-        <SubmitBar
-          answeredCount={answeredCount}
-          totalCount={questions.length}
-          submitting={submitting}
-          onSubmit={() => void submitAnswers()}
-        />
-      )}
-    </main>
+    </div>
   );
 }

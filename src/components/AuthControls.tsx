@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { LogIn, LogOut, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
 
@@ -144,6 +145,7 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
         if (error) throw error;
         setMessage("새 비밀번호가 저장되었습니다.");
         setRecoverySet(false);
+        setOpen(false);
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
       } catch (caught) {
         setMessage(caught instanceof Error ? caught.message : "비밀번호 변경에 실패했습니다.");
@@ -204,119 +206,128 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
       sessionStorage.removeItem("auction_quiz_auth_oauth_remember_pending_v1");
     } catch {}
     setBusy(false);
+    setOpen(false);
   }
 
-  if (session) {
-    if (recoverySet) {
-      return (
-        <div className="auth-controls">
-          <form className="auth-popover recovery-popover" onSubmit={submit}>
-            <h3>새 비밀번호 설정</h3>
-            <label>
-              새 비밀번호
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
-            </label>
-            <label>
-              새 비밀번호 확인
-              <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
-            </label>
-            {message && <p className="auth-message">{message}</p>}
-            <button type="submit" className="auth-submit" disabled={busy}>{busy ? "저장 중..." : "새 비밀번호 저장"}</button>
-          </form>
-        </div>
-      );
-    }
-    const nicknameLabel =
-      profileNickname ||
-      (session.user.user_metadata?.nickname as string | undefined) ||
-      session.user.email ||
-      "로그인 사용자";
-    return (
-      <div className="auth-controls">
-        <span className="auth-user">{nicknameLabel}</span>
-        <form className="auth-profile-nickname" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
-          <input
-            aria-label="닉네임"
-            value={nickname}
-            onChange={(event) => setNickname(event.target.value)}
-            placeholder={needsNickname ? "닉네임 설정 필요" : "닉네임"}
-            minLength={2}
-            maxLength={20}
-          />
-          <button type="submit" disabled={busy}>닉네임 저장</button>
-        </form>
-        {(nicknameMessage || needsNickname) && (
-          <p className="auth-message">{nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}</p>
-        )}
-        <button type="button" className="auth-button" onClick={() => void signOut()} disabled={busy}>
-          로그아웃
-        </button>
-      </div>
-    );
-  }
+  const displayName = session
+    ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "계정")
+    : "";
 
   return (
     <div className="auth-controls">
-      <button type="button" className="auth-button" onClick={() => setOpen((current) => !current)}>
-        로그인
+      <button
+        type="button"
+        className={`header-icon-btn${session && needsNickname ? " needs-nick" : ""}`}
+        onClick={() => setOpen(true)}
+        title={session ? displayName : "로그인"}
+        aria-label={session ? "계정 관리" : "로그인"}
+      >
+        <LogIn size={16} strokeWidth={2.2} />
       </button>
+
       {open && (
-        <form className="auth-popover" onSubmit={submit}>
-          <div className="auth-tabs">
-            <button type="button" className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>로그인</button>
-            <button type="button" className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>회원가입</button>
-            <button type="button" className={mode === "recovery" ? "active" : ""} onClick={() => setMode("recovery")}>비밀번호 찾기</button>
-          </div>
-          {mode === "signup" && (
-            <>
-              <label>
-                닉네임
-                <div className="nickname-check-row">
-                  <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required />
-                  <button type="button" onClick={() => void checkNickname()}>중복확인</button>
-                </div>
-              </label>
-              {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
-            </>
-          )}
-          <label>
-            이메일
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-          </label>
-          {(mode !== "recovery" || recoverySet) && (
-            <label>
-              비밀번호
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
-            </label>
-          )}
-          {(mode === "signup" || recoverySet) && (
-            <label>
-              비밀번호 확인
-              <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
-            </label>
-          )}
-          {mode !== "recovery" && (
-            <>
-              <label className="auth-remember-row">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(event) => setRememberMe(event.target.checked)}
-                />
-                <span>로그인 상태 유지</span>
-              </label>
-              <div className="oauth-buttons">
-                <button type="button" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
-                <button type="button" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
-                <button type="button" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
+        <div
+          className="modal-backdrop-react"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setOpen(false);
+          }}
+        >
+          <div className="auth-modal-card" role="dialog" aria-modal="true" aria-label={session ? "계정 관리" : "로그인"}>
+            <div className="modal-card-header">
+              <h2>{recoverySet ? "새 비밀번호 설정" : session ? "계정 정보" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "비밀번호 찾기"}</h2>
+              <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
+                <X size={16} />
+              </button>
+            </div>
+
+            {session && !recoverySet ? (
+              <div className="auth-form-stack">
+                <p className="auth-account-email">{session.user.email || displayName}</p>
+                <form className="auth-form-stack" onSubmit={(event) => { event.preventDefault(); void saveNicknameProfile(); }}>
+                  <label className="field-label">
+                    닉네임
+                    <div className="nickname-check-row">
+                      <input
+                        value={nickname}
+                        onChange={(event) => setNickname(event.target.value)}
+                        placeholder="닉네임 (2~20자)"
+                        minLength={2}
+                        maxLength={20}
+                      />
+                      <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
+                    </div>
+                  </label>
+                  {(nicknameMessage || needsNickname) && (
+                    <p className="auth-message">{nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}</p>
+                  )}
+                  <button type="submit" className="btn-primary" disabled={busy}>닉네임 저장</button>
+                </form>
+                <button type="button" className="btn-secondary logout-btn" onClick={() => void signOut()} disabled={busy}>
+                  <LogOut size={15} />
+                  <span>로그아웃</span>
+                </button>
               </div>
-            </>
-          )}
-          {message && <p className="auth-message">{message}</p>}
-          <button type="submit" className="auth-submit" disabled={busy}>
-            {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
-          </button>
-        </form>
+            ) : (
+              <form className="auth-form-stack" onSubmit={submit}>
+                {!recoverySet && (
+                  <div className="seg-group full-width">
+                    <button type="button" className={`seg-btn${mode === "login" ? " active" : ""}`} onClick={() => setMode("login")}>로그인</button>
+                    <button type="button" className={`seg-btn${mode === "signup" ? " active" : ""}`} onClick={() => setMode("signup")}>회원가입</button>
+                    <button type="button" className={`seg-btn${mode === "recovery" ? " active" : ""}`} onClick={() => setMode("recovery")}>찾기</button>
+                  </div>
+                )}
+                {mode === "signup" && !recoverySet && (
+                  <>
+                    <label className="field-label">
+                      닉네임
+                      <div className="nickname-check-row">
+                        <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required />
+                        <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
+                      </div>
+                    </label>
+                    {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
+                  </>
+                )}
+                {!recoverySet && (
+                  <label className="field-label">
+                    이메일
+                    <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+                  </label>
+                )}
+                {(mode !== "recovery" || recoverySet) && (
+                  <label className="field-label">
+                    {recoverySet ? "새 비밀번호" : "비밀번호"}
+                    <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required />
+                  </label>
+                )}
+                {(mode === "signup" || recoverySet) && (
+                  <label className="field-label">
+                    비밀번호 확인
+                    <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} minLength={6} required />
+                  </label>
+                )}
+                {mode !== "recovery" && !recoverySet && (
+                  <>
+                    <label className="auth-remember-row">
+                      <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
+                      <span>로그인 상태 유지</span>
+                    </label>
+                    <div className="oauth-buttons">
+                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("kakao")} disabled={busy}>카카오</button>
+                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("google")} disabled={busy}>Google</button>
+                      <button type="button" className="btn-secondary" onClick={() => void signInOAuth("github")} disabled={busy}>GitHub</button>
+                    </div>
+                  </>
+                )}
+                {message && <p className="auth-message">{message}</p>}
+                <button type="submit" className="btn-primary" disabled={busy}>
+                  {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
