@@ -390,20 +390,21 @@ button {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
   margin-bottom: 10px;
 }
 
 .day-select-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px;
+  justify-content: center;
+  padding: 0 7px;
   min-height: 28px;
   border-radius: 8px;
   background: var(--surface-elevated);
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .day-select-wrap.is-today {
@@ -411,28 +412,20 @@ button {
   border-color: rgba(16, 185, 129, 0.45);
 }
 
-.day-today-indicator {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.45;
-  flex-shrink: 0;
-}
-
-.day-today-indicator.active {
-  background: var(--emerald);
-  opacity: 1;
-  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
-}
-
 .day-select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   border: 0;
   background: transparent;
   color: var(--text-strong);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 800;
-  padding: 0 1px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  padding: 0;
+  margin: 0;
   outline: none;
   cursor: pointer;
 }
@@ -450,16 +443,17 @@ button {
 .meta-action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-elevated);
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .wrong-note-trigger-btn.has-items {
@@ -919,9 +913,115 @@ button {
   margin-top: 14px;
 }
 
-.wrong-note-explain {
+.wrong-notes-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wrong-notes-heading {
+  flex-shrink: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wrong-notes-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wrong-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wrong-notes-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.wrong-notes-empty {
+  padding: 32px 14px;
+  text-align: center;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.86rem;
+}
+
+.wrong-notes-panel article.wrong-item {
+  position: relative;
+  margin-top: 0;
+  padding: 12px 48px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+.wrong-delete-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  padding: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.wrong-delete-btn:hover,
+.wrong-delete-btn:focus-visible {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.24);
+  color: #fecaca;
+  outline: none;
+}
+
+.wrong-item-q {
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.wrong-item-tag {
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+
+.wrong-item-picked {
+  margin: 7px 0 0;
+  color: var(--bad-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.wrong-item-ans {
+  margin: 4px 0 0;
+  color: var(--ok-text);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.wrong-note-explain {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.48;
 }
 
 .auth-form-stack {

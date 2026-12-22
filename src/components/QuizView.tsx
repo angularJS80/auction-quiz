@@ -122,11 +122,6 @@ export function QuizView({
       className={`day-select-wrap${isToday ? " is-today" : ""}`}
       title={isToday ? `시작 1일차 (오늘) · D${day}` : `D${day}`}
     >
-      <span
-        className={`day-today-indicator${isToday ? " active" : ""}`}
-        aria-hidden="true"
-        title={isToday ? "D1 (오늘)" : `D${day}`}
-      />
       <select
         value={day}
         onChange={(event) => onDayChange(Number(event.target.value) || 1)}
