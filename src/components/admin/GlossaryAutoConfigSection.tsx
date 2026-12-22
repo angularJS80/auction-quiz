@@ -86,8 +86,8 @@ export function GlossaryAutoConfigSection({
       onMessage("실행 주기는 1~10080분 사이의 정수로 입력해 주세요.");
       return;
     }
-    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 20) {
-      onMessage("회당 처리 수는 1~20 사이의 정수로 입력해 주세요.");
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+      onMessage("회당 처리 수는 1~50 사이의 정수로 입력해 주세요.");
       return;
     }
     setBusy(true);
@@ -119,6 +119,10 @@ export function GlossaryAutoConfigSection({
   }
 
   async function runNow() {
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+      onMessage("회당 처리 수는 1~50 사이의 정수로 입력해 주세요.");
+      return;
+    }
     setBusy(true);
     try {
       await apiRequest<{ ok?: boolean }>("/api/admin/glossary/auto-config/run-now", {
@@ -228,11 +232,11 @@ export function GlossaryAutoConfigSection({
         ))}
       </div>
       <label>
-        회당 처리 수 (1~20)
+        회당 처리 수 (1~50)
         <input
           type="number"
           min={1}
-          max={20}
+          max={50}
           value={batchSize}
           onChange={(event) => setBatchSize(Number(event.target.value) || 1)}
         />
