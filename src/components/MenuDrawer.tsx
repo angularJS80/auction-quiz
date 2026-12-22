@@ -3,14 +3,9 @@ import type { Session } from "@supabase/supabase-js";
 import {
   BookOpen,
   Check,
-  ChevronRight,
   KeyRound,
   Menu,
-  PlusCircle,
   Settings2,
-  Shield,
-  Trophy,
-  User,
   X,
 } from "lucide-react";
 
@@ -25,8 +20,8 @@ const THEMES = [
 ] as const;
 
 const DIFFICULTIES: Array<{ value: QuizDifficulty; label: string }> = [
-  { value: "rank", label: "내 랭크" },
-  { value: "all", label: "전체" },
+  { value: "rank", label: "자동" },
+  { value: "all", label: "랜덤" },
   { value: "하", label: "하" },
   { value: "중", label: "중" },
   { value: "상", label: "상" },
@@ -51,7 +46,6 @@ export function MenuDrawer({
   difficulty,
   session,
   isAdmin,
-  rankMe,
   onViewChange,
   onDifficultyChange,
 }: MenuDrawerProps) {
@@ -117,22 +111,6 @@ export function MenuDrawer({
                   <BookOpen size={15} aria-hidden="true" />
                   <span>퀴즈 풀기</span>
                 </button>
-                <button
-                  type="button"
-                  className={view === "rank" ? "active" : ""}
-                  onClick={() => { onViewChange("rank"); setOpen(false); }}
-                >
-                  <Trophy size={15} aria-hidden="true" />
-                  <span>랭킹</span>
-                </button>
-                <button
-                  type="button"
-                  className={view === "create" ? "active" : ""}
-                  onClick={() => { onViewChange("create"); setOpen(false); }}
-                >
-                  <PlusCircle size={15} aria-hidden="true" />
-                  <span>문제 등록</span>
-                </button>
                 {isAdmin && (
                   <button
                     type="button"
@@ -149,7 +127,7 @@ export function MenuDrawer({
             <section>
               <div className="drawer-section-head">
                 <h3>출제 난이도</h3>
-                <span className="drawer-section-hint">기본값: 내 랭크</span>
+                <span className="drawer-section-hint">기본값: 자동</span>
               </div>
               <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
                 {DIFFICULTIES.map((item) => (
@@ -196,38 +174,6 @@ export function MenuDrawer({
                   );
                 })}
               </div>
-            </section>
-
-            <section>
-              <h3>계정</h3>
-              <div className="drawer-account-row">
-                <User size={14} aria-hidden="true" />
-                <span className="drawer-account-text">
-                  {session ? (session.user.email || "로그인 사용자") : "게스트 모드로 이용 중"}
-                </span>
-              </div>
-              {rankMe && (
-                <button
-                  type="button"
-                  className="menu-rank-card"
-                  onClick={() => { onViewChange("rank"); setOpen(false); }}
-                  aria-label="내 랭크 상세 보기"
-                >
-                  <span className="menu-rank-emblem" aria-hidden="true">
-                    <Shield size={18} strokeWidth={2.2} />
-                  </span>
-                  <div className="menu-rank-body">
-                    <div className="menu-rank-top">
-                      <span className="menu-rank-title">{rankMe.tier?.label || rankMe.tier?.key || "Lv1 임차인"}</span>
-                      <span className="menu-rank-pts">{rankMe.totalPoints ?? 0}P</span>
-                    </div>
-                    <div className="menu-rank-meta">
-                      {rankMe.position ? `현재 ${rankMe.position}위` : "순위 집계 전"}
-                    </div>
-                  </div>
-                  <ChevronRight size={16} className="menu-rank-arrow" aria-hidden="true" />
-                </button>
-              )}
             </section>
 
             {isAdmin && (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, RotateCcw, Shield, Trophy } from "lucide-react";
+import { ChevronDown, LoaderCircle, RotateCcw, Shield, Trophy } from "lucide-react";
 import type { LeaderboardUser } from "../types";
 
 type RankViewProps = {
@@ -43,34 +43,46 @@ export function RankView({
         const currentTierKey = String(myRank?.tier?.key || "").toLowerCase();
         return (
           <details className="rank-rules">
-            <summary>랭크 티어 · 점수 규칙</summary>
-            {tierList.length > 0 && (
-              <div className="rank-tier-ladder">
-                {tierList.map((tier) => {
-                  const key = String(tier.key || "").toLowerCase();
-                  const isCurrent = Boolean(currentTierKey && key === currentTierKey);
-                  const min = Number(tier.minPoints ?? 0).toLocaleString("ko-KR");
-                  const range = tier.maxPoints !== null && tier.maxPoints !== undefined
-                    ? `${min} ~ ${Number(tier.maxPoints).toLocaleString("ko-KR")}P`
-                    : `${min}+ P`;
-                  return (
-                    <div className={`rank-tier-row${isCurrent ? " is-current" : ""}`} key={tier.key || tier.label}>
-                      <span className="rank-tier-name">
-                        {tier.label || tier.key || "티어"}
-                        {isCurrent && <span className="rank-tier-current"> (현재)</span>}
-                      </span>
-                      <span className="rank-tier-range">{range}</span>
-                    </div>
-                  );
-                })}
+            <summary className="rank-rules-summary">
+              <span>랭크 티어 · 점수 규칙</span>
+              <ChevronDown size={16} className="rank-rules-chevron" aria-hidden="true" />
+            </summary>
+            <div className="rank-rules-content">
+              {tierList.length > 0 && (
+                <div className="rank-tier-ladder">
+                  {tierList.map((tier, index) => {
+                    const key = String(tier.key || "").toLowerCase();
+                    const lvMatch = key.match(/\d+/);
+                    const lvNum = lvMatch ? Number(lvMatch[0]) : index + 1;
+                    const isCurrent = Boolean(currentTierKey && key === currentTierKey);
+                    const min = Number(tier.minPoints ?? 0).toLocaleString("ko-KR");
+                    const range = tier.maxPoints !== null && tier.maxPoints !== undefined
+                      ? `${min} ~ ${Number(tier.maxPoints).toLocaleString("ko-KR")}P`
+                      : `${min}+ P`;
+                    return (
+                      <div className={`rank-tier-row${isCurrent ? " is-current" : ""}`} key={tier.key || tier.label}>
+                        <span className={`rank-tier-emblem is-lv-${Math.min(Math.max(lvNum, 1), 6)}`} aria-hidden="true">
+                          <Shield size={14} strokeWidth={2.2} />
+                        </span>
+                        <span className="rank-level-tag">Lv.{lvNum}</span>
+                        <span className="rank-tier-name">
+                          {String(tier.label || tier.key || "티어").replace(/^Lv\.?\s*\d+\s*/i, "")}
+                          {isCurrent && <span className="rank-tier-current"> (현재)</span>}
+                        </span>
+                        <span className="rank-tier-range">{range}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="rank-rules-box">
+                <div className="rank-rules-box-title">점수 적립 규칙</div>
+                <div className="rank-rule-item"><span>문제 정답</span><span className="rank-rule-pts">+{Number(pointRules.correctPoints ?? 20)}P</span></div>
+                <div className="rank-rule-item"><span>문제 오답 (참여)</span><span className="rank-rule-pts">+{Number(pointRules.wrongPoints ?? 5)}P</span></div>
+                <div className="rank-rule-item"><span>일일 {Number(pointRules.dailyGoalCount ?? 5)}문제 완료 보너스</span><span className="rank-rule-pts">+{Number(pointRules.dailyGoalBonus ?? 30)}P</span></div>
+                <div className="rank-rule-item"><span>연속 학습 보너스 (하루당)</span><span className="rank-rule-pts">+{Number(pointRules.streakBonusPerDay ?? 10)}P (최대 +{Number(pointRules.maxStreakBonus ?? 100)}P)</span></div>
+                <div className="rank-rule-item"><span>의견·답글 작성 (일 {Number(pointRules.maxDailyCommentRewardCount ?? 5)}회)</span><span className="rank-rule-pts">+{Number(pointRules.commentPoints ?? 10)}P</span></div>
               </div>
-            )}
-            <div className="rank-rules-box">
-              <div className="rank-rule-item"><span>문제 정답</span><span className="rank-rule-pts">+{Number(pointRules.correctPoints ?? 20)}P</span></div>
-              <div className="rank-rule-item"><span>문제 오답 (참여)</span><span className="rank-rule-pts">+{Number(pointRules.wrongPoints ?? 5)}P</span></div>
-              <div className="rank-rule-item"><span>일일 {Number(pointRules.dailyGoalCount ?? 5)}문제 완료 보너스</span><span className="rank-rule-pts">+{Number(pointRules.dailyGoalBonus ?? 30)}P</span></div>
-              <div className="rank-rule-item"><span>연속 학습 보너스 (하루당)</span><span className="rank-rule-pts">+{Number(pointRules.streakBonusPerDay ?? 10)}P (최대 +{Number(pointRules.maxStreakBonus ?? 100)}P)</span></div>
-              <div className="rank-rule-item"><span>의견·답글 작성 (일 {Number(pointRules.maxDailyCommentRewardCount ?? 5)}회)</span><span className="rank-rule-pts">+{Number(pointRules.commentPoints ?? 10)}P</span></div>
             </div>
           </details>
         );

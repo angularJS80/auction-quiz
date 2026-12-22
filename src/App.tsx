@@ -72,6 +72,7 @@ export default function App() {
       return [];
     }
   });
+  const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
   const session = useSupabaseSession();
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "create">("quiz");
@@ -219,6 +220,7 @@ export default function App() {
 
   function clearWrongNotes() {
    setWrongNotes([]);
+   setWrongAddedDelta(0);
    localStorage.removeItem("auction_365_wrong_daily5_v1");
   }
 
@@ -264,6 +266,7 @@ export default function App() {
     onError: setError,
     onNotice: setNotice,
     onWrongAnswers: (submittedDay, incoming, correctNos) => {
+      setWrongAddedDelta(incoming.length);
       setWrongNotes((current) => {
         const next = current.filter((note) =>
           !(note.day === submittedDay && (correctNos.includes(note.no) || incoming.some((item) => item.no === note.no))),
@@ -291,11 +294,13 @@ export default function App() {
     const normalized = Number.isFinite(nextDay) ? nextDay : 1;
     const next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
     setDay(next);
+    setWrongAddedDelta(0);
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
 
   function resetDay() {
     setSelectedIndexes({});
+    setWrongAddedDelta(0);
     setNotice("");
     setError("");
     try {
@@ -368,7 +373,10 @@ export default function App() {
           setNeedsNickname(false);
         }}
         onViewChange={setView}
-        onCategoryChange={setCategory}
+        onCategoryChange={(nextCategory) => {
+          setCategory(nextCategory);
+          setWrongAddedDelta(0);
+        }}
         onDifficultyChange={setDifficulty}
         onResetDay={resetDay}
         rankDifficulty={rankDifficulty}
@@ -403,16 +411,24 @@ export default function App() {
             selectedIndexes={selectedIndexes}
             favoriteIds={favoriteIds}
             wrongCount={wrongNotes.length}
+            wrongAddedCount={wrongAddedDelta}
             isAdmin={isAdmin}
             emptyMessage={serverMeta.message}
             onDayChange={changeDay}
-            onOpenWrongNotes={() => setWrongOpen(true)}
+            onOpenWrongNotes={() => {
+              setWrongAddedDelta(0);
+              setWrongOpen(true);
+            }}
             onToggleFavorite={(question) => void toggleFavorite(question.id)}
             onSelectOption={selectOption}
             onSubmit={() => void submitAnswers()}
             accessToken={session?.access_token}
             onOpenComments={(question) => void openComments(question)}
-            onSwitchCategory={(nextCat) => setCategory(nextCat)}
+            onSwitchCategory={(nextCat) => {
+              setCategory(nextCat);
+              setWrongAddedDelta(0);
+            }}
+            onOpenCreate={() => setView("create")}
             resetSignal={quizResetSignal}
           />
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { LogIn, LogOut, X } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, User, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
 
@@ -19,6 +19,7 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [nickname, setNickname] = useState("");
   const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("auction_quiz_auth_remember_v1") !== "false");
+  const [emailExpanded, setEmailExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [nicknameMessage, setNicknameMessage] = useState("");
@@ -83,6 +84,7 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
     setBusy(true);
     setMessage("");
     try {
+      localStorage.setItem("auction_quiz_auth_remember_v1", String(rememberMe));
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
@@ -217,12 +219,16 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
     <div className="auth-controls">
       <button
         type="button"
-        className={`header-icon-btn${session && needsNickname ? " needs-nick" : ""}`}
-        onClick={() => setOpen(true)}
+        className={`header-icon-btn${session ? " is-signed-in" : ""}${session && needsNickname ? " needs-nick" : ""}`}
+        onClick={() => {
+          setEmailExpanded(false);
+          setMessage("");
+          setOpen(true);
+        }}
         title={session ? displayName : "로그인"}
         aria-label={session ? "계정 관리" : "로그인"}
       >
-        <LogIn size={16} strokeWidth={2.2} />
+        {session ? <User size={16} strokeWidth={2.2} /> : <LogIn size={16} strokeWidth={2.2} />}
       </button>
 
       {open && (
@@ -270,6 +276,23 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
               </div>
             ) : (
               <div className="auth-form-stack">
+                {!recoverySet && mode !== "recovery" && (
+                  <label className="auth-remember-row is-shared">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setRememberMe(checked);
+                        try {
+                          localStorage.setItem("auction_quiz_auth_remember_v1", String(checked));
+                        } catch {}
+                      }}
+                    />
+                    <span>로그인 유지</span>
+                  </label>
+                )}
+
                 {!recoverySet && mode === "login" && (
                   <div className="auth-social-wrap">
                     <div className="oauth-buttons">
@@ -316,114 +339,150 @@ export function AuthControls({ session, profileNickname, needsNickname, onNickna
                         <span>GitHub</span>
                       </button>
                     </div>
-                    <div className="auth-divider">
-                      <span>또는 이메일</span>
-                    </div>
-                  </div>
-                )}
-
-                <form className="auth-form-stack" onSubmit={submit}>
-                  {!recoverySet && (
-                    <label className="field-label">
-                      이메일
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        autoComplete="email"
-                        placeholder="example@email.com"
-                        required
-                      />
-                    </label>
-                  )}
-                  {mode === "signup" && !recoverySet && (
-                    <>
-                      <label className="field-label">
-                        닉네임 (필수 · 2~20자)
-                        <div className="nickname-check-row">
-                          <input
-                            value={nickname}
-                            onChange={(event) => setNickname(event.target.value)}
-                            autoComplete="nickname"
-                            placeholder="퀴즈·랭킹에 표시할 이름 (2~20자, @ 불가)"
-                            minLength={2}
-                            maxLength={20}
-                            required
-                          />
-                          <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
-                        </div>
-                      </label>
-                      {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
-                    </>
-                  )}
-                  {(mode !== "recovery" || recoverySet) && (
-                    <label className="field-label">
-                      {recoverySet ? "새 비밀번호 (6자 이상)" : "비밀번호"}
-                      <input
-                        type="password"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        autoComplete={recoverySet || mode === "signup" ? "new-password" : "current-password"}
-                        placeholder={recoverySet ? "새 비밀번호 입력" : "비밀번호를 입력해 주세요"}
-                        minLength={6}
-                        required
-                      />
-                    </label>
-                  )}
-                  {(mode === "signup" || recoverySet) && (
-                    <label className="field-label">
-                      {recoverySet ? "새 비밀번호 확인" : "비밀번호 확인"}
-                      <input
-                        type="password"
-                        value={passwordConfirm}
-                        onChange={(event) => setPasswordConfirm(event.target.value)}
-                        autoComplete="new-password"
-                        placeholder="비밀번호를 다시 입력해 주세요"
-                        minLength={6}
-                        required
-                      />
-                    </label>
-                  )}
-                  {mode !== "recovery" && !recoverySet && (
-                    <label className="auth-remember-row">
-                      <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
-                      <span>로그인 유지</span>
-                    </label>
-                  )}
-                  {message && <p className="auth-message">{message}</p>}
-                  <div className="auth-submit-row">
-                    <button type="submit" className="btn-primary auth-submit-btn" disabled={busy}>
-                      {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
-                    </button>
-                    {!recoverySet && mode === "login" && (
-                      <button
-                        type="button"
-                        className="auth-inline-link"
-                        onClick={() => {
-                          setMode("recovery");
-                          setMessage("");
-                        }}
-                      >
-                        비밀번호 재설정
-                      </button>
-                    )}
-                  </div>
-                </form>
-
-                {!recoverySet && (
-                  <div className="auth-bottom-switch">
-                    <span>{mode === "login" ? "계정이 없으신가요? " : "이미 계정이 있으신가요? "}</span>
                     <button
                       type="button"
-                      className="auth-switch-link"
+                      className={`auth-email-toggle${emailExpanded ? " is-open" : ""}`}
+                      aria-expanded={emailExpanded}
                       onClick={() => {
-                        setMode(mode === "login" ? "signup" : "login");
+                        setEmailExpanded((prev) => !prev);
                         setMessage("");
                       }}
                     >
-                      {mode === "login" ? "회원가입" : "로그인"}
+                      <span>이메일로 로그인</span>
+                      <ChevronDown size={15} aria-hidden="true" />
                     </button>
                   </div>
+                )}
+
+                {(!(!recoverySet && mode === "login") || emailExpanded) && (
+                  <>
+                    <form className="auth-form-stack" onSubmit={submit}>
+                      {!recoverySet && mode === "login" ? (
+                        <div className="auth-credentials-row">
+                          <input
+                            type="email"
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            autoComplete="email"
+                            aria-label="이메일"
+                            placeholder="이메일"
+                            required
+                          />
+                          <input
+                            type="password"
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            autoComplete="current-password"
+                            aria-label="비밀번호"
+                            placeholder="비밀번호"
+                            minLength={6}
+                            required
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          {!recoverySet && (
+                            <label className="field-label">
+                              이메일
+                              <input
+                                type="email"
+                                value={email}
+                                onChange={(event) => setEmail(event.target.value)}
+                                autoComplete="email"
+                                placeholder="example@email.com"
+                                required
+                              />
+                            </label>
+                          )}
+                          {mode === "signup" && !recoverySet && (
+                            <>
+                              <label className="field-label">
+                                닉네임 (필수 · 2~20자)
+                                <div className="nickname-check-row">
+                                  <input
+                                    value={nickname}
+                                    onChange={(event) => setNickname(event.target.value)}
+                                    autoComplete="nickname"
+                                    placeholder="퀴즈·랭킹에 표시할 이름 (2~20자, @ 불가)"
+                                    minLength={2}
+                                    maxLength={20}
+                                    required
+                                  />
+                                  <button type="button" className="btn-secondary" onClick={() => void checkNickname()}>중복확인</button>
+                                </div>
+                              </label>
+                              {nicknameMessage && <p className="auth-message">{nicknameMessage}</p>}
+                            </>
+                          )}
+                          {(mode !== "recovery" || recoverySet) && (
+                            <label className="field-label">
+                              {recoverySet ? "새 비밀번호 (6자 이상)" : "비밀번호"}
+                              <input
+                                type="password"
+                                value={password}
+                                onChange={(event) => setPassword(event.target.value)}
+                                autoComplete={recoverySet || mode === "signup" ? "new-password" : "current-password"}
+                                placeholder={recoverySet ? "새 비밀번호 입력" : "비밀번호를 입력해 주세요"}
+                                minLength={6}
+                                required
+                              />
+                            </label>
+                          )}
+                          {(mode === "signup" || recoverySet) && (
+                            <label className="field-label">
+                              {recoverySet ? "새 비밀번호 확인" : "비밀번호 확인"}
+                              <input
+                                type="password"
+                                value={passwordConfirm}
+                                onChange={(event) => setPasswordConfirm(event.target.value)}
+                                autoComplete="new-password"
+                                placeholder="비밀번호를 다시 입력해 주세요"
+                                minLength={6}
+                                required
+                              />
+                            </label>
+                          )}
+                        </>
+                      )}
+
+                      {message && <p className="auth-message">{message}</p>}
+                      <div className="auth-submit-row">
+                        <button type="submit" className="btn-primary auth-submit-btn" disabled={busy}>
+                          {busy ? "처리 중..." : recoverySet ? "새 비밀번호 저장" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "재설정 이메일 보내기"}
+                        </button>
+                        {!recoverySet && mode === "login" && (
+                          <button
+                            type="button"
+                            className="auth-inline-link"
+                            onClick={() => {
+                              setMode("recovery");
+                              setMessage("");
+                            }}
+                          >
+                            비밀번호 재설정
+                          </button>
+                        )}
+                      </div>
+                    </form>
+
+                    {!recoverySet && (
+                      <div className="auth-bottom-switch">
+                        <span>{mode === "login" ? "계정이 없으신가요? " : "이미 계정이 있으신가요? "}</span>
+                        <button
+                          type="button"
+                          className="auth-switch-link"
+                          onClick={() => {
+                            const nextMode = mode === "login" ? "signup" : "login";
+                            setMode(nextMode);
+                            if (nextMode === "login") setEmailExpanded(true);
+                            setMessage("");
+                          }}
+                        >
+                          {mode === "login" ? "회원가입" : "로그인"}
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}

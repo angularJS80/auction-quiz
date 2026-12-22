@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import {
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   FileText,
   LoaderCircle,
   MessageSquare,
   Pencil,
+  Plus,
   RotateCcw,
   Star,
 } from "lucide-react";
@@ -22,6 +25,7 @@ type QuizViewProps = {
   selectedIndexes: Record<string, number>;
   favoriteIds: string[];
   wrongCount: number;
+  wrongAddedCount?: number;
   isAdmin: boolean;
   emptyMessage?: string;
   onDayChange: (day: number) => void;
@@ -32,6 +36,7 @@ type QuizViewProps = {
   accessToken?: string;
   onOpenComments: (question: QuizQuestion) => void;
   onSwitchCategory: (category: "essential" | "anyone") => void;
+  onOpenCreate?: () => void;
   resetSignal?: number;
 };
 
@@ -44,6 +49,7 @@ export function QuizView({
   selectedIndexes,
   favoriteIds,
   wrongCount,
+  wrongAddedCount = 0,
   isAdmin,
   emptyMessage,
   onDayChange,
@@ -54,10 +60,12 @@ export function QuizView({
   accessToken,
   onOpenComments,
   onSwitchCategory,
+  onOpenCreate,
   resetSignal,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [validationMsg, setValidationMsg] = useState("");
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
@@ -65,6 +73,7 @@ export function QuizView({
   useEffect(() => {
     setCurrentIndex(0);
     setFlipped(false);
+    setValidationMsg("");
   }, [day, category, questions.length, resetSignal]);
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
@@ -76,7 +85,6 @@ export function QuizView({
   const allSubmitted = questions.length > 0 && submittedQuestions.length === questions.length;
   const correctCount = submittedQuestions.filter((q) => q.submissionIsCorrect).length;
   const wrongSubmittedCount = submittedQuestions.length - correctCount;
-  const scoreRate = submittedQuestions.length > 0 ? Math.round((correctCount / submittedQuestions.length) * 100) : 0;
   const answeredTotal = questions.filter(
     (q) => q.isSubmitted || selectedIndexes[q.id] !== undefined,
   ).length;
@@ -138,6 +146,7 @@ export function QuizView({
       className={`day-select-wrap${isToday ? " is-today" : ""}`}
       title={isToday ? `시작 1일차 (오늘) · ${day}일` : `${day}일`}
     >
+      <Calendar size={12} className="day-select-icon" aria-hidden="true" />
       <select
         value={day}
         onChange={(event) => onDayChange(Number(event.target.value) || 1)}
@@ -184,6 +193,11 @@ export function QuizView({
           <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
             필수 문제 풀기
           </button>
+        ) : category === "anyone" ? (
+          <button type="button" className="btn-primary" onClick={() => onOpenCreate?.()}>
+            <Plus size={15} aria-hidden="true" />
+            <span>첫 누구나 문제 등록하기</span>
+          </button>
         ) : (
           <button type="button" className="btn-primary" onClick={goToNextDay}>
             다음 일차 ({nextDay}일) →
@@ -205,23 +219,30 @@ export function QuizView({
   const isLast = safeIndex === questions.length - 1;
   const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
 
+  const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
+
   return (
     <div className="quiz-stack">
       {hasSubmitted && (
         <section className="grade-summary-card" aria-label="채점 요약">
           <div className="grade-summary-top">
             <strong className="grade-summary-title">
-              채점 완료 · 정답 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span> ({scoreRate}%)
+              채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>
             </strong>
             <button type="button" className="wrong-summary-btn" onClick={onOpenWrongNotes}>
               <FileText size={13} aria-hidden="true" />
-              <span>오답노트 보기</span>
+              <span>오답노트</span>
+              {wrongAddedCount > 0 && (
+                <span className="wrong-added-badge" aria-label={`오답 ${wrongAddedCount}개 추가`}>
+                  +{wrongAddedCount}
+                </span>
+              )}
             </button>
           </div>
           <p className="grade-summary-sub">
             {wrongSubmittedCount > 0
-              ? `오답 ${wrongSubmittedCount}문항이 오답노트에 저장되었습니다. 번호를 눌러 해설을 확인해 보세요.`
-              : "모든 문항을 정확히 맞혔습니다!"}
+              ? "번호를 눌러 해설을 확인해 보세요."
+              : "모든 문항을 정확히 맞혔습니다! 번호를 눌러 해설을 확인해 보세요."}
           </p>
           <div className="grade-chip-row">
             {questions.map((q, idx) => {
@@ -239,6 +260,7 @@ export function QuizView({
                   className={`grade-chip ${statusClass}${isCurrent ? " is-active" : ""}`}
                   onClick={() => {
                     setFlipped(false);
+                    setValidationMsg("");
                     setCurrentIndex(idx);
                   }}
                 >
@@ -267,13 +289,19 @@ export function QuizView({
               </button>
               <button
                 type="button"
-                className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+                className={`wrong-note-trigger-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}`}
                 onClick={onOpenWrongNotes}
                 title="오답노트 보기"
               >
                 <FileText size={13} aria-hidden="true" />
                 <span>오답</span>
-                <span className="wrong-note-count-badge">{wrongCount}</span>
+                {wrongAddedCount > 0 ? (
+                  <span className="wrong-added-badge" aria-label={`오답 ${wrongAddedCount}개 추가`}>
+                    +{wrongAddedCount}
+                  </span>
+                ) : (
+                  <span className="wrong-note-count-badge">{wrongCount}</span>
+                )}
               </button>
               <button
                 type="button"
@@ -334,7 +362,10 @@ export function QuizView({
                       isCorrect ? "correct" : "",
                       isWrongChoice ? "wrong" : "",
                     ].filter(Boolean).join(" ")}
-                    onClick={() => onSelectOption(question, optionIndex)}
+                    onClick={() => {
+                      setValidationMsg("");
+                      onSelectOption(question, optionIndex);
+                    }}
                     disabled={question.isSubmitted}
                   >
                     <span className="opt-idx">{optionIndex + 1}</span>
@@ -344,6 +375,13 @@ export function QuizView({
                 );
               })}
             </div>
+
+            {validationMsg && (
+              <div className="quiz-validation-banner" role="alert">
+                <CircleAlert size={15} aria-hidden="true" />
+                <span>{validationMsg}</span>
+              </div>
+            )}
 
             {question.isSubmitted && (
               <div className={`answer-review-box${question.submissionIsCorrect ? " is-ok" : " is-bad"}`}>
@@ -455,6 +493,7 @@ export function QuizView({
           disabled={safeIndex === 0}
           onClick={() => {
             setFlipped(false);
+            setValidationMsg("");
             setCurrentIndex((prev) => Math.max(0, prev - 1));
             scrollToTop();
           }}
@@ -468,7 +507,13 @@ export function QuizView({
             type="button"
             className="nav-next-btn"
             onClick={() => {
+              if (!isCurrentAnswered) {
+                setFlipped(false);
+                setValidationMsg("보기를 선택한 뒤 다음 문제로 이동해 주세요.");
+                return;
+              }
               setFlipped(false);
+              setValidationMsg("");
               setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));
               scrollToTop();
             }}
@@ -482,6 +527,21 @@ export function QuizView({
             className="nav-next-btn"
             disabled={submitting}
             onClick={() => {
+              const firstUnansweredIndex = questions.findIndex(
+                (q) => !q.isSubmitted && selectedIndexes[q.id] === undefined,
+              );
+              if (firstUnansweredIndex >= 0) {
+                setFlipped(false);
+                if (firstUnansweredIndex !== safeIndex) {
+                  setCurrentIndex(firstUnansweredIndex);
+                  setValidationMsg(`${firstUnansweredIndex + 1}번 문제의 보기를 선택한 뒤 제출해 주세요.`);
+                  scrollToTop();
+                } else {
+                  setValidationMsg("보기를 선택한 뒤 답안을 제출해 주세요.");
+                }
+                return;
+              }
+              setValidationMsg("");
               onSubmit();
               scrollToTop();
             }}

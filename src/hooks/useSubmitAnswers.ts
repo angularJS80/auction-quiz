@@ -59,6 +59,13 @@ export function useSubmitAnswers({
       return;
     }
 
+    const hasAnySelected = answers.some((answer) => typeof answer.selectedIndex === "number");
+    if (!hasAnySelected) {
+      onError("보기를 선택한 뒤 답안을 제출해 주세요.");
+      setSubmitting(false);
+      return;
+    }
+
     const wrongAnswers = questions
       .filter((question) => !question.isSubmitted)
       .flatMap((question) => {
@@ -106,7 +113,7 @@ export function useSubmitAnswers({
         return question && answer.selectedIndex === question.answer;
       }).length);
       const scoreRate = Number(data.scoreRate ?? (answeredCount > 0 ? Math.round(correctCount / answeredCount * 100) : 0));
-      onNotice(`채점 완료: ${correctCount}/${answeredCount}문항 정답 (${scoreRate}%)`);
+      onNotice(`채점 결과 ${correctCount} / ${answeredCount} (${scoreRate}%)`);
       if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
 

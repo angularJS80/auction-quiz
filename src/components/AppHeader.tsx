@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Shield } from "lucide-react";
+import { Plus, Shield } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer } from "./MenuDrawer";
 
@@ -117,6 +117,18 @@ export function AppHeader({
             )}
           </div>
           <div className="quiz-top-right">
+            {category === "anyone" && (
+              <button
+                type="button"
+                className="anyone-create-trigger-btn"
+                onClick={() => onViewChange("create")}
+                title="누구나 문제 등록"
+                aria-label="누구나 문제 등록"
+              >
+                <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                <span>문제 등록</span>
+              </button>
+            )}
             {confirmReset ? (
               <span className="inline-confirm">
                 <button
