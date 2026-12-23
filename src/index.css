@@ -65,6 +65,14 @@ html.android-wv {
   gap: 8px;
 }
 
+.header-brand-area {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .brand-title-btn {
   display: inline-flex;
   align-items: center;
@@ -80,6 +88,26 @@ html.android-wv {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.header-exit-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 9px;
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  flex-shrink: 0;
+}
+
+.header-exit-btn:hover,
+.header-exit-btn:focus-visible {
+  border-color: var(--bad-text);
+  background: rgba(239, 68, 68, 0.2);
+  outline: none;
 }
 
 .header-actions {

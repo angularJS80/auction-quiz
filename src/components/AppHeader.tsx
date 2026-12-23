@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Plus, Shield } from "lucide-react";
+import { LogOut, Plus, Shield } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState } from "./MenuDrawer";
 
@@ -58,14 +58,33 @@ export function AppHeader({
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
+  const canExitApp = typeof window !== "undefined" && typeof window.AuctionQuizApp?.exitApp === "function";
+
+  function confirmExitApp() {
+    if (!window.confirm("앱을 종료하시겠습니까?")) return;
+    window.AuctionQuizApp?.exitApp?.();
+  }
 
   return (
     <>
       <header className="app-header">
-        <button type="button" className="brand-title-btn" onClick={() => onViewChange("quiz")}>
-          <span aria-hidden="true">🏠</span>
-          <span>365 경매 퀴즈</span>
-        </button>
+        <div className="header-brand-area">
+          {canExitApp && (
+            <button
+              type="button"
+              className="header-exit-btn"
+              onClick={confirmExitApp}
+              title="앱 종료"
+              aria-label="앱 종료"
+            >
+              <LogOut size={17} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="brand-title-btn" onClick={() => onViewChange("quiz")}>
+            <span aria-hidden="true">🏠</span>
+            <span>365 경매 퀴즈</span>
+          </button>
+        </div>
         <div className="header-actions">
           <button
             type="button"
