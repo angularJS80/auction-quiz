@@ -1199,21 +1199,17 @@ button {
   font-weight: 700;
 }
 /* Modals & Drawer */
-.modal-backdrop-react,
-.drawer-overlay {
-  position: fixed;
-  z-index: 250;
-  inset: 0;
-  background: var(--overlay-bg);
-}
-
 .modal-backdrop-react {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(12px, env(safe-area-inset-bottom, 12px));
+  padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(24px, env(safe-area-inset-bottom, 24px));
+  background: var(--overlay-bg);
 }
 
 .auth-modal-card,
@@ -1221,11 +1217,9 @@ button {
   position: relative;
   width: 100%;
   max-width: 460px;
-  max-height: calc(100dvh - env(safe-area-inset-top, 12px) - env(safe-area-inset-bottom, 12px) - 24px);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
+  max-height: none; /* 카드가 내용만큼 늘어나고 백드롭이 스크롤 */
+  margin: auto 0;
+  overflow: visible;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--border);
@@ -1233,7 +1227,6 @@ button {
   color: var(--text);
   box-shadow: var(--modal-shadow);
 }
-
 .auth-modal-card .modal-card-header,
 .modal-card-react .modal-card-header {
   flex-shrink: 0;
