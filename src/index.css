@@ -1203,12 +1203,10 @@ button {
   position: fixed;
   inset: 0;
   z-index: 250;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  display: block;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(20px, env(safe-area-inset-bottom, 20px));
+  padding: max(16px, env(safe-area-inset-top, 16px)) 12px max(28px, env(safe-area-inset-bottom, 28px));
   background: var(--overlay-bg);
 }
 
@@ -1217,12 +1215,10 @@ button {
   position: relative;
   width: 100%;
   max-width: 460px;
-  max-height: calc(100dvh - env(safe-area-inset-top, 12px) - env(safe-area-inset-bottom, 20px) - 24px);
   margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--border);
@@ -1231,18 +1227,11 @@ button {
   box-shadow: var(--modal-shadow);
 }
 
-.auth-modal-card .modal-card-header,
-.modal-card-react .modal-card-header {
-  flex-shrink: 0;
-}
-
 .auth-modal-card .auth-form-stack {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  display: grid;
+  gap: 10px;
+  overflow: visible;
 }
-
 .modal-card-header,
 .wrong-notes-heading,
 .comments-heading {
