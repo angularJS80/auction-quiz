@@ -2,7 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>365 퀴즈 · 주택 경매 권리분석</title>
     <meta name="description" content="일일 주택 경매 권리분석 퀴즈 문제은행" />
     <meta property="og:title" content="365 퀴즈 · 주택 경매 권리분석" />
@@ -14,6 +14,13 @@
           var theme = localStorage.getItem("auction_365_theme_v1");
           if (theme && ["default", "light", "sepia", "forest"].indexOf(theme) !== -1) {
             document.documentElement.setAttribute("data-theme", theme);
+          }
+        } catch (error) {}
+        try {
+          var ua = navigator.userAgent || "";
+          var androidWebView = /Android/i.test(ua) && /;\s*wv\)|\bwv\b/i.test(ua);
+          if (androidWebView || window.AuctionQuizApp || window.__AUCTION_QUIZ_DEVICE__) {
+            document.documentElement.classList.add("android-wv");
           }
         } catch (error) {}
       })();

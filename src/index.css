@@ -25,6 +25,17 @@ button {
   cursor: pointer;
 }
 
+:root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Android WebView draws under the status bar and often reports a 0px safe-area inset. */
+html.android-wv {
+  --app-safe-top: max(env(safe-area-inset-top, 0px), 32px);
+  --app-safe-bottom: max(env(safe-area-inset-bottom, 0px), 0px);
+}
+
 /* App Shell (520px mobile-first centered layout matching original app) */
 .app-shell {
   display: flex;
@@ -46,7 +57,7 @@ button {
   z-index: 20;
   background: var(--card);
   border-bottom: 1px solid var(--border);
-  padding: 10px 12px;
+  padding: calc(10px + var(--app-safe-top, 0px)) 12px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1201,12 +1212,15 @@ button {
 /* Modals & Drawer */
 .modal-backdrop-react {
   position: fixed;
-  inset: 0;
   z-index: 250;
+  left: 0;
+  right: 0;
+  top: var(--app-safe-top, 0px);
+  bottom: var(--app-safe-bottom, 0px);
   display: block;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: max(16px, env(safe-area-inset-top, 16px)) 12px max(28px, env(safe-area-inset-bottom, 28px));
+  padding: 16px 12px 28px;
   background: var(--overlay-bg);
 }
 
@@ -1216,7 +1230,7 @@ button {
   width: 100%;
   max-width: 460px;
   margin: 0 auto;
-  max-height: calc(100dvh - 44px);
+  max-height: calc(100dvh - var(--app-safe-top, 0px) - var(--app-safe-bottom, 0px) - 44px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 16px;
@@ -1226,6 +1240,7 @@ button {
   color: var(--text);
   box-shadow: var(--modal-shadow);
 }
+
 
 .auth-modal-card .auth-form-stack {
   display: grid;
@@ -1853,8 +1868,8 @@ button {
   width: min(320px, 86vw);
   height: 100%;
   padding: 16px;
-  padding-top: max(16px, env(safe-area-inset-top, 16px));
-  padding-bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  padding-top: calc(16px + var(--app-safe-top, 0px));
+  padding-bottom: calc(16px + var(--app-safe-bottom, 0px));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--card);
