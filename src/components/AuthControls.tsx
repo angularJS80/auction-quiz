@@ -212,7 +212,18 @@ export function AuthControls({ session, authSyncing }: AuthControlsProps) {
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <div className="auth-modal-card" role="dialog" aria-modal="true" aria-label={recoverySet ? "새 비밀번호 설정" : "로그인"}>
+          <div
+            className="auth-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={recoverySet ? "새 비밀번호 설정" : "로그인"}
+            onFocusCapture={(event) => {
+              if (!(event.target instanceof HTMLInputElement)) return;
+              window.setTimeout(() => {
+                event.target.scrollIntoView({ block: "center", behavior: "smooth" });
+              }, 100);
+            }}
+          >
             <div className="modal-card-header">
               <h2>{recoverySet ? "새 비밀번호 설정" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "비밀번호 찾기"}</h2>
               <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
