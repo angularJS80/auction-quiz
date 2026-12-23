@@ -324,6 +324,13 @@ export function QuizView({
   const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
 
   const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
+  const extraMetaParts = [
+    category === "favorites"
+      ? (question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제"))
+      : "",
+    question.level ? `난이도 ${question.level}` : "",
+    question.no ? `#${question.no}` : "",
+  ].filter(Boolean);
 
   return (
     <div className="quiz-stack">
@@ -435,18 +442,14 @@ export function QuizView({
             <div className="q-meta-line">
               <span className="q-meta-strong">문제</span>{" "}
               <span className="accent-num">{safeIndex + 1} / {questions.length}</span>
-              {" · "}
-              {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
-              {question.level ? ` · 복잡도 ${question.level}` : ""}
-              {question.topic ? ` · ${question.topic}` : ""}
-              {question.no ? ` · #${question.no}` : ""}
+              {extraMetaParts.length > 0 ? ` · ${extraMetaParts.join(" · ")}` : ""}
             </div>
 
             <div className="q-meta-subline">
-              <span>진행률 {progressPct}%</span>
               {question.topic && (
                 <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
               )}
+              <span className="q-progress-pct">진행률 {progressPct}%</span>
             </div>
 
             <h2 className="q-text" data-glossary-text="true">{question.q}</h2>
@@ -511,11 +514,9 @@ export function QuizView({
                 <Pencil size={13} aria-hidden="true" />
                 <span>학습 정보</span>
               </span>
-              <span className="study-back-meta">
-                {question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제")}
-                {question.level ? ` · 복잡도 ${question.level}` : ""}
-                {question.no ? ` · #${question.no}` : ""}
-              </span>
+              {extraMetaParts.length > 0 && (
+                <span className="study-back-meta">{extraMetaParts.join(" · ")}</span>
+              )}
             </div>
 
             {question.topic && (
