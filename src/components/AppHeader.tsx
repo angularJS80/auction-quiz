@@ -81,7 +81,7 @@ export function AppHeader({
             </button>
           )}
           <button type="button" className="brand-title-btn" onClick={() => onViewChange("quiz")}>
-            <span aria-hidden="true">🏠</span>
+            <img className="brand-app-icon" src="/assets/app/auction-quiz-app-icon.png" alt="" aria-hidden="true" />
             <span>365 경매 퀴즈</span>
           </button>
         </div>
