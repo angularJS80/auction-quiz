@@ -77,7 +77,7 @@ export function AppHeader({
               title="앱 종료"
               aria-label="앱 종료"
             >
-              <LogOut size={17} strokeWidth={2.4} aria-hidden="true" />
+              <LogOut className="header-exit-icon" size={17} strokeWidth={2.4} aria-hidden="true" />
             </button>
           )}
           <button type="button" className="brand-title-btn" onClick={() => onViewChange("quiz")}>

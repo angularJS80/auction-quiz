@@ -110,6 +110,10 @@ html.android-wv {
   outline: none;
 }
 
+.header-exit-icon {
+  transform: rotate(180deg);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
