@@ -12,12 +12,13 @@ import {
   Menu,
   Settings,
   Settings2,
+  Tag,
   X,
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
-type AppView = "quiz" | "rank" | "admin" | "automation" | "create";
+type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 const THEMES = [
@@ -280,37 +281,6 @@ export function MenuDrawer({
               </section>
             )}
 
-            {isAdmin && (
-              <section>
-                <h3>화면 모드</h3>
-                <div className="drawer-view-buttons">
-                  <button
-                    type="button"
-                    className={view === "quiz" ? "active" : ""}
-                    onClick={() => { onViewChange("quiz"); setOpen(false); }}
-                  >
-                    <BookOpen size={15} aria-hidden="true" />
-                    <span>퀴즈 풀기</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={view === "admin" ? "active" : ""}
-                    onClick={() => { onViewChange("admin"); setOpen(false); }}
-                  >
-                    <Settings2 size={15} aria-hidden="true" />
-                    <span>문제 관리</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={view === "automation" ? "active" : ""}
-                    onClick={() => { onViewChange("automation"); setOpen(false); }}
-                  >
-                    <Clock size={15} aria-hidden="true" />
-                    <span>자동화 설정</span>
-                  </button>
-                </div>
-              </section>
-            )}
 
             <section>
               <h3>테마</h3>
@@ -348,10 +318,40 @@ export function MenuDrawer({
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
-                <button type="button" className="drawer-admin-btn" onClick={() => void copyToken()}>
-                  {copied ? <Check size={14} aria-hidden="true" /> : <KeyRound size={14} aria-hidden="true" />}
-                  <span>{copied ? "토큰 복사 완료" : "JWT 토큰 복사"}</span>
-                </button>
+                <div className="drawer-admin-grid">
+                  <button
+                    type="button"
+                    className={`drawer-admin-btn${view === "admin" ? " is-active" : ""}`}
+                    onClick={() => { onViewChange("admin"); setOpen(false); }}
+                  >
+                    <Settings2 size={14} aria-hidden="true" />
+                    <span>문제 관리</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`drawer-admin-btn${view === "automation" ? " is-active" : ""}`}
+                    onClick={() => { onViewChange("automation"); setOpen(false); }}
+                  >
+                    <Clock size={14} aria-hidden="true" />
+                    <span>자동화 설정</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`drawer-admin-btn${view === "version" ? " is-active" : ""}`}
+                    onClick={() => { onViewChange("version"); setOpen(false); }}
+                  >
+                    <Tag size={14} aria-hidden="true" />
+                    <span>버전 설정</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="drawer-admin-btn is-token"
+                    onClick={() => void copyToken()}
+                  >
+                    {copied ? <Check size={14} aria-hidden="true" /> : <KeyRound size={14} aria-hidden="true" />}
+                    <span>{copied ? "복사 완료" : "토큰 복사"}</span>
+                  </button>
+                </div>
               </section>
             )}
 

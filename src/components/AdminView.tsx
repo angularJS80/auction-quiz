@@ -5,11 +5,13 @@ import {
   RefreshCw,
   Shuffle,
   Sparkles,
+  Tag,
   Trash2,
 } from "lucide-react";
 import { apiRequest } from "../api";
 import type { AiModelOption } from "./admin/AiAutoConfigSection";
 import { ShuffleAnswersSection } from "./admin/ShuffleAnswersSection";
+import { AdminVersionSection } from "./admin/AdminVersionSection";
 
 type AdminViewProps = { accessToken?: string };
 
@@ -56,7 +58,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
-  const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle">(null);
+  const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle" | "version">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,7 +187,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   const hasFilter = Boolean(statsSearch || statsTopic || statsLevelFilter || statsCategoryFilter !== "all");
 
-  function toggleTool(tool: "ai" | "shuffle") {
+  function toggleTool(tool: "ai" | "shuffle" | "version") {
     setActiveTool((current) => (current === tool ? null : tool));
   }
 
@@ -234,6 +236,14 @@ export function AdminView({ accessToken }: AdminViewProps) {
           <Shuffle size={13} aria-hidden="true" />
           <span>정답 섞기</span>
         </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${activeTool === "version" ? " is-active" : ""}`}
+          onClick={() => toggleTool("version")}
+        >
+          <Tag size={13} aria-hidden="true" />
+          <span>버전 설정</span>
+        </button>
       </div>
 
       {activeTool === "ai" && (
@@ -266,6 +276,12 @@ export function AdminView({ accessToken }: AdminViewProps) {
           accessToken={accessToken}
           onMessage={setAiMessage}
           onAfterRun={loadStats}
+        />
+      )}
+      {activeTool === "version" && (
+        <AdminVersionSection
+          accessToken={accessToken}
+          onMessage={setAiMessage}
         />
       )}
 

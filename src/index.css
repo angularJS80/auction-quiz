@@ -2163,20 +2163,49 @@ html.android-wv {
   flex-shrink: 0;
 }
 
+.drawer-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
 .drawer-admin-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.drawer-admin-btn:hover {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.drawer-admin-btn.is-active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.drawer-admin-btn.is-token {
+  border-color: rgba(245, 158, 11, 0.4);
   background: var(--primary-soft);
   color: var(--primary);
-  font-size: 0.8rem;
-  font-weight: 700;
+}
+
+.drawer-admin-btn.is-token:hover {
+  background: rgba(245, 158, 11, 0.22);
 }
 
 .drawer-fcm-status {
@@ -3028,6 +3057,183 @@ html.android-wv {
 
 .admin-tool-btn.is-active {
   box-shadow: 0 0 0 2px var(--primary);
+}
+
+.stat-metric-val.is-danger {
+  color: var(--bad-text);
+}
+
+/* Version Management Styles */
+.admin-version-section {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-section-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--primary);
+}
+
+.version-current-banner {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.version-banner-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.version-number {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.version-badge.is-current {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.version-badge.is-old {
+  background: var(--surface-elevated);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.version-badge.is-force {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.version-title-text {
+  margin: 2px 0 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.version-notes-text {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+  white-space: pre-line;
+}
+
+.version-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.version-meta-row a {
+  color: var(--primary);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.version-form {
+  margin-top: 6px;
+}
+
+.version-checkboxes-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.is-force-label {
+  color: var(--bad-text);
+  font-weight: 700;
+}
+
+.version-history-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.version-history-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  transition: border-color 0.15s ease;
+}
+
+.version-history-card.is-active {
+  border-color: var(--primary);
+  background: var(--card);
+}
+
+.version-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.version-history-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.version-history-ver {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-history-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.version-history-notes {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.version-empty-hint {
+  padding: 18px 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
 }
 
 .admin-section-header {

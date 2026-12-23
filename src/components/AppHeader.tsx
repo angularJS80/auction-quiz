@@ -4,7 +4,7 @@ import { LogOut, Plus, Shield } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState } from "./MenuDrawer";
 
-type AppView = "quiz" | "rank" | "admin" | "automation" | "create";
+type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
 type QuizCategory = "essential" | "anyone" | "favorites";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
@@ -186,7 +186,9 @@ export function AppHeader({
                 ? "누구나 문제 등록"
                 : view === "automation"
                   ? "자동화 설정"
-                  : "문제 관리"}
+                  : view === "version"
+                    ? "웹앱 버전 관리"
+                    : "문제 관리"}
           </strong>
           <button type="button" className="reset-day-btn" onClick={() => onViewChange("quiz")}>← 돌아가기</button>
         </div>

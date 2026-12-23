@@ -11,6 +11,7 @@ import { RankView } from "./components/RankView";
 import { StatusAlerts } from "./components/StatusAlerts";
 import { AdminView } from "./components/AdminView";
 import { AdminAutomationView } from "./components/AdminAutomationView";
+import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
@@ -78,7 +79,7 @@ export default function App() {
   const { session, authSyncing } = useSupabaseAuth();
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
-  const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "create">("quiz");
+  const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const userKey = session?.user.id ?? anonymousUserKey;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
@@ -398,6 +399,8 @@ export default function App() {
           <AdminView accessToken={session?.access_token} />
         ) : view === "automation" ? (
           <AdminAutomationView accessToken={session?.access_token} />
+        ) : view === "version" ? (
+          <AdminVersionView accessToken={session?.access_token} />
         ) : view === "rank" ? (
           <RankView
             loading={rankLoading}
