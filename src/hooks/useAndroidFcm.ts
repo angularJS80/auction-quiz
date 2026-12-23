@@ -28,6 +28,7 @@ export type FcmTopicSpec = {
 };
 
 type AuctionQuizBridge = {
+  exitApp?: () => void;
   getDeviceId?: () => string;
   getDeviceInfo?: () => string | AndroidDeviceInfo;
   getFcmToken?: () => string | null | undefined;
