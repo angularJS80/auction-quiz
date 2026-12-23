@@ -90,6 +90,14 @@ html.android-wv {
   text-overflow: ellipsis;
 }
 
+.brand-app-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
 .header-exit-btn {
   display: inline-grid;
   place-items: center;
