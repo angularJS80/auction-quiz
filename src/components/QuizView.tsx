@@ -324,12 +324,19 @@ export function QuizView({
   const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
 
   const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
-  const extraMetaParts = [
-    category === "favorites"
-      ? (question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제"))
-      : "",
+  const categoryMetaLabel = category === "favorites"
+    ? (question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제"))
+    : "";
+  const frontMetaParts = [
+    question.no ? `문제 ${question.no}` : "",
+    categoryMetaLabel,
     question.level ? `난이도 ${question.level}` : "",
-    question.no ? `#${question.no}` : "",
+    `진행률 ${progressPct}%`,
+  ].filter(Boolean);
+  const backMetaParts = [
+    question.no ? `문제 ${question.no}` : "",
+    categoryMetaLabel,
+    question.level ? `난이도 ${question.level}` : "",
   ].filter(Boolean);
 
   return (
@@ -440,17 +447,24 @@ export function QuizView({
             </div>
 
             <div className="q-meta-line">
-              <span className="q-meta-strong">문제</span>{" "}
-              <span className="accent-num">{safeIndex + 1} / {questions.length}</span>
-              {extraMetaParts.length > 0 ? ` · ${extraMetaParts.join(" · ")}` : ""}
+              <span className="q-meta-info">
+                {frontMetaParts.map((part, idx) => (
+                  <span key={`${part}-${idx}`}>
+                    {idx > 0 ? " / " : ""}
+                    {idx === 0 && question.no ? <span className="q-meta-strong">{part}</span> : part}
+                  </span>
+                ))}
+              </span>
+              <span className="q-meta-count">
+                [<span className="accent-num">{safeIndex + 1}</span>/{questions.length}]
+              </span>
             </div>
 
-            <div className="q-meta-subline">
-              {question.topic && (
+            {question.topic && (
+              <div className="q-meta-subline">
                 <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
-              )}
-              <span className="q-progress-pct">진행률 {progressPct}%</span>
-            </div>
+              </div>
+            )}
 
             <h2 className="q-text" data-glossary-text="true">{question.q}</h2>
 
@@ -514,8 +528,8 @@ export function QuizView({
                 <Pencil size={13} aria-hidden="true" />
                 <span>학습 정보</span>
               </span>
-              {extraMetaParts.length > 0 && (
-                <span className="study-back-meta">{extraMetaParts.join(" · ")}</span>
+              {backMetaParts.length > 0 && (
+                <span className="study-back-meta">{backMetaParts.join(" / ")}</span>
               )}
             </div>
 

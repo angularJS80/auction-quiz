@@ -752,10 +752,20 @@ html.android-wv {
 }
 
 .q-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 8px;
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.q-meta-info {
+  min-width: 0;
 }
 
 .q-meta-strong {
@@ -763,22 +773,22 @@ html.android-wv {
   font-weight: 700;
 }
 
+.q-meta-count {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .q-meta-subline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 6px 10px;
-  margin: 8px 0 12px;
+  margin: 0 0 12px;
   font-size: 0.76rem;
   color: var(--muted);
-}
-
-.q-progress-pct {
-  margin-left: auto;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .topic-badge {
