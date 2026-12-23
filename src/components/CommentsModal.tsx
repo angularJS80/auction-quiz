@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { QuizQuestion } from "../types";
@@ -24,6 +24,8 @@ type CommentsModalProps = {
   isAdmin: boolean;
   commentContent: string;
   replyParentId: string | number | null;
+  highlightCommentId?: string | number | null;
+  highlightReplyId?: string | number | null;
   onChangeContent: (value: string) => void;
   onSetReplyParent: (id: string | number | null) => void;
   onSubmit: (event: React.FormEvent) => void;
@@ -39,6 +41,8 @@ export function CommentsModal({
   isAdmin,
   commentContent,
   replyParentId,
+  highlightCommentId,
+  highlightReplyId,
   onChangeContent,
   onSetReplyParent,
   onSubmit,
@@ -46,6 +50,22 @@ export function CommentsModal({
   onClose,
 }: CommentsModalProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | number | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (loading || !comments.length) return;
+    const targetId = highlightReplyId ?? highlightCommentId;
+    if (targetId === null || targetId === undefined || String(targetId).trim() === "") return;
+    const container = panelRef.current;
+    if (!container) return;
+    const elements = container.querySelectorAll<HTMLElement>("[data-comment-id]");
+    for (const el of elements) {
+      if (el.dataset.commentId === String(targetId)) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        break;
+      }
+    }
+  }, [comments, highlightCommentId, highlightReplyId, loading]);
 
   function renderDeleteAction(id: string | number) {
     if (confirmDeleteId === id) {
@@ -78,7 +98,7 @@ export function CommentsModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className="comments-panel modal-card-react" role="dialog" aria-modal="true" aria-label="의견">
+      <section ref={panelRef} className="comments-panel modal-card-react" role="dialog" aria-modal="true" aria-label="의견">
         <div className="comments-heading">
           <h2>의견 · #{question.no}</h2>
           <button type="button" className="auth-button" onClick={onClose}>닫기</button>
@@ -86,27 +106,50 @@ export function CommentsModal({
         {loading ? (
           <p>불러오는 중...</p>
         ) : comments.length ? (
-          comments.map((comment) => (
-            <article key={comment.id}>
-              <strong>{comment.authorName || "익명"}</strong>
-              <p>{comment.content}</p>
-              <div className="comment-actions-row">
-                {session && (
-                  <button type="button" onClick={() => onSetReplyParent(comment.id)}>답글</button>
-                )}
-                {session && (String(comment.userKey || "") === session.user.id || isAdmin) && renderDeleteAction(comment.id)}
-              </div>
-              {comment.replies?.map((reply) => (
-                <article className="comment-reply" key={reply.id}>
-                  <strong>{reply.authorName || "익명"}</strong>
-                  <p>{reply.content}</p>
-                  {session && (String(reply.userKey || "") === session.user.id || isAdmin) && (
-                    <div className="comment-actions-row">{renderDeleteAction(reply.id)}</div>
+          comments.map((comment) => {
+            const isHighlightedComment =
+              highlightCommentId !== null &&
+              highlightCommentId !== undefined &&
+              String(comment.id) === String(highlightCommentId);
+            return (
+              <article
+                key={comment.id}
+                data-comment-id={String(comment.id)}
+                className={isHighlightedComment ? "is-push-highlighted" : undefined}
+              >
+                <strong>{comment.authorName || "익명"}</strong>
+                <p>{comment.content}</p>
+                <div className="comment-actions-row">
+                  {session && (
+                    <button type="button" onClick={() => onSetReplyParent(comment.id)}>답글</button>
                   )}
-                </article>
-              ))}
-            </article>
-          ))
+                  {session && (String(comment.userKey || "") === session.user.id || isAdmin) && renderDeleteAction(comment.id)}
+                </div>
+                {comment.replies?.map((reply) => {
+                  const isHighlightedReply =
+                    highlightReplyId !== null &&
+                    highlightReplyId !== undefined &&
+                    String(reply.id) === String(highlightReplyId);
+                  return (
+                    <article
+                      className={`comment-reply${isHighlightedReply ? " is-push-highlighted" : ""}`}
+                      key={reply.id}
+                      data-comment-id={String(reply.id)}
+                    >
+                      <div className="comment-author-row">
+                        <strong>{reply.authorName || "익명"}</strong>
+                        {isHighlightedReply && <span className="comment-new-badge">새 답변</span>}
+                      </div>
+                      <p>{reply.content}</p>
+                      {session && (String(reply.userKey || "") === session.user.id || isAdmin) && (
+                        <div className="comment-actions-row">{renderDeleteAction(reply.id)}</div>
+                      )}
+                    </article>
+                  );
+                })}
+              </article>
+            );
+          })
         ) : (
           <p>등록된 의견이 없습니다.</p>
         )}

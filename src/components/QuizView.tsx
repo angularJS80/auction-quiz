@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Calendar,
@@ -51,6 +51,8 @@ type QuizViewProps = {
   onSwitchCategory: (category: "essential" | "anyone") => void;
   onOpenCreate?: () => void;
   resetSignal?: number;
+  focusQuestionId?: string | null;
+  focusQuestionSignal?: number;
 };
 
 export function QuizView({
@@ -75,6 +77,8 @@ export function QuizView({
   onSwitchCategory,
   onOpenCreate,
   resetSignal,
+  focusQuestionId,
+  focusQuestionSignal = 0,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -84,12 +88,25 @@ export function QuizView({
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
+  const handledFocusSignalRef = useRef(0);
 
   useEffect(() => {
     setCurrentIndex(0);
     setFlipped(false);
     setValidationMsg("");
   }, [day, category, questions.length, resetSignal]);
+
+  useEffect(() => {
+    if (!focusQuestionId || !focusQuestionSignal || !questions.length) return;
+    if (handledFocusSignalRef.current === focusQuestionSignal) return;
+    const idx = questions.findIndex((q) => String(q.id) === String(focusQuestionId));
+    if (idx >= 0) {
+      handledFocusSignalRef.current = focusQuestionSignal;
+      setCurrentIndex(idx);
+      setFlipped(false);
+      setValidationMsg("");
+    }
+  }, [focusQuestionId, focusQuestionSignal, questions]);
 
   useEffect(() => {
     if (!dayPickerOpen) return;

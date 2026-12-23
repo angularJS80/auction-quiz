@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell, X } from "lucide-react";
 import { getAnonymousUserKey, getGuestNickname, isAdminSession } from "./auth";
 import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
@@ -22,6 +23,11 @@ import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
+import {
+  normalizePushIntent,
+  useAuctionQuizPush,
+  type NormalizedPushIntent,
+} from "./hooks/useAuctionQuizPush";
 import type {
   QuizQuestion,
 } from "./types";
@@ -56,6 +62,12 @@ export default function App() {
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentContent, setCommentContent] = useState("");
   const [replyParentId, setReplyParentId] = useState<string | number | null>(null);
+  const [highlightCommentId, setHighlightCommentId] = useState<string | number | null>(null);
+  const [highlightReplyId, setHighlightReplyId] = useState<string | number | null>(null);
+  const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  const [focusQuestionSignal, setFocusQuestionSignal] = useState(0);
+  const [pushBanner, setPushBanner] = useState<{ id: string; intent: NormalizedPushIntent } | null>(null);
+  const recentPushRef = useRef<Map<string, number>>(new Map());
   const [wrongNotes, setWrongNotes] = useState<WrongNoteItem[]>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
@@ -166,8 +178,13 @@ export default function App() {
     }
   }
 
-  async function openComments(question: QuizQuestion) {
+  async function openComments(
+    question: QuizQuestion,
+    highlight?: { commentId?: string | number | null; replyId?: string | number | null },
+  ) {
    setActiveCommentQuestion(question);
+   setHighlightCommentId(highlight?.commentId ?? null);
+   setHighlightReplyId(highlight?.replyId ?? null);
    setCommentsLoading(true);
    try {
      const data = await apiRequest<{ comments?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }> }>(
@@ -361,6 +378,133 @@ export default function App() {
     }
   }
 
+  async function resolveQuestionForPush(questionId: string, questionNo: string): Promise<QuizQuestion | null> {
+    const localMatch = questions.find(
+      (item) =>
+        (questionId && String(item.id) === questionId) ||
+        (questionNo && String(item.no) === questionNo),
+    );
+    if (localMatch) return localMatch;
+
+    const headers: HeadersInit = {};
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+    if (questionId) {
+      try {
+        const single = await apiRequest<{ ok?: boolean; question?: QuizQuestion }>(
+          `/api/questions/${encodeURIComponent(questionId)}`,
+          { headers },
+        );
+        if (single.question?.id) return single.question;
+      } catch {
+        // Fall back to /api/db/questions search if single-question route is not available yet.
+      }
+    }
+
+    const searchValue = questionId || questionNo;
+    if (!searchValue) return null;
+
+    const searchParams = new URLSearchParams({
+      category: "all",
+      search: searchValue,
+      limit: "10",
+      autoStudyInfo: "false",
+    });
+    const listData = await apiRequest<{ ok?: boolean; questions?: QuizQuestion[] }>(
+      `/api/db/questions?${searchParams.toString()}`,
+      { headers },
+    );
+    const candidates = listData.questions ?? [];
+    return (
+      candidates.find((item) => questionId && String(item.id) === questionId) ??
+      candidates.find((item) => questionNo && String(item.no) === questionNo) ??
+      null
+    );
+  }
+
+  async function executePushIntent(intent: NormalizedPushIntent) {
+    setPushBanner(null);
+    setError("");
+    setWrongOpen(false);
+    setView("quiz");
+
+    if (intent.kind === "today_question") {
+      setActiveCommentQuestion(null);
+      setHighlightCommentId(null);
+      setHighlightReplyId(null);
+      setCategory(intent.category);
+      setWrongAddedDelta(0);
+      if (typeof intent.day === "number") {
+        changeDay(intent.day);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (intent.category) {
+      setCategory(intent.category);
+      setWrongAddedDelta(0);
+    }
+    if (typeof intent.day === "number") {
+      changeDay(intent.day);
+    }
+
+    try {
+      const targetQuestion = await resolveQuestionForPush(intent.questionId, intent.questionNo);
+      if (!targetQuestion) {
+        setError("알림에 연결된 문항을 찾지 못했습니다.");
+        return;
+      }
+      setFocusQuestionId(targetQuestion.id);
+      setFocusQuestionSignal((current) => current + 1);
+      await openComments(targetQuestion, {
+        commentId: intent.commentId || null,
+        replyId: intent.replyId || null,
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "알림 화면을 열지 못했습니다.");
+    }
+  }
+
+  useAuctionQuizPush((message) => {
+    const intent = normalizePushIntent(message);
+    if (!intent) return;
+
+    const now = Date.now();
+    for (const [key, timestamp] of recentPushRef.current.entries()) {
+      if (now - timestamp > 4000) recentPushRef.current.delete(key);
+    }
+    const fingerprint =
+      intent.kind === "comment_reply"
+        ? `${message.source}:comment_reply:${intent.questionId || intent.questionNo}:${intent.replyId || intent.commentId}`
+        : `${message.source}:today_question:${intent.category}:${intent.day ?? ""}`;
+    if (recentPushRef.current.has(message.id) || recentPushRef.current.has(fingerprint)) {
+      return;
+    }
+    recentPushRef.current.set(message.id, now);
+    recentPushRef.current.set(fingerprint, now);
+
+    if (message.source === "notification_tap") {
+      void executePushIntent(intent);
+      return;
+    }
+
+    if (
+      intent.kind === "comment_reply" &&
+      activeCommentQuestion &&
+      ((intent.questionId && String(activeCommentQuestion.id) === intent.questionId) ||
+        (intent.questionNo && String(activeCommentQuestion.no) === intent.questionNo))
+    ) {
+      void openComments(activeCommentQuestion, {
+        commentId: intent.commentId || null,
+        replyId: intent.replyId || null,
+      });
+      return;
+    }
+
+    setPushBanner({ id: message.id, intent });
+  });
+
   return (
     <div className="app-shell">
       <AppHeader
@@ -391,6 +535,32 @@ export default function App() {
       />
 
       <main className="app-content">
+        {pushBanner && (
+          <div className="push-alert-banner" role="status">
+            <Bell size={16} className="push-alert-icon" aria-hidden="true" />
+            <div className="push-alert-copy">
+              <strong>{pushBanner.intent.title}</strong>
+              <span>{pushBanner.intent.body}</span>
+            </div>
+            <div className="push-alert-actions">
+              <button
+                type="button"
+                className="push-alert-open-btn"
+                onClick={() => void executePushIntent(pushBanner.intent)}
+              >
+                {pushBanner.intent.kind === "comment_reply" ? "답변 보기" : "풀기"}
+              </button>
+              <button
+                type="button"
+                className="push-alert-close-btn"
+                onClick={() => setPushBanner(null)}
+                aria-label="알림 배너 닫기"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
         <StatusAlerts error={error} notice={notice} />
 
         {view === "create" ? (
@@ -441,6 +611,8 @@ export default function App() {
             }}
             onOpenCreate={() => setView("create")}
             resetSignal={quizResetSignal}
+            focusQuestionId={focusQuestionId}
+            focusQuestionSignal={focusQuestionSignal}
           />
         )}
       </main>
@@ -454,11 +626,17 @@ export default function App() {
           isAdmin={isAdmin}
           commentContent={commentContent}
           replyParentId={replyParentId}
+          highlightCommentId={highlightCommentId}
+          highlightReplyId={highlightReplyId}
           onChangeContent={setCommentContent}
           onSetReplyParent={setReplyParentId}
           onSubmit={(event) => void submitComment(event)}
           onDelete={(id) => void deleteComment(id)}
-          onClose={() => setActiveCommentQuestion(null)}
+          onClose={() => {
+            setActiveCommentQuestion(null);
+            setHighlightCommentId(null);
+            setHighlightReplyId(null);
+          }}
         />
       )}
 
