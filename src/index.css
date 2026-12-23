@@ -1198,29 +1198,22 @@ button {
   font-size: 0.74rem;
   font-weight: 700;
 }
-
 /* Modals & Drawer */
 .modal-backdrop-react,
 .drawer-overlay {
   position: fixed;
   z-index: 250;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
   inset: 0;
   background: var(--overlay-bg);
 }
 
 .modal-backdrop-react {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 16px 14px;
-  padding-top: max(16px, env(safe-area-inset-top, 16px));
-  padding-bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(12px, env(safe-area-inset-bottom, 12px));
 }
 
 .auth-modal-card,
@@ -1228,17 +1221,29 @@ button {
   position: relative;
   width: 100%;
   max-width: 460px;
-  max-height: 86vh;
-  max-height: min(86dvh, 720px);
-  margin: auto;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  max-height: calc(100dvh - env(safe-area-inset-top, 12px) - env(safe-area-inset-bottom, 12px) - 24px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text);
   box-shadow: var(--modal-shadow);
+}
+
+.auth-modal-card .modal-card-header,
+.modal-card-react .modal-card-header {
+  flex-shrink: 0;
+}
+
+.auth-modal-card .auth-form-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-card-header,
