@@ -15,7 +15,7 @@ import { ShuffleAnswersSection } from "./admin/ShuffleAnswersSection";
 import { AdminVersionSection } from "./admin/AdminVersionSection";
 import { KvCacheSyncSection } from "./admin/KvCacheSyncSection";
 
-type AdminViewProps = { accessToken?: string };
+type AdminViewProps = { accessToken?: string; onKvSynced?: () => void };
 
 const FALLBACK_MODELS: AiModelOption[] = [
   { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
@@ -41,7 +41,7 @@ type AdminStats = {
   questions?: AdminQuestion[];
 };
 
-export function AdminView({ accessToken }: AdminViewProps) {
+export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
   const [data, setData] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +80,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
         body: JSON.stringify(body),
       });
       setAiMessage(`AI 문제가 ${data.generatedCount ?? data.questions?.length ?? aiCount}개 생성되었습니다.`);
-      await loadStats();
+      await loadStats(true);
     } catch (caught) {
       setAiMessage(caught instanceof Error ? caught.message : "AI 문제 생성에 실패했습니다.");
     }
@@ -100,12 +100,13 @@ export function AdminView({ accessToken }: AdminViewProps) {
     }
   }
 
-  async function loadStats() {
+  async function loadStats(fresh = false) {
     if (!accessToken) return;
     setLoading(true);
     setError("");
     try {
-      setData(await apiRequest<AdminStats>("/api/admin/questions/stats", {
+      const path = fresh ? "/api/admin/questions/stats?fresh=true" : "/api/admin/questions/stats";
+      setData(await apiRequest<AdminStats>(path, {
         headers: { Authorization: `Bearer ${accessToken}` },
       }));
     } catch (caught) {
@@ -140,7 +141,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
         body: JSON.stringify({ ...editing, options }),
       });
       setEditing(null);
-      await loadStats();
+      await loadStats(true);
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "문제 수정에 실패했습니다.");
     }
@@ -155,7 +156,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      await loadStats();
+      await loadStats(true);
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "문제 삭제에 실패했습니다.");
     }
@@ -197,7 +198,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
     <section className="admin-page">
       <div className="admin-top-bar">
         <h2>관리자 통계 · 문제 관리</h2>
-        <button type="button" className="auth-button admin-refresh-btn" onClick={() => void loadStats()} disabled={loading}>
+        <button type="button" className="auth-button admin-refresh-btn" onClick={() => void loadStats(true)} disabled={loading}>
           <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
           <span>새로고침</span>
         </button>
@@ -285,7 +286,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
         <ShuffleAnswersSection
           accessToken={accessToken}
           onMessage={setAiMessage}
-          onAfterRun={loadStats}
+          onAfterRun={() => loadStats(true)}
         />
       )}
       {activeTool === "version" && (
@@ -299,6 +300,10 @@ export function AdminView({ accessToken }: AdminViewProps) {
           accessToken={accessToken}
           onMessage={setAiMessage}
           onError={setActionError}
+          onAfterSync={() => {
+            onKvSynced?.();
+            void loadStats();
+          }}
         />
       )}
 

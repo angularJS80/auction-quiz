@@ -10,6 +10,7 @@ export type QuestionBankMeta = {
   lastSyncDate: string; // YYYY-MM-DD (KST)
   lastSyncedAt: string; // ISO string
   serverUpdatedAt?: string;
+  glossaryServerUpdatedAt?: string | null;
   version?: string | null;
   etag?: string | null;
   metaEtag?: string | null;
@@ -98,6 +99,7 @@ export function getBankMeta(): QuestionBankMeta | null {
       lastSyncDate: parsed.lastSyncDate,
       lastSyncedAt: parsed.lastSyncedAt,
       serverUpdatedAt: typeof parsed.serverUpdatedAt === "string" ? parsed.serverUpdatedAt : undefined,
+      glossaryServerUpdatedAt: typeof parsed.glossaryServerUpdatedAt === "string" ? parsed.glossaryServerUpdatedAt : null,
       version: typeof parsed.version === "string" ? parsed.version : null,
       etag: typeof parsed.etag === "string" ? parsed.etag : null,
       metaEtag: typeof parsed.metaEtag === "string" ? parsed.metaEtag : null,
@@ -350,7 +352,7 @@ export function selectLocalQuestions(
   };
 }
 
-async function fetchPublicCacheMeta(
+export async function fetchPublicCacheMeta(
   metaEtag?: string | null,
 ): Promise<{ notModified: boolean; etag: string | null; data?: PublicCacheMetaResponse }> {
   const headers: HeadersInit = {};
@@ -382,6 +384,7 @@ export async function syncQuestionBank(options?: {
 
     let nextMetaEtag = prevMeta?.metaEtag ?? null;
     let metaQuestionsUpdatedAt: string | null = null;
+    let metaGlossaryUpdatedAt: string | null = prevMeta?.glossaryServerUpdatedAt ?? null;
     let metaVersion: string | null = null;
 
     // 1) Lightweight public meta check (avoids downloading full bundle when unchanged)
@@ -409,16 +412,30 @@ export async function syncQuestionBank(options?: {
           nextMetaEtag = metaRes.etag;
           metaQuestionsUpdatedAt =
             metaData.questionsServerUpdatedAt ?? metaData.serverUpdatedAt ?? null;
+          metaGlossaryUpdatedAt =
+            metaData.glossaryServerUpdatedAt ?? prevMeta.glossaryServerUpdatedAt ?? null;
           metaVersion = metaData.version ?? null;
+          const prevServerMs = Date.parse(prevMeta.serverUpdatedAt);
+          const deletedMs = metaData.lastDeletedAt ? Date.parse(metaData.lastDeletedAt) : Number.NaN;
+          const hasNewDeletion = Boolean(
+            metaData.lastDeletedAt &&
+              (!Number.isFinite(prevServerMs) || !Number.isFinite(deletedMs) || deletedMs > prevServerMs),
+          );
+          const versionMatches = !metaVersion || !prevMeta.version || metaVersion === prevMeta.version;
+          const countMatches =
+            typeof metaData.questionsCount !== "number" || metaData.questionsCount === localCount;
           if (
             metaQuestionsUpdatedAt &&
             metaQuestionsUpdatedAt === prevMeta.serverUpdatedAt &&
-            !metaData.lastDeletedAt
+            versionMatches &&
+            countMatches &&
+            !hasNewDeletion
           ) {
             const updatedMeta: QuestionBankMeta = {
               ...prevMeta,
               lastSyncDate: todayKst,
               lastSyncedAt: nowIso,
+              glossaryServerUpdatedAt: metaGlossaryUpdatedAt,
               version: metaVersion ?? prevMeta.version ?? null,
               metaEtag: nextMetaEtag,
               total: Number(metaData.questionsCount ?? localCount) || localCount,
@@ -498,6 +515,7 @@ export async function syncQuestionBank(options?: {
           lastSyncDate: todayKst,
           lastSyncedAt: nowIso,
           serverUpdatedAt: data.serverUpdatedAt ?? metaQuestionsUpdatedAt ?? prevMeta.serverUpdatedAt,
+          glossaryServerUpdatedAt: metaGlossaryUpdatedAt,
           version: data.version ?? metaVersion ?? prevMeta.version ?? null,
           // Clear full-bundle ETag after incremental merge since body changed locally.
           etag: null,
@@ -522,6 +540,7 @@ export async function syncQuestionBank(options?: {
           lastSyncDate: todayKst,
           lastSyncedAt: nowIso,
           serverUpdatedAt: data.serverUpdatedAt ?? metaQuestionsUpdatedAt ?? undefined,
+          glossaryServerUpdatedAt: metaGlossaryUpdatedAt,
           version: data.version ?? metaVersion ?? null,
           etag: response.headers.get("ETag") ?? prevMeta.etag ?? null,
           metaEtag: nextMetaEtag,
@@ -551,6 +570,7 @@ export async function syncQuestionBank(options?: {
         ...prevMeta,
         lastSyncDate: todayKst,
         lastSyncedAt: nowIso,
+        glossaryServerUpdatedAt: metaGlossaryUpdatedAt,
         etag: responseEtag,
         metaEtag: nextMetaEtag,
         total: localCount,
@@ -579,6 +599,7 @@ export async function syncQuestionBank(options?: {
       lastSyncDate: todayKst,
       lastSyncedAt: nowIso,
       serverUpdatedAt: data.serverUpdatedAt ?? undefined,
+      glossaryServerUpdatedAt: metaGlossaryUpdatedAt,
       version: data.version ?? null,
       etag: responseEtag,
       metaEtag: nextMetaEtag,

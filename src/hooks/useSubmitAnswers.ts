@@ -151,7 +151,8 @@ export function useSubmitAnswers({
         };
       }));
 
-      if (category !== "favorites") {
+      const needsAnswerHydration = questions.some((question) => typeof question.answer !== "number");
+      if (category !== "favorites" && needsAnswerHydration) {
         const params = new URLSearchParams({
           category,
           day: String(day),

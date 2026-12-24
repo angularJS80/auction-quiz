@@ -11,6 +11,7 @@ type KvCacheSyncSectionProps = {
   accessToken: string;
   onMessage?: (message: string) => void;
   onError?: (error: string) => void;
+  onAfterSync?: () => void;
 };
 
 function formatDateTime(value?: string | null) {
@@ -37,6 +38,7 @@ export function KvCacheSyncSection({
   accessToken,
   onMessage,
   onError,
+  onAfterSync,
 }: KvCacheSyncSectionProps) {
   const [status, setStatus] = useState<KvCacheStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,6 +93,7 @@ export function KvCacheSyncSection({
         },
       });
       onMessage?.(formatKvSyncSummary(result));
+      onAfterSync?.();
     } catch (caught) {
       const msg = caught instanceof Error ? caught.message : "KV 캐시 적재에 실패했습니다.";
       setLocalError(msg);

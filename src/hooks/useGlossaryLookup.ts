@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api";
+import { fetchPublicCacheMeta, getTodayKstDate } from "../utils/questionBank";
 
 export type GlossaryEntry = {
   id?: number;
@@ -19,6 +20,7 @@ export type GlossaryEntry = {
 
 type GlossaryListResponse = {
   ok?: boolean;
+  total?: number;
   items?: GlossaryEntry[];
 };
 
@@ -29,12 +31,97 @@ type GlossaryLookupResponse = {
   glossary?: GlossaryEntry;
 };
 
+type StoredGlossaryCache = {
+  lastSyncDate: string;
+  glossaryServerUpdatedAt?: string | null;
+  metaEtag?: string | null;
+  items: GlossaryEntry[];
+};
+
+const GLOSSARY_CACHE_KEY = "auction_quiz_glossary_cache_v1";
+
 function normalizeKey(term: string): string {
   return term.replace(/\s+/g, "").trim().toLowerCase();
 }
 
+function indexGlossaryItems(items: GlossaryEntry[]): Record<string, GlossaryEntry> {
+  const map: Record<string, GlossaryEntry> = {};
+  for (const item of items) {
+    if (!item?.term) continue;
+    map[normalizeKey(item.term)] = item;
+    if (item.normalizedTerm) {
+      map[normalizeKey(item.normalizedTerm)] = item;
+    }
+  }
+  return map;
+}
+
+function readLocalGlossaryCache(): StoredGlossaryCache | null {
+  try {
+    const raw = localStorage.getItem(GLOSSARY_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredGlossaryCache>;
+    if (!Array.isArray(parsed.items)) return null;
+    return {
+      lastSyncDate: typeof parsed.lastSyncDate === "string" ? parsed.lastSyncDate : "",
+      glossaryServerUpdatedAt:
+        typeof parsed.glossaryServerUpdatedAt === "string" ? parsed.glossaryServerUpdatedAt : null,
+      metaEtag: typeof parsed.metaEtag === "string" ? parsed.metaEtag : null,
+      items: parsed.items.filter((item) => Boolean(item?.term)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalGlossaryCache(cache: StoredGlossaryCache): void {
+  try {
+    localStorage.setItem(GLOSSARY_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore localStorage quota errors; in-memory glossary remains usable.
+  }
+}
+
+function appendEntryToLocalGlossaryCache(entry: GlossaryEntry): void {
+  if (!entry?.term) return;
+  const existing = readLocalGlossaryCache();
+  const prevItems = existing?.items ?? [];
+  const targetKey = normalizeKey(entry.term);
+  const nextItems = prevItems.filter((item) => normalizeKey(item.term) !== targetKey);
+  nextItems.push(entry);
+  saveLocalGlossaryCache({
+    lastSyncDate: existing?.lastSyncDate || getTodayKstDate(),
+    glossaryServerUpdatedAt: existing?.glossaryServerUpdatedAt ?? null,
+    metaEtag: existing?.metaEtag ?? null,
+    items: nextItems,
+  });
+}
+
+async function fetchAllGlossaryItems(): Promise<GlossaryEntry[]> {
+  const pageSize = 200;
+  const collected: GlossaryEntry[] = [];
+  let offset = 0;
+
+  while (offset < 2000) {
+    const data = await apiRequest<GlossaryListResponse>(
+      `/api/glossary?limit=${pageSize}&offset=${offset}`,
+    );
+    const pageItems = Array.isArray(data.items) ? data.items : [];
+    if (!pageItems.length) break;
+    collected.push(...pageItems);
+    if (pageItems.length < pageSize) break;
+    if (typeof data.total === "number" && collected.length >= data.total) break;
+    offset += pageItems.length;
+  }
+
+  return collected;
+}
+
 export function useGlossaryLookup() {
-  const [cachedByKey, setCachedByKey] = useState<Record<string, GlossaryEntry>>({});
+  const [cachedByKey, setCachedByKey] = useState<Record<string, GlossaryEntry>>(() => {
+    const stored = readLocalGlossaryCache();
+    return stored?.items.length ? indexGlossaryItems(stored.items) : {};
+  });
   const [activeTerm, setActiveTerm] = useState("");
   const [activeEntry, setActiveEntry] = useState<GlossaryEntry | null>(null);
   const [activeMeta, setActiveMeta] = useState<{ cached?: boolean; generated?: boolean }>({});
@@ -45,24 +132,77 @@ export function useGlossaryLookup() {
 
   useEffect(() => {
     let cancelled = false;
-    void apiRequest<GlossaryListResponse>("/api/glossary?limit=200")
-      .then((data) => {
-        if (cancelled || !Array.isArray(data.items)) return;
-        setCachedByKey((prev) => {
-          const next = { ...prev };
-          for (const item of data.items ?? []) {
-            if (!item?.term) continue;
-            next[normalizeKey(item.term)] = item;
-            if (item.normalizedTerm) {
-              next[normalizeKey(item.normalizedTerm)] = item;
+    const todayKst = getTodayKstDate();
+    const stored = readLocalGlossaryCache();
+
+    async function syncGlossaryCache() {
+      const hasLocalItems = Boolean(stored && stored.items.length > 0);
+      if (hasLocalItems && stored?.lastSyncDate === todayKst) {
+        return;
+      }
+
+      let serverGlossaryUpdatedAt = stored?.glossaryServerUpdatedAt ?? null;
+      let nextMetaEtag = stored?.metaEtag ?? null;
+
+      if (hasLocalItems) {
+        try {
+          const metaRes = await fetchPublicCacheMeta(stored?.metaEtag);
+          if (cancelled) return;
+          if (metaRes.notModified) {
+            saveLocalGlossaryCache({
+              lastSyncDate: todayKst,
+              glossaryServerUpdatedAt: serverGlossaryUpdatedAt,
+              metaEtag: metaRes.etag,
+              items: stored?.items ?? [],
+            });
+            return;
+          }
+          const metaData = metaRes.data;
+          if (metaData?.ok && metaData.synced) {
+            nextMetaEtag = metaRes.etag;
+            serverGlossaryUpdatedAt = metaData.glossaryServerUpdatedAt ?? serverGlossaryUpdatedAt;
+            const glossaryCountMatches =
+              typeof metaData.glossaryCount !== "number" ||
+              (stored?.items.length ?? 0) >= metaData.glossaryCount;
+            if (
+              stored?.glossaryServerUpdatedAt &&
+              serverGlossaryUpdatedAt &&
+              stored.glossaryServerUpdatedAt === serverGlossaryUpdatedAt &&
+              glossaryCountMatches
+            ) {
+              saveLocalGlossaryCache({
+                lastSyncDate: todayKst,
+                glossaryServerUpdatedAt: serverGlossaryUpdatedAt,
+                metaEtag: nextMetaEtag,
+                items: stored.items,
+              });
+              return;
             }
           }
-          return next;
+        } catch {
+          // Proceed to fetch glossary bundle if meta check fails.
+        }
+      }
+
+      try {
+        const items = await fetchAllGlossaryItems();
+        if (cancelled || !items.length) return;
+        saveLocalGlossaryCache({
+          lastSyncDate: todayKst,
+          glossaryServerUpdatedAt: serverGlossaryUpdatedAt,
+          metaEtag: nextMetaEtag,
+          items,
         });
-      })
-      .catch(() => {
+        setCachedByKey((prev) => ({
+          ...prev,
+          ...indexGlossaryItems(items),
+        }));
+      } catch {
         // Glossary preload is best-effort; on-demand lookup still works.
-      });
+      }
+    }
+
+    void syncGlossaryCache();
 
     return () => {
       cancelled = true;
@@ -91,10 +231,17 @@ export function useGlossaryLookup() {
 
       setActiveTerm(term);
       setError("");
-      setLoading(true);
       setActiveMeta({});
 
       const preloaded = cachedByKey[normalizeKey(term)] ?? null;
+      if (preloaded && preloaded.meaning) {
+        setActiveEntry(preloaded);
+        setActiveMeta({ cached: true, generated: false });
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
       if (preloaded) {
         setActiveEntry(preloaded);
       } else {
@@ -120,6 +267,7 @@ export function useGlossaryLookup() {
         const glossary = res.glossary;
         setActiveEntry(glossary);
         setActiveMeta({ cached: res.cached, generated: res.generated });
+        appendEntryToLocalGlossaryCache(glossary);
         setCachedByKey((prev) => ({
           ...prev,
           [normalizeKey(term)]: glossary,

@@ -19,7 +19,7 @@ React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로
 - 이메일·비밀번호 기반 **로그인 / 회원가입 / 비밀번호 재설정 / 로그아웃**을 지원하며, 로그인 상태에서는 `userKey`(`sb_<user_id>`)로 퀴즈 답안 제출 및 누구나 문제 등록이 연결됩니다.
 - Supabase 프로젝트에서 이메일 인증(`Confirm email`)이 켜져 있는 경우, 가입 후 메일함의 인증 링크를 클릭하면 로그인할 수 있습니다. (배포 도메인 및 미리보기 URL을 Supabase Dashboard → Authentication → URL Configuration의 Redirect URLs에 등록해 두면 인증 후 해당 페이지로 바로 돌아옵니다.)
 
-## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.48.0)
+## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.49.0)
 
 프론트엔드 작업 시 아래 공식 API 문서 및 명세서를 기준으로 연동 상태를 확인합니다.
 
@@ -39,8 +39,11 @@ D1·KV 읽기를 최소화하기 위한 4가지 캐싱 구조가 반영되었으
 - **CORS 헤더**: `Access-Control-Allow-Headers`에 `If-None-Match`, `Access-Control-Expose-Headers: ETag` 지원.
 - **일관된 버전 갱신**: 문항 추가·수정·삭제·시드·리셋·보기 섞기·AI 출제·학습 정보 생성 및 `POST /api/admin/cache/sync-kv` 시 `questionsServerUpdatedAt`, `version`, `etag`, `questions_deleted_log` 자동 갱신.
 
-### 🚀 주요 변경사항: 익명 JWT · 게스트 기록 병합 · 사용자 완전 제거 (v1.48.0)
+### 🚀 주요 변경사항: 익명 JWT · 읽기 전용 랭크 조회 · 미활동 필터 (v1.49.0)
 
+- **읽기 전용 `GET /api/rank/me`**: DB에 없는 `userKey` 조회 시 `user_ranks` 행을 생성하지 않고 기본값(0P, Lv1, `position: null`)만 반환.
+- **미활동 유령 행 필터 (`GET /api/rank/leaderboard`)**: 기본값에서 0점·미활동·무닉네임 행을 제외하며, 관리자 확인 시 `?includeInactive=true` 지원.
+- **비인증 `u_...` 게스트 구분**: 프로필이 없는 `u_...` 임시 키는 `provider: "guest"`, `isAnonymous: true`로 구분 반환.
 - **익명 사용자 지원 (`GET /api/me`, `GET /api/rank/leaderboard`)**: Supabase 익명 JWT(`is_anonymous: true`) 수용, `isAnonymous`·`provider` 응답 필드 추가(익명 유저는 항상 `isAdmin: false`).
 - **비인증 폴백 닉네임 (`POST /api/grade`, `POST /api/submit`)**: 선택 필드 `nickname` 지원 (`user_ranks.display_name`이 비어 있을 때만 저장).
 - **게스트 → 정식 계정 병합 (`POST /api/account/merge-guest`)**: 정식 로그인 JWT로 `fromUserKey` 전달 시 풀이·관심·반응·댓글·랭킹·일차 진행도·알림·닉네임 승계.
@@ -48,7 +51,7 @@ D1·KV 읽기를 최소화하기 위한 4가지 캐싱 구조가 반영되었으
 
 ---
 
-### 주요 엔드포인트 상세 (v1.48.0 기준)
+### 주요 엔드포인트 상세 (v1.49.0 기준)
 
 1. **`GET /health`** — 서비스 상태 확인
    - 응답 `200`: `{ "ok": true, "service": "auction-quiz-api" }`

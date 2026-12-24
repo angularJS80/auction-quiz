@@ -178,6 +178,7 @@ export function MenuDrawer({
         },
       });
       setKvMessage(formatKvSyncSummary(result));
+      questionBank?.onSync();
     } catch (caught) {
       setKvError(caught instanceof Error ? caught.message : "KV 캐시 갱신에 실패했습니다.");
     } finally {

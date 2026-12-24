@@ -124,6 +124,7 @@ export default function App() {
   );
   const [guestModalDeferred, setGuestModalDeferred] = useState(false);
   const [loginOpenSignal, setLoginOpenSignal] = useState(0);
+  const [includeInactiveUsers, setIncludeInactiveUsers] = useState(false);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
   const userKey = session?.user.id ?? anonymousUserKey;
@@ -437,6 +438,7 @@ export default function App() {
     enabled: view === "rank",
     session,
     userKey: activeUserKey,
+    includeInactive: isAdmin && includeInactiveUsers,
     onError: setError,
   });
   const { submitting, submitAnswers } = useSubmitAnswers({
@@ -784,7 +786,7 @@ export default function App() {
             }}
           />
         ) : view === "admin" ? (
-          <AdminView accessToken={session?.access_token} />
+          <AdminView accessToken={session?.access_token} onKvSynced={() => void handleManualBankUpdate()} />
         ) : view === "automation" ? (
           <AdminAutomationView accessToken={session?.access_token} />
         ) : view === "version" ? (
@@ -797,6 +799,8 @@ export default function App() {
             currentUserId={session?.user.id}
             resettingUserKey={resettingUserKey}
             deletingUserKey={deletingUserKey}
+            includeInactive={includeInactiveUsers}
+            onToggleIncludeInactive={setIncludeInactiveUsers}
             onResetUser={(targetUserKey) => void resetUserActivity(targetUserKey)}
             onDeleteUser={(targetUserKey) => void deleteUser(targetUserKey)}
             rules={rankRules}

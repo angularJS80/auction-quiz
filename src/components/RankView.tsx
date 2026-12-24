@@ -9,6 +9,8 @@ type RankViewProps = {
   currentUserId?: string;
   resettingUserKey: string;
   deletingUserKey: string;
+  includeInactive?: boolean;
+  onToggleIncludeInactive?: (next: boolean) => void;
   onResetUser: (userKey: string) => void;
   onDeleteUser: (userKey: string) => void;
   rules?: Record<string, unknown> | null;
@@ -17,6 +19,7 @@ type RankViewProps = {
 
 const PROVIDER_LABELS: Record<string, string> = {
   anonymous: "익명",
+  guest: "게스트",
   google: "Google",
   kakao: "카카오",
   github: "GitHub",
@@ -30,6 +33,8 @@ export function RankView({
   currentUserId,
   resettingUserKey,
   deletingUserKey,
+  includeInactive = false,
+  onToggleIncludeInactive,
   onResetUser,
   onDeleteUser,
   rules,
@@ -40,11 +45,25 @@ export function RankView({
   return (
     <section className="rank-page">
       <div className="page-head-card rank-heading">
-        <p className="rank-eyebrow">
-          <Trophy size={15} aria-hidden="true" />
-          <span>전체 랭킹</span>
-        </p>
-        <h2>{isAdmin ? "사용자 활동 관리" : "랭크 · 활동 현황"}</h2>
+        <div className="rank-heading-row">
+          <div>
+            <p className="rank-eyebrow">
+              <Trophy size={15} aria-hidden="true" />
+              <span>전체 랭킹</span>
+            </p>
+            <h2>{isAdmin ? "사용자 활동 관리" : "랭크 · 활동 현황"}</h2>
+          </div>
+          {isAdmin && onToggleIncludeInactive && (
+            <label className="rank-inactive-toggle">
+              <input
+                type="checkbox"
+                checked={includeInactive}
+                onChange={(event) => onToggleIncludeInactive(event.target.checked)}
+              />
+              <span>미활동 포함</span>
+            </label>
+          )}
+        </div>
       </div>
 
       {rules && (() => {
@@ -129,7 +148,8 @@ export function RankView({
             const pos = user.position ?? 0;
             const posClass = pos === 1 ? " is-gold" : pos === 2 ? " is-silver" : pos === 3 ? " is-bronze" : "";
             const isSelf = user.userKey === currentUserId;
-            const isAnon = user.isAnonymous === true || user.provider === "anonymous";
+            const isAnon = user.isAnonymous === true || user.provider === "anonymous" || user.provider === "guest";
+            const anonBadgeLabel = user.provider === "guest" ? "게스트" : "익명";
             const providerText = user.provider ? (PROVIDER_LABELS[user.provider] || user.provider) : "";
             const isResetting = resettingUserKey === user.userKey;
             const isDeleting = deletingUserKey === user.userKey;
@@ -142,7 +162,7 @@ export function RankView({
                   <div className="rank-user">
                     <strong>
                       <span className="rank-user-name">{user.displayName || user.userKey}</span>
-                      {isAnon && <span className="rank-anon-badge">익명</span>}
+                      {isAnon && <span className="rank-anon-badge">{anonBadgeLabel}</span>}
                       {isSelf && <span className="rank-self-badge">나</span>}
                     </strong>
                     <span>

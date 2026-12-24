@@ -14,10 +14,11 @@ type UseLeaderboardOptions = {
   enabled: boolean;
   session: Session | null;
   userKey: string;
+  includeInactive?: boolean;
   onError: (message: string) => void;
 };
 
-export function useLeaderboard({ enabled, session, userKey, onError }: UseLeaderboardOptions) {
+export function useLeaderboard({ enabled, session, userKey, includeInactive = false, onError }: UseLeaderboardOptions) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
   const [myRank, setMyRank] = useState<LeaderboardUser | null>(null);
   const [loading, setLoading] = useState(false);
@@ -32,9 +33,10 @@ export function useLeaderboard({ enabled, session, userKey, onError }: UseLeader
       onError("");
 
       try {
-        const path = session?.access_token || !userKey
-          ? "/api/rank/leaderboard?limit=100"
-          : `/api/rank/leaderboard?limit=100&userKey=${encodeURIComponent(userKey)}`;
+        const params = new URLSearchParams({ limit: "100" });
+        if (!session?.access_token && userKey) params.set("userKey", userKey);
+        if (includeInactive) params.set("includeInactive", "true");
+        const path = `/api/rank/leaderboard?${params.toString()}`;
         const data = await apiRequest<LeaderboardResponse>(
           path,
           {
@@ -60,7 +62,7 @@ export function useLeaderboard({ enabled, session, userKey, onError }: UseLeader
 
     void loadLeaderboard();
     return () => controller.abort();
-  }, [enabled, onError, session?.access_token, userKey]);
+  }, [enabled, includeInactive, onError, session?.access_token, userKey]);
 
   return { leaderboard, setLeaderboard, myRank, setMyRank, loading };
 }
