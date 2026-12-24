@@ -4103,3 +4103,72 @@ html.android-wv {
   }
 }
 
+.admin-subpanel {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-subpanel h4 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+
+.admin-extract-result {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: 0.78rem;
+}
+
+.admin-extract-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text-strong);
+}
+
+.admin-extract-result-head span {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.admin-extract-nos {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-soft);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.admin-term-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.admin-term-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.admin-term-chip.is-more {
+  color: var(--muted);
+  background: transparent;
+}
+
+
