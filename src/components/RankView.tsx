@@ -150,7 +150,7 @@ export function RankView({
                       {isAdmin && providerText && !isAnon ? ` · ${providerText}` : ""}
                     </span>
                   </div>
-                  {isAdmin && !isSelf && (
+                  {isAdmin && (
                     activeConfirm ? (
                       <span className="inline-confirm">
                         <button
@@ -190,20 +190,22 @@ export function RankView({
                           )}
                           <span>초기화</span>
                         </button>
-                        <button
-                          type="button"
-                          className="delete-user"
-                          onClick={() => setConfirmAction({ userKey: user.userKey, kind: "delete" })}
-                          disabled={isBusy}
-                          title="프로필·닉네임·활동·알림 전체 제거"
-                        >
-                          {isDeleting ? (
-                            <LoaderCircle className="spin" size={13} aria-hidden="true" />
-                          ) : (
-                            <Trash2 size={13} aria-hidden="true" />
-                          )}
-                          <span>제거</span>
-                        </button>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            className="delete-user"
+                            onClick={() => setConfirmAction({ userKey: user.userKey, kind: "delete" })}
+                            disabled={isBusy}
+                            title="프로필·닉네임·활동·알림 전체 제거"
+                          >
+                            {isDeleting ? (
+                              <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                            ) : (
+                              <Trash2 size={13} aria-hidden="true" />
+                            )}
+                            <span>제거</span>
+                          </button>
+                        )}
                       </div>
                     )
                   )}

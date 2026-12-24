@@ -7,6 +7,7 @@ type UseResetUserActivityOptions = {
   setLeaderboard: (updater: (users: LeaderboardUser[]) => LeaderboardUser[]) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
+  onResetSuccess?: (targetUserKey: string) => void;
 };
 
 export function useResetUserActivity({
@@ -14,6 +15,7 @@ export function useResetUserActivity({
   setLeaderboard,
   onError,
   onNotice,
+  onResetSuccess,
 }: UseResetUserActivityOptions) {
   const [resettingUserKey, setResettingUserKey] = useState("");
   const [deletingUserKey, setDeletingUserKey] = useState("");
@@ -47,6 +49,7 @@ export function useResetUserActivity({
           ? { ...user, totalPoints: 0, currentStreak: 0, longestStreak: 0, totalAnswered: 0, totalCorrect: 0, accuracyRate: 0 }
           : user
       )));
+      onResetSuccess?.(targetUserKey);
     } catch (caught) {
       onError(caught instanceof Error ? caught.message : "사용자 활동 초기화에 실패했습니다.");
     } finally {

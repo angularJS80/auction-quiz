@@ -424,7 +424,7 @@ export default function App() {
     userKey,
     category: "essential",
   });
-  const { leaderboard, setLeaderboard, myRank, loading: rankLoading } = useLeaderboard({
+  const { leaderboard, setLeaderboard, myRank, setMyRank, loading: rankLoading } = useLeaderboard({
     enabled: view === "rank",
     session,
     userKey,
@@ -467,6 +467,28 @@ export default function App() {
     setLeaderboard,
     onError: setError,
     onNotice: setNotice,
+    onResetSuccess: (targetUserKey) => {
+      if (targetUserKey !== userKey) return;
+      try {
+        localStorage.removeItem("auction_365_ans_daily5_v1");
+        localStorage.removeItem("auction_365_submitted_daily5_v1");
+        localStorage.removeItem("auction_365_graded_daily5_v1");
+        localStorage.removeItem("auction_365_wrong_daily5_v1");
+      } catch {
+        // Ignore storage errors.
+      }
+      setSelectedIndexes({});
+      setWrongNotes([]);
+      setWrongAddedDelta(0);
+      setRankMe((current) => (current ? { ...current, totalPoints: 0 } : current));
+      setMyRank((current) => (
+        current
+          ? { ...current, totalPoints: 0, currentStreak: 0, longestStreak: 0, totalAnswered: 0, totalCorrect: 0, accuracyRate: 0 }
+          : current
+      ));
+      setQuizReloadKey((current) => current + 1);
+      refreshDayProgress();
+    },
   });
 
   function changeDay(nextDay: number) {

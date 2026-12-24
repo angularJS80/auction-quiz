@@ -62,5 +62,5 @@ export function useLeaderboard({ enabled, session, userKey, onError }: UseLeader
     return () => controller.abort();
   }, [enabled, onError, session?.access_token, userKey]);
 
-  return { leaderboard, setLeaderboard, myRank, loading };
+  return { leaderboard, setLeaderboard, myRank, setMyRank, loading };
 }
