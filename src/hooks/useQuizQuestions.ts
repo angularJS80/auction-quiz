@@ -144,13 +144,13 @@ export function useQuizQuestions({
         params.set("autoStudyInfo", "false");
         if (difficulty === "rank") {
           params.set("matchRank", "true");
-          if (!session?.access_token) params.set("userKey", userKey);
+          if (!session?.access_token && userKey) params.set("userKey", userKey);
         } else if (difficulty === "all") {
           params.set("matchRank", "false");
         } else if (difficulty === "하" || difficulty === "중" || difficulty === "상") {
           params.set("level", difficulty);
           params.set("matchRank", "false");
-          if (!session?.access_token) params.set("userKey", userKey);
+          if (!session?.access_token && userKey) params.set("userKey", userKey);
         } else {
           params.set("matchRank", "false");
         }

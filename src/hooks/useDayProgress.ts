@@ -73,10 +73,14 @@ export function useDayProgress({
     let active = true;
     const hasAuth = Boolean(session?.access_token);
     const hasUserKey = Boolean(userKey && userKey.trim());
-    if (!hasAuth && !hasUserKey) return;
+    setLocalDays(readLocalSolvedDays());
+    if (!hasAuth && !hasUserKey) {
+      setServerDays({});
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
-    setLocalDays(readLocalSolvedDays());
 
     getQuizDaysProgress({
       accessToken: session?.access_token,

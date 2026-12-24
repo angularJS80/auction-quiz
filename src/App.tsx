@@ -119,11 +119,15 @@ export default function App() {
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [savedGuestNickname, setSavedGuestNickname] = useState(getSavedGuestNickname);
   const [guestConfirmed, setGuestConfirmed] = useState(isGuestNicknameConfirmed);
+  const [usingLocalGuest, setUsingLocalGuest] = useState(
+    () => isGuestNicknameConfirmed() && getPendingGuestUserKey() === getAnonymousUserKey(),
+  );
   const [guestModalDeferred, setGuestModalDeferred] = useState(false);
   const [loginOpenSignal, setLoginOpenSignal] = useState(0);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
   const userKey = session?.user.id ?? anonymousUserKey;
+  const activeUserKey = session?.user.id ?? (usingLocalGuest ? anonymousUserKey : "");
   const showGuestNicknameModal = authReady && !authSyncing && !session && !guestConfirmed && !guestModalDeferred;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
@@ -151,14 +155,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    if (!session?.access_token && !activeUserKey) {
+      setRankMe(null);
+      return;
+    }
     const path = session?.access_token
       ? "/api/rank/me"
-      : `/api/rank/me?userKey=${encodeURIComponent(userKey)}`;
+      : `/api/rank/me?userKey=${encodeURIComponent(activeUserKey)}`;
     void apiRequest<{ rank?: typeof rankMe }>(
       path,
       session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
     ).then((data) => setRankMe(data.rank ?? null)).catch(() => setRankMe(null));
-  }, [session?.access_token, userKey]);
+  }, [authReady, session?.access_token, activeUserKey]);
 
   useEffect(() => {
     if (!session?.access_token) {
@@ -332,7 +341,7 @@ export default function App() {
     category,
     difficulty,
     session,
-    userKey,
+    userKey: activeUserKey,
     favoriteIds,
     reloadKey: quizReloadKey,
     onError: setError,
@@ -421,13 +430,13 @@ export default function App() {
     refreshProgress: refreshDayProgress,
   } = useDayProgress({
     session,
-    userKey,
+    userKey: activeUserKey,
     category: "essential",
   });
   const { leaderboard, setLeaderboard, myRank, setMyRank, loading: rankLoading } = useLeaderboard({
     enabled: view === "rank",
     session,
-    userKey,
+    userKey: activeUserKey,
     onError: setError,
   });
   const { submitting, submitAnswers } = useSubmitAnswers({
@@ -873,9 +882,11 @@ export default function App() {
             setSavedGuestNickname(nickname);
             setGuestConfirmed(true);
             if (anonymousAuthActive) {
+              setUsingLocalGuest(false);
               setProfileNickname(nickname);
               setNeedsNickname(false);
             } else {
+              setUsingLocalGuest(true);
               setPendingGuestUserKey(anonymousUserKey);
             }
           }}

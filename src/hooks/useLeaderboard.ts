@@ -32,7 +32,7 @@ export function useLeaderboard({ enabled, session, userKey, onError }: UseLeader
       onError("");
 
       try {
-        const path = session?.access_token
+        const path = session?.access_token || !userKey
           ? "/api/rank/leaderboard?limit=100"
           : `/api/rank/leaderboard?limit=100&userKey=${encodeURIComponent(userKey)}`;
         const data = await apiRequest<LeaderboardResponse>(
