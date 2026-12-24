@@ -82,3 +82,48 @@ export function formatKvSyncSummary(data: KvCacheSyncResponse): string {
   return counts.length > 0 ? `${base} (${counts.join(" · ")})` : base;
 }
 
+export type DayProgressItem = {
+  answeredCount: number;
+  correctCount: number;
+  totalCount: number;
+  completed: boolean;
+  scoreRate?: number;
+};
+
+export type QuizDaysProgressResponse = {
+  ok: boolean;
+  userKey?: string;
+  category?: string;
+  categoryLabel?: string;
+  totalQuestionsPerDay?: number;
+  solvedDays?: number[];
+  completedDays?: number[];
+  solvedDayCount?: number;
+  completedDayCount?: number;
+  days?: Record<string, DayProgressItem>;
+  error?: string;
+};
+
+export function getQuizDaysProgress(options: {
+  accessToken?: string;
+  userKey?: string;
+  category?: "essential" | "anyone" | "all";
+  limit?: number;
+}): Promise<QuizDaysProgressResponse> {
+  const params = new URLSearchParams({
+    category: options.category ?? "essential",
+    limit: String(options.limit ?? 5),
+  });
+  const headers: HeadersInit = {};
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  } else if (options.userKey) {
+    params.set("userKey", options.userKey);
+  }
+  return apiRequest<QuizDaysProgressResponse>(
+    `/api/quiz/days/progress?${params.toString()}`,
+    { headers },
+  );
+}
+
+

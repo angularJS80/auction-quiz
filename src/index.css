@@ -661,6 +661,48 @@ html.android-wv {
   font-variant-numeric: tabular-nums;
 }
 
+.day-picker-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.day-picker-summary-count strong {
+  color: var(--ok-text);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-picker-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.day-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.day-legend-check {
+  color: var(--ok-text);
+}
+
+.day-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.day-legend-dot.is-partial {
+  background: var(--primary);
+}
+
 .day-range-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -669,6 +711,10 @@ html.android-wv {
 }
 
 .day-range-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 32px;
   padding: 0 6px;
   border-radius: 8px;
@@ -680,6 +726,26 @@ html.android-wv {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.day-range-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.day-range-tab.active .day-range-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: var(--on-primary);
 }
 
 .day-range-tab:hover {
@@ -705,6 +771,11 @@ html.android-wv {
 }
 
 .day-grid-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   min-height: 38px;
   padding: 0 4px;
   border-radius: 9px;
@@ -724,9 +795,20 @@ html.android-wv {
 }
 
 .day-grid-btn.is-today {
-  border-color: rgba(16, 185, 129, 0.5);
-  background: var(--emerald-soft);
-  color: var(--emerald);
+  border-color: var(--border-subtle);
+  color: var(--text-strong);
+}
+
+.day-grid-btn.is-completed {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.day-grid-btn.is-partial {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: var(--primary-soft);
+  color: var(--text-strong);
 }
 
 .day-grid-btn.is-active {
@@ -734,6 +816,29 @@ html.android-wv {
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 800;
+}
+
+.day-grid-mark {
+  flex-shrink: 0;
+}
+
+.day-grid-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.day-grid-btn.is-active .day-grid-dot {
+  background: var(--on-primary);
+}
+
+.day-select-check {
+  color: var(--ok-text);
+  flex-shrink: 0;
 }
 
 .wrong-note-trigger-btn,

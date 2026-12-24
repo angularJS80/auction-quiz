@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -17,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { QuizQuestion } from "../types";
-import { apiRequest } from "../api";
+import { apiRequest, type DayProgressItem } from "../api";
 import { GlossaryLoupe } from "./GlossaryLoupe";
 
 const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
@@ -53,6 +54,12 @@ type QuizViewProps = {
   resetSignal?: number;
   focusQuestionId?: string | null;
   focusQuestionSignal?: number;
+  dayProgress?: {
+    days: Record<number, DayProgressItem>;
+    solvedDayCount: number;
+    completedDayCount: number;
+  };
+  onOpenDayPicker?: () => void;
 };
 
 export function QuizView({
@@ -79,6 +86,8 @@ export function QuizView({
   resetSignal,
   focusQuestionId,
   focusQuestionSignal = 0,
+  dayProgress,
+  onOpenDayPicker,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -185,6 +194,7 @@ export function QuizView({
   function openDayPicker() {
     setDayRangeIndex(Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
     setDayPickerOpen(true);
+    onOpenDayPicker?.();
   }
 
   function pickDay(nextDayNumber: number) {
@@ -195,18 +205,32 @@ export function QuizView({
     }
   }
 
+  const currentDayInfo = dayProgress?.days[day];
+  const isCurrentDayCompleted = Boolean(currentDayInfo?.completed);
+  const solvedDayCount = dayProgress?.solvedDayCount ?? 0;
+  const completedDayCount = dayProgress?.completedDayCount ?? 0;
+
   const daySelectControl = category === "essential" && (
     <button
       type="button"
-      className={`day-select-wrap day-select-trigger${isToday ? " is-today" : ""}`}
+      className={`day-select-wrap day-select-trigger${isToday ? " is-today" : ""}${isCurrentDayCompleted ? " is-completed" : ""}`}
       onClick={openDayPicker}
-      title={isToday ? `시작 1일차 (오늘) · ${day}일` : `${day}일 선택`}
-      aria-label={`일차 선택 (${day}일)`}
+      title={
+        isCurrentDayCompleted
+          ? `${day}일 · 풀이 완료`
+          : isToday
+            ? `시작 1일차 (오늘) · ${day}일`
+            : `${day}일 선택`
+      }
+      aria-label={`일차 선택 (${day}일${isCurrentDayCompleted ? ", 완료" : ""})`}
       aria-haspopup="dialog"
       aria-expanded={dayPickerOpen}
     >
       <Calendar size={12} className="day-select-icon" aria-hidden="true" />
       <span className="day-select-value">{day}일</span>
+      {isCurrentDayCompleted && (
+        <Check size={11} strokeWidth={3} className="day-select-check" aria-hidden="true" />
+      )}
       <ChevronDown size={11} className="day-select-chevron" aria-hidden="true" />
     </button>
   );
@@ -237,37 +261,86 @@ export function QuizView({
           </button>
         </div>
 
+        <div className="day-picker-summary">
+          <span className="day-picker-summary-count">
+            푼 날 <strong>{solvedDayCount}</strong>일
+            {completedDayCount > 0 ? ` · 완료 ${completedDayCount}일` : ""}
+          </span>
+          <div className="day-picker-legend" aria-hidden="true">
+            <span className="day-legend-item">
+              <Check size={10} strokeWidth={3} className="day-legend-check" />
+              <span>완료</span>
+            </span>
+            <span className="day-legend-item">
+              <span className="day-legend-dot is-partial" />
+              <span>풀이 중</span>
+            </span>
+          </div>
+        </div>
+
         <div className="day-range-tabs" role="tablist" aria-label="일차 구간 선택">
-          {DAY_RANGES.map(([start, end], idx) => (
-            <button
-              type="button"
-              key={`${start}-${end}`}
-              role="tab"
-              aria-selected={dayRangeIndex === idx}
-              className={`day-range-tab${dayRangeIndex === idx ? " active" : ""}`}
-              onClick={() => setDayRangeIndex(idx)}
-            >
-              {start}~{end}일
-            </button>
-          ))}
+          {DAY_RANGES.map(([start, end], idx) => {
+            let rangeSolved = 0;
+            if (dayProgress?.days) {
+              for (let d = start; d <= end; d += 1) {
+                const entry = dayProgress.days[d];
+                if (entry && (entry.completed || entry.answeredCount > 0)) {
+                  rangeSolved += 1;
+                }
+              }
+            }
+            return (
+              <button
+                type="button"
+                key={`${start}-${end}`}
+                role="tab"
+                aria-selected={dayRangeIndex === idx}
+                className={`day-range-tab${dayRangeIndex === idx ? " active" : ""}`}
+                onClick={() => setDayRangeIndex(idx)}
+              >
+                <span>{start}~{end}일</span>
+                {rangeSolved > 0 && (
+                  <span className="day-range-count" aria-label={`푼 날 ${rangeSolved}일`}>
+                    {rangeSolved}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div className="day-picker-grid">
           {Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i).map((dayNumber) => {
             const isSelected = dayNumber === day;
             const isFirstDay = dayNumber === 1;
+            const info = dayProgress?.days[dayNumber];
+            const isCompleted = Boolean(info?.completed);
+            const isPartial = Boolean(info && !info.completed && info.answeredCount > 0);
+            const statusLabel = isCompleted
+              ? `완료 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5}${typeof info?.scoreRate === "number" ? `, ${info.scoreRate}%` : ""})`
+              : isPartial
+                ? `풀이 중 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5})`
+                : "";
             return (
               <button
                 type="button"
                 key={dayNumber}
                 className={[
                   "day-grid-btn",
-                  isSelected ? " is-active" : "",
-                  isFirstDay && !isSelected ? " is-today" : "",
-                ].filter(Boolean).join("")}
+                  isSelected ? "is-active" : "",
+                  isCompleted && !isSelected ? "is-completed" : "",
+                  isPartial && !isSelected ? "is-partial" : "",
+                  isFirstDay && !isSelected && !isCompleted && !isPartial ? "is-today" : "",
+                ].filter(Boolean).join(" ")}
                 onClick={() => pickDay(dayNumber)}
+                title={statusLabel ? `${dayNumber}일 · ${statusLabel}` : `${dayNumber}일`}
+                aria-label={statusLabel ? `${dayNumber}일, ${statusLabel}` : `${dayNumber}일`}
               >
-                {dayNumber}일
+                <span>{dayNumber}일</span>
+                {isCompleted && (
+                  <Check size={10} strokeWidth={3} className="day-grid-mark" aria-hidden="true" />
+                )}
+                {isPartial && <span className="day-grid-dot" aria-hidden="true" />}
               </button>
             );
           })}

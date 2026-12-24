@@ -17,6 +17,7 @@ type UseSubmitAnswersOptions = {
   onNotice: (message: string) => void;
   onWrongAnswers: (day: number, notes: Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
   onRankUpdate?: (rank: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } }) => void;
+  onSubmitted?: (day: number) => void;
 };
 
 export function useSubmitAnswers({
@@ -33,6 +34,7 @@ export function useSubmitAnswers({
   onNotice,
   onWrongAnswers,
   onRankUpdate,
+  onSubmitted,
 }: UseSubmitAnswersOptions) {
   const [submitting, setSubmitting] = useState(false);
 
@@ -132,6 +134,7 @@ export function useSubmitAnswers({
       } catch {
         // Server submission remains authoritative if legacy storage is unavailable.
       }
+      onSubmitted?.(day);
 
       setQuestions(questions.map((question) => {
         const answer = answers.find((item) => item.questionId === question.id);

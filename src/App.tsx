@@ -23,6 +23,7 @@ import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
+import { useDayProgress } from "./hooks/useDayProgress";
 import {
   normalizePushIntent,
   useAuctionQuizPush,
@@ -358,6 +359,16 @@ export default function App() {
       setBankSyncing(false);
     }
   }
+  const {
+    days: dayProgressDays,
+    solvedDayCount,
+    completedDayCount,
+    refreshProgress: refreshDayProgress,
+  } = useDayProgress({
+    session,
+    userKey,
+    category: "essential",
+  });
   const { leaderboard, setLeaderboard, myRank, loading: rankLoading } = useLeaderboard({
     enabled: view === "rank",
     session,
@@ -393,6 +404,7 @@ export default function App() {
       });
     },
     onRankUpdate: (rank) => setRankMe(rank),
+    onSubmitted: () => refreshDayProgress(),
   });
   const { resettingUserKey, resetUserActivity } = useResetUserActivity({
     adminToken: effectiveAdminToken,
@@ -725,6 +737,12 @@ export default function App() {
             resetSignal={quizResetSignal}
             focusQuestionId={focusQuestionId}
             focusQuestionSignal={focusQuestionSignal}
+            dayProgress={{
+              days: dayProgressDays,
+              solvedDayCount,
+              completedDayCount,
+            }}
+            onOpenDayPicker={refreshDayProgress}
           />
         )}
       </main>
