@@ -39,7 +39,33 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [kvBusy, setKvBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<AutomationTab>("ai-auto");
+
+  async function handleKvRefresh() {
+    if (!accessToken) return;
+    setKvBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await Promise.allSettled([
+        apiRequest("/api/admin/questions/study-info-auto-config/run-now", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }),
+        apiRequest("/api/admin/glossary/auto-config/run-now", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }),
+      ]);
+      setMessage("최근 문제 학습 용어 및 KV 캐시가 성공적으로 갱신되었습니다.");
+      await loadAll();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "KV 갱신에 실패했습니다.");
+    } finally {
+      setKvBusy(false);
+    }
+  }
 
   const [aiModels, setAiModels] = useState<AiModelOption[]>(FALLBACK_MODELS);
   const [aiAutoConfig, setAiAutoConfig] = useState<AiAutoConfigData>({});
@@ -178,15 +204,26 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     <section className="admin-page">
       <div className="admin-top-bar">
         <h2>자동화 설정</h2>
-        <button
-          type="button"
-          className="auth-button admin-refresh-btn"
-          onClick={() => void loadAll()}
-          disabled={loading}
-        >
-          <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
-          <span>새로고침</span>
-        </button>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button
+            type="button"
+            className="auth-button"
+            onClick={() => void handleKvRefresh()}
+            disabled={kvBusy || loading}
+          >
+            <RefreshCw size={13} className={kvBusy ? "spin" : ""} aria-hidden="true" />
+            <span>{kvBusy ? "KV 갱신 중..." : "KV 갱신"}</span>
+          </button>
+          <button
+            type="button"
+            className="auth-button admin-refresh-btn"
+            onClick={() => void loadAll()}
+            disabled={loading}
+          >
+            <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
+            <span>새로고침</span>
+          </button>
+        </div>
       </div>
 
       {error && <p className="form-feedback is-err">{error}</p>}

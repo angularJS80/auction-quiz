@@ -10,12 +10,14 @@ import {
   KeyRound,
   LoaderCircle,
   Menu,
+  RefreshCw,
   Settings,
   Settings2,
   Tag,
   X,
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
+import { apiRequest } from "../api";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -85,6 +87,9 @@ export function MenuDrawer({
   const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
+  const [kvRefreshing, setKvRefreshing] = useState(false);
+  const [kvMessage, setKvMessage] = useState("");
+  const [kvError, setKvError] = useState("");
 
   useEffect(() => {
     const saved = localStorage.getItem("auction_365_theme_v1") || "default";
@@ -104,6 +109,34 @@ export function MenuDrawer({
     await navigator.clipboard.writeText(session.access_token);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleRefreshKv() {
+    const token = session?.access_token;
+    if (!token) {
+      setKvError("관리자 토큰이 없습니다.");
+      return;
+    }
+    setKvRefreshing(true);
+    setKvMessage("");
+    setKvError("");
+    try {
+      await Promise.allSettled([
+        apiRequest("/api/admin/questions/study-info-auto-config/run-now", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        apiRequest("/api/admin/glossary/auto-config/run-now", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      setKvMessage("최근 문제 학습 용어 및 KV 캐시가 성공적으로 갱신되었습니다.");
+    } catch (caught) {
+      setKvError(caught instanceof Error ? caught.message : "KV 갱신에 실패했습니다.");
+    } finally {
+      setKvRefreshing(false);
+    }
   }
 
   return (
@@ -345,6 +378,15 @@ export function MenuDrawer({
                   </button>
                   <button
                     type="button"
+                    className={`drawer-admin-btn${kvRefreshing ? " is-disabled" : ""}`}
+                    disabled={kvRefreshing}
+                    onClick={() => void handleRefreshKv()}
+                  >
+                    {kvRefreshing ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+                    <span>{kvRefreshing ? "KV 갱신 중..." : "KV 갱신"}</span>
+                  </button>
+                  <button
+                    type="button"
                     className="drawer-admin-btn is-token"
                     onClick={() => void copyToken()}
                   >
@@ -352,6 +394,8 @@ export function MenuDrawer({
                     <span>{copied ? "복사 완료" : "토큰 복사"}</span>
                   </button>
                 </div>
+                {kvMessage && <p className="drawer-fcm-feedback is-ok" style={{ marginTop: "8px" }}>{kvMessage}</p>}
+                {kvError && <p className="drawer-fcm-feedback is-err" style={{ marginTop: "8px" }}>{kvError}</p>}
               </section>
             )}
 
