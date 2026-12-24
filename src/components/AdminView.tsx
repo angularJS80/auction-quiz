@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  Database,
   LoaderCircle,
   Pencil,
   RefreshCw,
@@ -12,6 +13,7 @@ import { apiRequest } from "../api";
 import type { AiModelOption } from "./admin/AiAutoConfigSection";
 import { ShuffleAnswersSection } from "./admin/ShuffleAnswersSection";
 import { AdminVersionSection } from "./admin/AdminVersionSection";
+import { KvCacheSyncSection } from "./admin/KvCacheSyncSection";
 
 type AdminViewProps = { accessToken?: string };
 
@@ -58,7 +60,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
-  const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle" | "version">(null);
+  const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle" | "version" | "kv">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -187,7 +189,7 @@ export function AdminView({ accessToken }: AdminViewProps) {
 
   const hasFilter = Boolean(statsSearch || statsTopic || statsLevelFilter || statsCategoryFilter !== "all");
 
-  function toggleTool(tool: "ai" | "shuffle" | "version") {
+  function toggleTool(tool: "ai" | "shuffle" | "version" | "kv") {
     setActiveTool((current) => (current === tool ? null : tool));
   }
 
@@ -244,6 +246,14 @@ export function AdminView({ accessToken }: AdminViewProps) {
           <Tag size={13} aria-hidden="true" />
           <span>버전 설정</span>
         </button>
+        <button
+          type="button"
+          className={`admin-tool-btn${activeTool === "kv" ? " is-active" : ""}`}
+          onClick={() => toggleTool("kv")}
+        >
+          <Database size={13} aria-hidden="true" />
+          <span>KV 캐시</span>
+        </button>
       </div>
 
       {activeTool === "ai" && (
@@ -282,6 +292,13 @@ export function AdminView({ accessToken }: AdminViewProps) {
         <AdminVersionSection
           accessToken={accessToken}
           onMessage={setAiMessage}
+        />
+      )}
+      {activeTool === "kv" && (
+        <KvCacheSyncSection
+          accessToken={accessToken}
+          onMessage={setAiMessage}
+          onError={setActionError}
         />
       )}
 

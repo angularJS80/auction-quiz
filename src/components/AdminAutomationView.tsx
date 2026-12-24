@@ -6,7 +6,7 @@ import {
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import { apiRequest } from "../api";
+import { apiRequest, formatKvSyncSummary, syncKvCache } from "../api";
 import {
   AiAutoConfigSection,
   type AiAutoConfigData,
@@ -48,20 +48,10 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     setMessage("");
     setError("");
     try {
-      await Promise.allSettled([
-        apiRequest("/api/admin/questions/study-info-auto-config/run-now", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-        apiRequest("/api/admin/glossary/auto-config/run-now", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }),
-      ]);
-      setMessage("최근 문제 학습 용어 및 KV 캐시가 성공적으로 갱신되었습니다.");
-      await loadAll();
+      const result = await syncKvCache(accessToken);
+      setMessage(formatKvSyncSummary(result));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "KV 갱신에 실패했습니다.");
+      setError(caught instanceof Error ? caught.message : "KV 캐시 갱신에 실패했습니다.");
     } finally {
       setKvBusy(false);
     }
@@ -204,7 +194,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     <section className="admin-page">
       <div className="admin-top-bar">
         <h2>자동화 설정</h2>
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className="admin-top-actions">
           <button
             type="button"
             className="auth-button"
@@ -212,7 +202,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
             disabled={kvBusy || loading}
           >
             <RefreshCw size={13} className={kvBusy ? "spin" : ""} aria-hidden="true" />
-            <span>{kvBusy ? "KV 갱신 중..." : "KV 갱신"}</span>
+            <span>{kvBusy ? "KV 적재 중..." : "KV 갱신"}</span>
           </button>
           <button
             type="button"

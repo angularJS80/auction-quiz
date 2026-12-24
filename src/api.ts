@@ -11,3 +11,66 @@ export async function apiRequest<T>(
   }
   return data;
 }
+
+export type KvCacheMeta = {
+  updatedAt?: string;
+  questionsServerUpdatedAt?: string;
+  glossaryServerUpdatedAt?: string;
+  questionsCount?: number;
+  glossaryCount?: number;
+  syncedBy?: string;
+  trigger?: string;
+  bindingName?: string;
+};
+
+export type KvCacheStatusResponse = {
+  ok: boolean;
+  kvBound?: boolean;
+  bindingName?: string;
+  synced?: boolean;
+  keys?: string[];
+  meta?: KvCacheMeta | null;
+  error?: string;
+};
+
+export type KvCacheSyncResponse = {
+  ok: boolean;
+  message?: string;
+  kvBound?: boolean;
+  bindingName?: string;
+  kvPutCount?: number;
+  syncedAt?: string;
+  questionsServerUpdatedAt?: string;
+  glossaryServerUpdatedAt?: string;
+  questionsCount?: number;
+  glossaryCount?: number;
+  syncedBy?: string;
+  trigger?: string;
+  error?: string;
+};
+
+export function getKvCacheStatus(accessToken: string): Promise<KvCacheStatusResponse> {
+  return apiRequest<KvCacheStatusResponse>("/api/admin/cache/status", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function syncKvCache(accessToken: string): Promise<KvCacheSyncResponse> {
+  return apiRequest<KvCacheSyncResponse>("/api/admin/cache/sync-kv", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function formatKvSyncSummary(data: KvCacheSyncResponse): string {
+  const counts: string[] = [];
+  if (typeof data.questionsCount === "number") {
+    counts.push(`문제 ${data.questionsCount.toLocaleString("ko-KR")}건`);
+  }
+  if (typeof data.glossaryCount === "number") {
+    counts.push(`용어 ${data.glossaryCount.toLocaleString("ko-KR")}건`);
+  }
+  const base = data.message || "KV 캐시 적재가 완료되었습니다.";
+  return counts.length > 0 ? `${base} (${counts.join(" · ")})` : base;
+}
+

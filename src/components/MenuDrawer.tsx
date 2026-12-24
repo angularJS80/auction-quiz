@@ -17,7 +17,12 @@ import {
   X,
 } from "lucide-react";
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
-import { apiRequest } from "../api";
+import {
+  formatKvSyncSummary,
+  getKvCacheStatus,
+  syncKvCache,
+  type KvCacheStatusResponse,
+} from "../api";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -88,6 +93,7 @@ export function MenuDrawer({
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
   const [kvRefreshing, setKvRefreshing] = useState(false);
+  const [kvStatus, setKvStatus] = useState<KvCacheStatusResponse | null>(null);
   const [kvMessage, setKvMessage] = useState("");
   const [kvError, setKvError] = useState("");
 
@@ -97,6 +103,21 @@ export function MenuDrawer({
     setTheme(initial);
     document.documentElement.setAttribute("data-theme", initial);
   }, []);
+
+  useEffect(() => {
+    if (!open || !isAdmin || !session?.access_token) return;
+    let active = true;
+    getKvCacheStatus(session.access_token)
+      .then((data) => {
+        if (active) setKvStatus(data);
+      })
+      .catch(() => {
+        // Status preview is best-effort; clicking KV 갱신 surfaces any auth/binding error.
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, isAdmin, session?.access_token]);
 
   function chooseTheme(nextTheme: string) {
     setTheme(nextTheme);
@@ -121,19 +142,27 @@ export function MenuDrawer({
     setKvMessage("");
     setKvError("");
     try {
-      await Promise.allSettled([
-        apiRequest("/api/admin/questions/study-info-auto-config/run-now", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        apiRequest("/api/admin/glossary/auto-config/run-now", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-      setKvMessage("최근 문제 학습 용어 및 KV 캐시가 성공적으로 갱신되었습니다.");
+      const result = await syncKvCache(token);
+      setKvStatus({
+        ok: true,
+        kvBound: result.kvBound ?? true,
+        bindingName: result.bindingName ?? kvStatus?.bindingName,
+        synced: true,
+        keys: kvStatus?.keys ?? ["questions_bundle", "glossary_bundle", "cache_meta"],
+        meta: {
+          updatedAt: result.syncedAt ?? new Date().toISOString(),
+          questionsServerUpdatedAt: result.questionsServerUpdatedAt,
+          glossaryServerUpdatedAt: result.glossaryServerUpdatedAt,
+          questionsCount: result.questionsCount,
+          glossaryCount: result.glossaryCount,
+          syncedBy: result.syncedBy,
+          trigger: result.trigger,
+          bindingName: result.bindingName,
+        },
+      });
+      setKvMessage(formatKvSyncSummary(result));
     } catch (caught) {
-      setKvError(caught instanceof Error ? caught.message : "KV 갱신에 실패했습니다.");
+      setKvError(caught instanceof Error ? caught.message : "KV 캐시 갱신에 실패했습니다.");
     } finally {
       setKvRefreshing(false);
     }
@@ -378,24 +407,33 @@ export function MenuDrawer({
                   </button>
                   <button
                     type="button"
-                    className={`drawer-admin-btn${kvRefreshing ? " is-disabled" : ""}`}
-                    disabled={kvRefreshing}
-                    onClick={() => void handleRefreshKv()}
-                  >
-                    {kvRefreshing ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
-                    <span>{kvRefreshing ? "KV 갱신 중..." : "KV 갱신"}</span>
-                  </button>
-                  <button
-                    type="button"
                     className="drawer-admin-btn is-token"
                     onClick={() => void copyToken()}
                   >
                     {copied ? <Check size={14} aria-hidden="true" /> : <KeyRound size={14} aria-hidden="true" />}
                     <span>{copied ? "복사 완료" : "토큰 복사"}</span>
                   </button>
+                  <button
+                    type="button"
+                    className="drawer-admin-btn is-span-full"
+                    disabled={kvRefreshing}
+                    onClick={() => void handleRefreshKv()}
+                  >
+                    {kvRefreshing ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+                    <span>{kvRefreshing ? "KV 캐시 적재 중..." : "KV 캐시 갱신"}</span>
+                  </button>
                 </div>
-                {kvMessage && <p className="drawer-fcm-feedback is-ok" style={{ marginTop: "8px" }}>{kvMessage}</p>}
-                {kvError && <p className="drawer-fcm-feedback is-err" style={{ marginTop: "8px" }}>{kvError}</p>}
+                {kvStatus && (
+                  <p className="drawer-kv-meta">
+                    {kvStatus.kvBound === false
+                      ? "KV 미연결"
+                      : kvStatus.meta?.updatedAt
+                        ? `최근 적재: ${new Date(kvStatus.meta.updatedAt).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })} · 문제 ${Number(kvStatus.meta.questionsCount ?? 0).toLocaleString("ko-KR")} / 용어 ${Number(kvStatus.meta.glossaryCount ?? 0).toLocaleString("ko-KR")}`
+                        : "KV 연결됨 · 아직 적재 기록 없음"}
+                  </p>
+                )}
+                {kvMessage && <p className="drawer-fcm-feedback is-ok drawer-kv-feedback">{kvMessage}</p>}
+                {kvError && <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{kvError}</p>}
               </section>
             )}
 

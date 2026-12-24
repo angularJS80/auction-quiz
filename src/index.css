@@ -2318,6 +2318,26 @@ html.android-wv {
   background: rgba(245, 158, 11, 0.22);
 }
 
+.drawer-admin-btn.is-span-full {
+  grid-column: 1 / -1;
+}
+
+.drawer-admin-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.drawer-kv-meta {
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.drawer-kv-feedback {
+  margin-top: 8px;
+}
+
 .drawer-fcm-status {
   padding: 2px 7px;
   border-radius: 999px;
@@ -3384,6 +3404,19 @@ html.android-wv {
   gap: 8px;
   font-size: 0.74rem;
   color: var(--muted);
+}
+
+.admin-top-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-kv-keys {
+  margin: 0;
+  font-size: 0.73rem;
+  color: var(--muted);
+  word-break: break-word;
 }
 
 .admin-checkbox-row {
