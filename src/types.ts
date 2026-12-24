@@ -31,6 +31,8 @@ export type LeaderboardUser = {
   position: number;
   userKey: string;
   displayName?: string;
+  provider?: string | null;
+  isAnonymous?: boolean;
   totalPoints?: number;
   tier?: {
     key?: string;

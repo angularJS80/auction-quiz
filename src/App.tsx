@@ -6,12 +6,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import {
+  clearPendingGuestUserKey,
   getAnonymousUserKey,
   getGuestNickname,
+  getPendingGuestUserKey,
   getSavedGuestNickname,
   isAdminSession,
   isAnonymousSession,
   isGuestNicknameConfirmed,
+  setPendingGuestUserKey,
 } from "./auth";
 import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
@@ -24,7 +27,7 @@ import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
 import { GuestNicknameModal } from "./components/GuestNicknameModal";
-import { apiRequest } from "./api";
+import { apiRequest, mergeGuestAccount } from "./api";
 import { useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -176,6 +179,44 @@ export default function App() {
       setNeedsNickname(false);
     });
   }, [session?.access_token, session?.user.user_metadata?.nickname]);
+
+  useEffect(() => {
+    if (!session?.access_token) return;
+    if (isAnonymousSession(session)) {
+      setPendingGuestUserKey(session.user.id);
+      return;
+    }
+    const pendingKey = getPendingGuestUserKey();
+    if (!pendingKey || pendingKey === session.user.id) {
+      if (pendingKey === session.user.id) clearPendingGuestUserKey();
+      return;
+    }
+    let active = true;
+    mergeGuestAccount(session.access_token, pendingKey)
+      .then((res) => {
+        clearPendingGuestUserKey();
+        if (!active) return;
+        const m = res.merged;
+        const hasMergedData = Boolean(
+          m && ((m.submissions ?? 0) > 0 || (m.favorites ?? 0) > 0 || (m.comments ?? 0) > 0 || m.rank),
+        );
+        if (hasMergedData) {
+          setNotice("이전 게스트 학습 기록이 로그인 계정으로 병합되었습니다.");
+          if (m?.transferredNickname) {
+            setProfileNickname(m.transferredNickname);
+            setNeedsNickname(false);
+          }
+          refreshDayProgress();
+        }
+      })
+      .catch(() => {
+        // Clear to avoid retry loops if the previous key is not mergeable (e.g. permanent/admin account).
+        clearPendingGuestUserKey();
+      });
+    return () => {
+      active = false;
+    };
+  }, [session?.access_token, session?.user.id]);
 
   async function toggleFavorite(questionId: string) {
     const shouldFavorite = !favoriteIds.includes(questionId);
@@ -396,6 +437,7 @@ export default function App() {
     category,
     difficulty,
     userKey,
+    nickname: effectiveGuestNickname,
     session,
     setQuestions,
     setSelectedIndexes,
@@ -420,7 +462,7 @@ export default function App() {
     onRankUpdate: (rank) => setRankMe(rank),
     onSubmitted: () => refreshDayProgress(),
   });
-  const { resettingUserKey, resetUserActivity } = useResetUserActivity({
+  const { resettingUserKey, resetUserActivity, deletingUserKey, deleteUser } = useResetUserActivity({
     adminToken: effectiveAdminToken,
     setLeaderboard,
     onError: setError,
@@ -723,7 +765,9 @@ export default function App() {
             isAdmin={isAdmin}
             currentUserId={session?.user.id}
             resettingUserKey={resettingUserKey}
-            onResetUser={(userKey) => void resetUserActivity(userKey)}
+            deletingUserKey={deletingUserKey}
+            onResetUser={(targetUserKey) => void resetUserActivity(targetUserKey)}
+            onDeleteUser={(targetUserKey) => void deleteUser(targetUserKey)}
             rules={rankRules}
             myRank={myRank}
           />
@@ -809,6 +853,8 @@ export default function App() {
             if (anonymousAuthActive) {
               setProfileNickname(nickname);
               setNeedsNickname(false);
+            } else {
+              setPendingGuestUserKey(anonymousUserKey);
             }
           }}
           onOpenLogin={() => {

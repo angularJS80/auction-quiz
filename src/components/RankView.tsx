@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, LoaderCircle, RotateCcw, Shield, Trophy } from "lucide-react";
+import { ChevronDown, LoaderCircle, RotateCcw, Shield, Trash2, Trophy } from "lucide-react";
 import type { LeaderboardUser } from "../types";
 
 type RankViewProps = {
@@ -8,9 +8,19 @@ type RankViewProps = {
   isAdmin: boolean;
   currentUserId?: string;
   resettingUserKey: string;
+  deletingUserKey: string;
   onResetUser: (userKey: string) => void;
+  onDeleteUser: (userKey: string) => void;
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
+};
+
+const PROVIDER_LABELS: Record<string, string> = {
+  anonymous: "익명",
+  google: "Google",
+  kakao: "카카오",
+  github: "GitHub",
+  email: "이메일",
 };
 
 export function RankView({
@@ -19,11 +29,13 @@ export function RankView({
   isAdmin,
   currentUserId,
   resettingUserKey,
+  deletingUserKey,
   onResetUser,
+  onDeleteUser,
   rules,
   myRank,
 }: RankViewProps) {
-  const [confirmUserKey, setConfirmUserKey] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete" } | null>(null);
 
   return (
     <section className="rank-page">
@@ -117,54 +129,82 @@ export function RankView({
             const pos = user.position ?? 0;
             const posClass = pos === 1 ? " is-gold" : pos === 2 ? " is-silver" : pos === 3 ? " is-bronze" : "";
             const isSelf = user.userKey === currentUserId;
+            const isAnon = user.isAnonymous === true || user.provider === "anonymous";
+            const providerText = user.provider ? (PROVIDER_LABELS[user.provider] || user.provider) : "";
+            const isResetting = resettingUserKey === user.userKey;
+            const isDeleting = deletingUserKey === user.userKey;
+            const isBusy = isResetting || isDeleting;
+            const activeConfirm = confirmAction?.userKey === user.userKey ? confirmAction.kind : null;
             return (
               <article className={`rank-row${isSelf ? " is-self" : ""}`} key={user.userKey}>
                 <div className="rank-row-top">
                   <strong className={`rank-position${posClass}`}>{user.position ?? "-"}</strong>
                   <div className="rank-user">
                     <strong>
-                      {user.displayName || user.userKey}
+                      <span className="rank-user-name">{user.displayName || user.userKey}</span>
+                      {isAnon && <span className="rank-anon-badge">익명</span>}
                       {isSelf && <span className="rank-self-badge">나</span>}
                     </strong>
-                    <span>{user.tier?.label || user.tier?.key || "티어 없음"}</span>
+                    <span>
+                      {user.tier?.label || user.tier?.key || "티어 없음"}
+                      {isAdmin && providerText && !isAnon ? ` · ${providerText}` : ""}
+                    </span>
                   </div>
                   {isAdmin && !isSelf && (
-                    confirmUserKey === user.userKey ? (
+                    activeConfirm ? (
                       <span className="inline-confirm">
                         <button
                           type="button"
                           className="danger-btn"
                           onClick={() => {
-                            setConfirmUserKey(null);
-                            onResetUser(user.userKey);
+                            const kind = activeConfirm;
+                            setConfirmAction(null);
+                            if (kind === "delete") onDeleteUser(user.userKey);
+                            else onResetUser(user.userKey);
                           }}
-                          disabled={resettingUserKey === user.userKey}
+                          disabled={isBusy}
                         >
-                          초기화 확인
+                          {activeConfirm === "delete" ? "삭제 확인" : "초기화 확인"}
                         </button>
                         <button
                           type="button"
                           className="auth-button"
-                          onClick={() => setConfirmUserKey(null)}
+                          onClick={() => setConfirmAction(null)}
                         >
                           취소
                         </button>
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        className="reset-user"
-                        onClick={() => setConfirmUserKey(user.userKey)}
-                        disabled={resettingUserKey === user.userKey}
-                        title="이 사용자의 활동 초기화"
-                      >
-                        {resettingUserKey === user.userKey ? (
-                          <LoaderCircle className="spin" size={13} aria-hidden="true" />
-                        ) : (
-                          <RotateCcw size={13} aria-hidden="true" />
-                        )}
-                        <span>초기화</span>
-                      </button>
+                      <div className="rank-row-actions">
+                        <button
+                          type="button"
+                          className="reset-user"
+                          onClick={() => setConfirmAction({ userKey: user.userKey, kind: "reset" })}
+                          disabled={isBusy}
+                          title="활동만 초기화 (닉네임·알림 유지)"
+                        >
+                          {isResetting ? (
+                            <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                          ) : (
+                            <RotateCcw size={13} aria-hidden="true" />
+                          )}
+                          <span>초기화</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="delete-user"
+                          onClick={() => setConfirmAction({ userKey: user.userKey, kind: "delete" })}
+                          disabled={isBusy}
+                          title="프로필·닉네임·활동·알림 전체 제거"
+                        >
+                          {isDeleting ? (
+                            <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={13} aria-hidden="true" />
+                          )}
+                          <span>제거</span>
+                        </button>
+                      </div>
                     )
                   )}
                 </div>

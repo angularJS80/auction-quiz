@@ -126,4 +126,60 @@ export function getQuizDaysProgress(options: {
   );
 }
 
+export type AdminDeleteUserResponse = {
+  ok: boolean;
+  deleted?: boolean;
+  userKey?: string;
+  deletedCount?: number;
+  deletedByTable?: Record<string, number>;
+  supabaseAccountDeleted?: boolean;
+  message?: string;
+  error?: string;
+};
+
+export function deleteUserByAdmin(
+  adminToken: string,
+  userKey: string,
+): Promise<AdminDeleteUserResponse> {
+  return apiRequest<AdminDeleteUserResponse>("/api/admin/users/delete", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({ userKey }),
+  });
+}
+
+export type MergeGuestResponse = {
+  ok: boolean;
+  fromUserKey?: string;
+  toUserKey?: string;
+  merged?: {
+    submissions?: number;
+    favorites?: number;
+    reactions?: number;
+    comments?: number;
+    rank?: boolean;
+    dailyProgressDays?: number;
+    transferredNickname?: string | null;
+  };
+  error?: string;
+  message?: string;
+};
+
+export function mergeGuestAccount(
+  accessToken: string,
+  fromUserKey: string,
+): Promise<MergeGuestResponse> {
+  return apiRequest<MergeGuestResponse>("/api/account/merge-guest", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ fromUserKey }),
+  });
+}
+
 

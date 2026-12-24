@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
 const GUEST_NICKNAME_KEY = "auction_quiz_guest_nickname_v1";
 const GUEST_NICK_CONFIRMED_KEY = "auction_quiz_guest_nick_confirmed_v1";
+const PENDING_GUEST_KEY = "auction_quiz_pending_guest_key_v1";
 
 export function parseJwtPayload(token?: string) {
   if (!token) return null;
@@ -86,6 +87,32 @@ export function isGuestNicknameConfirmed() {
     return localStorage.getItem(GUEST_NICK_CONFIRMED_KEY) === "true";
   } catch {
     return false;
+  }
+}
+
+export function getPendingGuestUserKey() {
+  try {
+    return (localStorage.getItem(PENDING_GUEST_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function setPendingGuestUserKey(userKey: string) {
+  const trimmed = userKey.trim();
+  if (!trimmed) return;
+  try {
+    localStorage.setItem(PENDING_GUEST_KEY, trimmed);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function clearPendingGuestUserKey() {
+  try {
+    localStorage.removeItem(PENDING_GUEST_KEY);
+  } catch {
+    // Ignore storage errors.
   }
 }
 

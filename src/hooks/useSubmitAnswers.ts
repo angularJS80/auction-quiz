@@ -10,6 +10,7 @@ type UseSubmitAnswersOptions = {
   category: "essential" | "anyone" | "favorites";
   difficulty: "rank" | "all" | "하" | "중" | "상";
   userKey: string;
+  nickname?: string;
   session: Session | null;
   setQuestions: (questions: QuizQuestion[]) => void;
   setSelectedIndexes: (indexes: Record<string, number>) => void;
@@ -27,6 +28,7 @@ export function useSubmitAnswers({
   category,
   difficulty,
   userKey,
+  nickname,
   session,
   setQuestions,
   setSelectedIndexes,
@@ -99,8 +101,9 @@ export function useSubmitAnswers({
         headers,
         body: JSON.stringify({
           userKey,
+          ...(!session?.access_token && nickname ? { nickname } : {}),
           day,
-            category: category === "favorites" ? "all" : category,
+          category: category === "favorites" ? "all" : category,
           source: "web",
           answers,
         }),

@@ -3061,6 +3061,26 @@ html.android-wv {
   color: var(--text-strong);
 }
 
+.rank-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.rank-anon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .rank-self-badge {
   display: inline-flex;
   align-items: center;
@@ -3111,20 +3131,43 @@ html.android-wv {
   color: var(--muted);
 }
 
-.reset-user {
+.rank-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.reset-user,
+.delete-user {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-height: 28px;
   padding: 0 9px;
   border-radius: 8px;
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  background: var(--bad-bg);
-  color: var(--bad-text);
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.reset-user {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+}
+
+.delete-user {
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.reset-user:disabled,
+.delete-user:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 /* Create Question View */
