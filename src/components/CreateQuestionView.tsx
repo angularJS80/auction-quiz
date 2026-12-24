@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { apiRequest } from "../api";
+import type { QuizQuestion } from "../types";
 
 type CreateQuestionViewProps = {
   userKey: string;
   accessToken?: string;
-  onCreated?: () => void;
+  onCreated?: (question?: QuizQuestion) => void;
 };
 
 export function CreateQuestionView({
@@ -61,7 +62,7 @@ export function CreateQuestionView({
         explain: explain.trim(),
       };
       if (studyInfo.trim()) payload.studyInfo = studyInfo.trim();
-      const data = await apiRequest<{ question?: { no?: number }; total?: number }>("/api/questions", {
+      const data = await apiRequest<{ question?: QuizQuestion; total?: number }>("/api/questions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -76,7 +77,7 @@ export function CreateQuestionView({
       setAnswer(0);
       setExplain("");
       setStudyInfo("");
-      onCreated?.();
+      onCreated?.(data.question);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "문제 등록에 실패했습니다.");
     } finally {

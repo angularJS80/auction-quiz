@@ -19,7 +19,7 @@ React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로
 - 이메일·비밀번호 기반 **로그인 / 회원가입 / 비밀번호 재설정 / 로그아웃**을 지원하며, 로그인 상태에서는 `userKey`(`sb_<user_id>`)로 퀴즈 답안 제출 및 누구나 문제 등록이 연결됩니다.
 - Supabase 프로젝트에서 이메일 인증(`Confirm email`)이 켜져 있는 경우, 가입 후 메일함의 인증 링크를 클릭하면 로그인할 수 있습니다. (배포 도메인 및 미리보기 URL을 Supabase Dashboard → Authentication → URL Configuration의 Redirect URLs에 등록해 두면 인증 후 해당 페이지로 바로 돌아옵니다.)
 
-## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.46.0)
+## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.47.0)
 
 프론트엔드 작업 시 아래 공식 API 문서 및 명세서를 기준으로 연동 상태를 확인합니다.
 
@@ -30,58 +30,63 @@ React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로
 
 ---
 
-### 🚀 주요 변경사항: Cloudflare KV 캐시 번들 동기화 (v1.46.0)
+### 🚀 주요 변경사항: 경량 메타 · ETag/304 · 증분 번들 동기화 (v1.47.0)
 
-D1 전체 문제와 용어 사전을 Cloudflare KV 네임스페이스(`CACHE_KV` 등 자동 감지)에 일괄 적재·상태 조회하는 관리자 전용 API가 추가되었습니다.
-- **KV 적재 키**: `questions_bundle`, `glossary_bundle`, `cache_meta`
-- **미등록 용어 AI 자동 생성**: 사용자가 용어를 검색하거나 문제 풀이 시 미등록 용어인 경우 Gemini AI를 통해 생성되어 D1 DB에 저장(`generated: true`)됩니다.
+D1·KV 읽기를 최소화하기 위한 4가지 캐싱 구조가 반영되었으며 프론트엔드 IndexedDB 동기화(`src/utils/questionBank.ts`)에 연동 완료되었습니다.
+- **공개 경량 메타 (`GET /api/cache/meta`)**: D1 읽기 없이 `cache_meta`(인메모리 60초 TTL)의 `version`, `serverUpdatedAt`, `questionsServerUpdatedAt`, `glossaryServerUpdatedAt`, `lastDeletedAt`, `questionsCount`, `glossaryCount`, `etag` 반환 (`ETag`/`If-None-Match` → `304`).
+- **경량 공용 번들 (`GET /api/questions/bundle`)**: 사용자별 제출 필드(`isSubmitted`, `selectedOption*`, `submittedAt`, `submissionIsCorrect`)를 제외한 순수 문항 번들 제공. `If-None-Match` 일치 시 `304 Not Modified` 즉시 반환.
+- **증분 동기화 (`?sinceUpdatedAt=<ISO>`)**: 변경·추가된 문항과 `deletedIds`(`questions_deleted_log`)만 반환하며, 변경이 없으면 `noChanges: true`로 대용량 KV 읽기를 생략합니다.
+- **CORS 헤더**: `Access-Control-Allow-Headers`에 `If-None-Match`, `Access-Control-Expose-Headers: ETag` 지원.
+- **일관된 버전 갱신**: 문항 추가·수정·삭제·시드·리셋·보기 섞기·AI 출제·학습 정보 생성 및 `POST /api/admin/cache/sync-kv` 시 `questionsServerUpdatedAt`, `version`, `etag`, `questions_deleted_log` 자동 갱신.
 
 ---
 
-### 주요 엔드포인트 상세 (v1.46.0 기준)
+### 주요 엔드포인트 상세 (v1.47.0 기준)
 
 1. **`GET /health`** — 서비스 상태 확인
    - 응답 `200`: `{ "ok": true, "service": "auction-quiz-api" }`
 
-2. **`GET /api/db/questions`** — 퀴즈 문제은행 조회 (D1 SQLite DB 기반)
-   - 선택 쿼리 파라미터:
-     - `category` (`all` | `essential` | `anyone`, 기본 `all`): 전체 / 필수 문제 / 누구나 문제 필터링
-     - `day` (`1`~`365`): 지정 시 해당 일차 순환 문항만 슬라이스 반환
-     - `limit` (정수, 기본 `5`): 반환 문항 수 제한
-     - `includeStats` (`true` 전달 시 각 문항별 `stats` 포함, `&source=all|web|android`)
+2. **`GET /api/cache/meta`** — 공개 경량 캐시 메타 조회 (`ETag`/`If-None-Match` → `304`)
 
-3. **`GET /api/questions/{id}`** — 단건 문제 조회 (푸시 알림 딥링크 최적화)
+3. **`GET /api/questions/bundle`** — 경량 공용 문제 번들 및 증분 동기화 (`?sinceUpdatedAt=<ISO>`, `ETag`/`If-None-Match` → `304`)
 
-4. **`POST /api/questions`** — 사용자 **누구나 문제** 등록 (별도 인증 불필요)
-   - 서버에서 `category: "anyone"` 고정 부여 및 저장 (`201`)
+4. **`GET /api/db/questions`** — 퀴즈 문제은행 조회 (비인증 `?category=all` 응답 `ETag`/`Cache-Control` 지원)
 
-5. **`POST /api/questions/{id}/study-info`** — 문항별 학습하기 정보(`studyInfo`) 즉시 AI 생성 및 조회
+5. **`GET /api/questions/{id}`** — 단건 문제 조회 (푸시 알림 딥링크 최적화)
 
-6. **용어 사전 엔드포인트 (`/api/glossary*`)**
-   - **`GET /api/glossary`**: 경매·법률 용어 사전 목록 조회 또는 용어 단건 검색 (미등록 시 AI 자동 생성 및 D1 저장)
-   - **`POST /api/glossary/lookup`**: 용어 사전 단건 조회 및 미등록 시 AI 생성·저장 (`cached: true` / `generated: true`)
-   - **`GET /api/glossary/{term}`**: 경로 파라미터 기반 용어 사전 단건 조회
+6. **`POST /api/questions`** — 사용자 **누구나 문제** 등록 (별도 인증 불필요)
 
-7. **`POST /api/submit`** — 퀴즈 답안 제출 저장 (Cloudflare D1 `submissions` 테이블)
-   - 요청 형식 (`application/json`): `userKey`, `questionId`, `selectedOption`, `isCorrect`, `source` (`web` | `android`)
+7. **`POST /api/questions/{id}/study-info`** — 문항별 학습하기 정보(`studyInfo`) 즉시 AI 생성 및 조회
 
-8. **랭킹 및 진행도 (`/api/rank/*`, `/api/quiz/days/progress`)**
-   - 전체 랭킹, 내 티어/연속 학습일, 일차별 풀이 진행도 조회
+8. **용어 사전 엔드포인트 (`/api/glossary*`)**
+   - `GET /api/glossary`, `POST /api/glossary/lookup`, `GET /api/glossary/{term}`
 
-9. **관리자용 엔드포인트 (`/api/admin/*`, `Authorization: Bearer <Supabase JWT>` 필수)**
-   - **`GET /api/admin/cache/status`**: Cloudflare KV 캐시 바인딩 연결 여부(`kvBound`, `bindingName`) 및 마지막 적재 메타(`cache_meta`: 시각, 문제/용어 건수, 실행자) 조회 (D1 읽기 없음)
-   - **`POST /api/admin/cache/sync-kv`**: D1 전체 문제·용어 사전(200건 단위 자동 페이지네이션)을 KV(`questions_bundle`, `glossary_bundle`, `cache_meta`)에 수동 적재 (`401`/`403`/`500`/`503`)
-   - `GET /api/admin/questions/stats`: 답변 선택 통계 조회
-   - `GET /api/admin/schema-status`: D1 `questions` 테이블 상태 확인
-   - `POST /api/admin/init-questions`: 테이블 생성 및 시드 적재
-   - `POST /api/admin/questions/ai-generate`: Gemini AI 퀴즈 자동 생성
-   - `POST /api/admin/questions/shuffle-answers`: 정답 번호 섞기
-   - `GET/PUT/PATCH /api/admin/questions/ai-auto-config`, `.../run-now`: 문제 자동등록 스케줄러
-   - `GET/PUT/PATCH /api/admin/questions/study-info-auto-config`, `.../run-now`: 학습정보 자동생성 스케줄러
-   - `GET/PUT/PATCH /api/admin/glossary/auto-config`, `.../run-now`: 용어수집·해설 자동화 스케줄러
-   - `GET/POST /api/admin/glossary` / `POST /api/admin/glossary/extract-from-questions`: 용어 사전 관리 및 문제별 용어 추출
+9. **`POST /api/submit` / `POST /api/grade`** — 답안 제출 및 채점 (단일 진실 공급원)
 
-10. **`GET /api/openapi.json`** — OpenAPI 3.1.0 JSON 명세서 조회
+10. **랭킹 및 진행도 (`/api/rank/*`, `/api/quiz/days/progress`)**
+
+11. **관리자용 엔드포인트 (`/api/admin/*`, `Authorization: Bearer <Supabase JWT>` 필수)**
+    - **`GET /api/admin/cache/status`**: KV 바인딩 연결 여부 및 `cache_meta`(`version`, `etag`, `lastDeletedAt`, 적재 건수, 실행자) 조회
+    - **`POST /api/admin/cache/sync-kv`**: D1 전체 문제(제출 필드 제외)·용어 사전을 KV(`questions_bundle`, `glossary_bundle`, `cache_meta`)에 수동 적재 (`401`/`403`/`500`/`503`)
+    - `GET /api/admin/questions/stats`, `GET /api/admin/schema-status`, `POST /api/admin/init-questions`, `POST /api/admin/questions/ai-generate`, `POST /api/admin/questions/shuffle-answers`
+    - `GET/PUT/PATCH /api/admin/questions/ai-auto-config`, `.../run-now`
+    - `GET/PUT/PATCH /api/admin/questions/study-info-auto-config`, `.../run-now`
+    - `GET/PUT/PATCH /api/admin/glossary/auto-config`, `.../run-now`
+    - `GET/POST /api/admin/glossary`, `POST /api/admin/glossary/extract-from-questions`
+
+12. **`GET /api/openapi.json`** — OpenAPI 3.1.0 JSON 명세서 조회
+
+---
+
+## 프론트엔드 로컬 우선(Local-First) 동기화 흐름
+
+1. **조회**: IndexedDB(`auction_quiz_local_bank_v1`)에서 1차 조회하고, 비어 있거나 누락된 문항(신규 관심 문제·`누구나 문제`·푸시 문항)만 백엔드(`/api/db/questions`, `/api/questions/{id}`)로 폴백해 로컬에 병합합니다.
+2. **동기화 (일 1회 KST 자동 + 메뉴 `문제 업데이트` 수동)**:
+   - 1단계: `GET /api/cache/meta` (`If-None-Match` → `304` 또는 `serverUpdatedAt` 동일 시 종료)
+   - 2단계: `GET /api/questions/bundle?sinceUpdatedAt=<ISO>` (변경분 병합 + `deletedIds` 삭제, `noChanges: true` 시 생략)
+   - 3단계: 최초/전체 동기화 시 `GET /api/questions/bundle` (`If-None-Match` → `304`)
+
+
 
 
 

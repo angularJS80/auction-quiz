@@ -13,9 +13,13 @@ export async function apiRequest<T>(
 }
 
 export type KvCacheMeta = {
+  version?: string | null;
+  etag?: string | null;
   updatedAt?: string;
-  questionsServerUpdatedAt?: string;
-  glossaryServerUpdatedAt?: string;
+  serverUpdatedAt?: string | null;
+  questionsServerUpdatedAt?: string | null;
+  glossaryServerUpdatedAt?: string | null;
+  lastDeletedAt?: string | null;
   questionsCount?: number;
   glossaryCount?: number;
   syncedBy?: string;
@@ -39,9 +43,13 @@ export type KvCacheSyncResponse = {
   kvBound?: boolean;
   bindingName?: string;
   kvPutCount?: number;
+  version?: string | null;
+  etag?: string | null;
   syncedAt?: string;
-  questionsServerUpdatedAt?: string;
-  glossaryServerUpdatedAt?: string;
+  serverUpdatedAt?: string | null;
+  questionsServerUpdatedAt?: string | null;
+  glossaryServerUpdatedAt?: string | null;
+  lastDeletedAt?: string | null;
   questionsCount?: number;
   glossaryCount?: number;
   syncedBy?: string;

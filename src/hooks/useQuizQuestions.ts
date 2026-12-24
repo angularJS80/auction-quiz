@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 import type { QuizQuestion } from "../types";
+import {
+  getLocalQuestions,
+  selectLocalQuestions,
+  upsertLocalQuestions,
+} from "../utils/questionBank";
 
 type QuestionsResponse = {
   ok: boolean;
@@ -29,6 +34,43 @@ type UseQuizQuestionsOptions = {
   reloadKey: number;
 };
 
+function applyLocalSubmissionState(
+  list: QuizQuestion[],
+  day: number,
+  isFav: boolean,
+): QuizQuestion[] {
+  try {
+    const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
+    const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+    const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
+    return list.map((question, index) => {
+      const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
+      const legacyKey = `${day}_${index}`;
+      const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
+      const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
+      const pendingSelected = answers?.[storageKey] ?? answers?.[legacyKey];
+      if (!isGraded) {
+        if (typeof pendingSelected !== "number") return question;
+        return {
+          ...question,
+          selectedOptionIndex: pendingSelected,
+          selectedOption: question.options[pendingSelected],
+        };
+      }
+      if (typeof selected !== "number") return question;
+      return {
+        ...question,
+        isSubmitted: true,
+        selectedOptionIndex: selected,
+        selectedOption: question.options[selected],
+        submissionIsCorrect: question.answer === selected,
+      };
+    });
+  } catch {
+    return list;
+  }
+}
+
 export function useQuizQuestions({
   day,
   category,
@@ -47,6 +89,7 @@ export function useQuizQuestions({
     message: "",
     allSolved: false,
   });
+  const [dataSource, setDataSource] = useState<"local" | "backend" | null>(null);
   const favoriteIdsRef = useRef<string[]>(favoriteIds);
   favoriteIdsRef.current = favoriteIds;
 
@@ -59,10 +102,39 @@ export function useQuizQuestions({
       onError("");
       setServerMeta({ message: "", allSolved: false });
 
+      const isFav = category === "favorites";
+
+      // 1) Local-first lookup from IndexedDB
+      const localBank = await getLocalQuestions();
+      if (controller.signal.aborted) return;
+
+      if (localBank.length > 0) {
+        const localSelection = selectLocalQuestions(localBank, {
+          day,
+          category,
+          difficulty,
+          favoriteIds: favoriteIdsRef.current,
+          limit: 5,
+        });
+
+        const canServeLocally = isFav
+          ? favoriteIdsRef.current.length === 0 || localSelection.missingFavoriteIds.length === 0
+          : localSelection.poolSize > 0 && localSelection.questions.length > 0;
+
+        if (canServeLocally) {
+          setRankDifficulty(undefined);
+          setServerMeta({ message: "", allSolved: false });
+          setDataSource("local");
+          setQuestions(applyLocalSubmissionState(localSelection.questions, day, isFav));
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 2) Fallback to backend when local cache is empty or missing requested items
       const headers: HeadersInit = {};
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-      const isFav = category === "favorites";
       const params = new URLSearchParams({
         category: isFav ? "all" : category,
       });
@@ -93,43 +165,20 @@ export function useQuizQuestions({
           throw new Error(data.error || "문제를 불러오지 못했습니다.");
         }
         const loadedQuestions = data.questions ?? [];
+        if (loadedQuestions.length > 0) {
+          void upsertLocalQuestions(loadedQuestions);
+        }
         setRankDifficulty(isFav ? undefined : data.rankDifficulty);
         setServerMeta({
           message: typeof data.message === "string" ? data.message : "",
           allSolved: Boolean(data.allSolved),
         });
+        setDataSource("backend");
         const favSet = new Set(favoriteIdsRef.current.map(String));
-        let compatibleQuestions = isFav
+        const compatibleQuestions = isFav
           ? loadedQuestions.filter((question) => favSet.has(String(question.id)))
           : loadedQuestions;
-
-        try {
-          const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
-          const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
-          const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
-          compatibleQuestions = compatibleQuestions.map((question, index) => {
-            const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
-            const legacyKey = `${day}_${index}`;
-            const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
-            const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
-            const pendingSelected = answers?.[storageKey] ?? answers?.[legacyKey];
-            if (!isGraded) {
-              if (typeof pendingSelected !== "number") return question;
-              return { ...question, selectedOptionIndex: pendingSelected, selectedOption: question.options[pendingSelected] };
-            }
-            if (typeof selected !== "number") return question;
-            return {
-              ...question,
-              isSubmitted: true,
-              selectedOptionIndex: selected,
-              selectedOption: question.options[selected],
-              submissionIsCorrect: question.answer === selected,
-            };
-          });
-        } catch {
-          // Keep server submission state if legacy local records are unavailable.
-        }
-        setQuestions(compatibleQuestions);
+        setQuestions(applyLocalSubmissionState(compatibleQuestions, day, isFav));
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         const message = caught instanceof Error ? caught.message : "문제를 불러오지 못했습니다.";
@@ -144,5 +193,6 @@ export function useQuizQuestions({
     return () => controller.abort();
   }, [category, day, difficulty, onError, onStart, reloadKey, session?.access_token, userKey]);
 
-  return { questions, setQuestions, loading, rankDifficulty, serverMeta };
+  return { questions, setQuestions, loading, rankDifficulty, serverMeta, dataSource };
 }
+

@@ -28,6 +28,15 @@ import {
   useAuctionQuizPush,
   type NormalizedPushIntent,
 } from "./hooks/useAuctionQuizPush";
+import {
+  findLocalQuestion,
+  getBankMeta,
+  getLocalQuestionCount,
+  needsDailySync,
+  syncQuestionBank,
+  upsertLocalQuestions,
+  type QuestionBankMeta,
+} from "./utils/questionBank";
 import type {
   QuizQuestion,
 } from "./types";
@@ -46,8 +55,13 @@ export default function App() {
     return saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상" ? saved : "rank";
   });
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
-  const [quizReloadKey] = useState(0);
+  const [quizReloadKey, setQuizReloadKey] = useState(0);
   const [quizResetSignal, setQuizResetSignal] = useState(0);
+  const [bankMeta, setBankMeta] = useState<QuestionBankMeta | null>(() => getBankMeta());
+  const [bankSyncing, setBankSyncing] = useState(false);
+  const [bankSyncMessage, setBankSyncMessage] = useState("");
+  const [bankSyncError, setBankSyncError] = useState("");
+  const questionsCountRef = useRef(0);
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
   const [rankMe, setRankMe] = useState<{
     totalPoints?: number;
@@ -268,6 +282,82 @@ export default function App() {
     onError: setError,
     onStart: onQuizLoadStart,
   });
+  questionsCountRef.current = questions.length;
+
+  useEffect(() => {
+    let active = true;
+    async function runDailyAutoSync() {
+      const currentMeta = getBankMeta();
+      const localCount = await getLocalQuestionCount();
+      if (!active) return;
+      if (currentMeta) setBankMeta(currentMeta);
+      if (!needsDailySync(currentMeta) && localCount > 0) return;
+
+      setBankSyncing(true);
+      setBankSyncError("");
+      try {
+        const result = await syncQuestionBank();
+        if (!active) return;
+        setBankMeta(result.meta);
+        const totalText = result.meta.total.toLocaleString("ko-KR");
+        if (result.status === "unchanged") {
+          setBankSyncMessage(`최신 상태입니다 (${totalText}문항)`);
+          if (questionsCountRef.current === 0) {
+            setQuizReloadKey((current) => current + 1);
+          }
+        } else if (result.status === "incremental") {
+          const summary = `수정·추가 ${result.updatedCount}건 · 삭제 ${result.deletedCount}건`;
+          setBankSyncMessage(`자동 동기화 완료 (${summary})`);
+          if (questionsCountRef.current === 0) {
+            setQuizReloadKey((current) => current + 1);
+          } else {
+            setNotice(`문제은행 변경분이 반영되었습니다 (${summary})`);
+          }
+        } else {
+          setBankSyncMessage(`자동 동기화 완료 (${totalText}문항)`);
+          if (questionsCountRef.current === 0) {
+            setQuizReloadKey((current) => current + 1);
+          } else {
+            setNotice(`오늘 문제은행이 자동 동기화되었습니다 (${totalText}문항)`);
+          }
+        }
+      } catch {
+        // Silent failure for background daily sync; keep existing local bank usable and retry next visit.
+      } finally {
+        if (active) setBankSyncing(false);
+      }
+    }
+    void runDailyAutoSync();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleManualBankUpdate() {
+    setBankSyncing(true);
+    setBankSyncMessage("");
+    setBankSyncError("");
+    try {
+      const result = await syncQuestionBank({ force: true });
+      setBankMeta(result.meta);
+      const totalText = result.meta.total.toLocaleString("ko-KR");
+      if (result.status === "unchanged") {
+        setBankSyncMessage(`이미 최신 상태입니다 (${totalText}문항)`);
+      } else if (result.status === "incremental") {
+        setBankSyncMessage(
+          `변경분 업데이트 완료 (수정·추가 ${result.updatedCount}건 · 삭제 ${result.deletedCount}건)`,
+        );
+        setQuizReloadKey((current) => current + 1);
+      } else {
+        setBankSyncMessage(`문제 업데이트 완료 (${totalText}문항)`);
+        setQuizReloadKey((current) => current + 1);
+      }
+    } catch (caught) {
+      setBankSyncError(caught instanceof Error ? caught.message : "문제 업데이트에 실패했습니다.");
+    } finally {
+      setBankSyncing(false);
+    }
+  }
   const { leaderboard, setLeaderboard, myRank, loading: rankLoading } = useLeaderboard({
     enabled: view === "rank",
     session,
@@ -386,6 +476,9 @@ export default function App() {
     );
     if (localMatch) return localMatch;
 
+    const cachedMatch = await findLocalQuestion(questionId, questionNo);
+    if (cachedMatch) return cachedMatch;
+
     const headers: HeadersInit = {};
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
@@ -395,7 +488,10 @@ export default function App() {
           `/api/questions/${encodeURIComponent(questionId)}`,
           { headers },
         );
-        if (single.question?.id) return single.question;
+        if (single.question?.id) {
+          void upsertLocalQuestions([single.question]);
+          return single.question;
+        }
       } catch {
         // Fall back to /api/db/questions search if single-question route is not available yet.
       }
@@ -415,6 +511,7 @@ export default function App() {
       { headers },
     );
     const candidates = listData.questions ?? [];
+    if (candidates.length > 0) void upsertLocalQuestions(candidates);
     return (
       candidates.find((item) => questionId && String(item.id) === questionId) ??
       candidates.find((item) => questionNo && String(item.no) === questionNo) ??
@@ -531,6 +628,13 @@ export default function App() {
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         fcm={fcm}
+        questionBank={{
+          meta: bankMeta,
+          syncing: bankSyncing,
+          message: bankSyncMessage,
+          error: bankSyncError,
+          onSync: () => void handleManualBankUpdate(),
+        }}
         authSyncing={authSyncing}
       />
 
@@ -564,7 +668,15 @@ export default function App() {
         <StatusAlerts error={error} notice={notice} />
 
         {view === "create" ? (
-          <CreateQuestionView userKey={userKey} accessToken={session?.access_token} onCreated={() => setCategory("anyone")} />
+          <CreateQuestionView
+            userKey={userKey}
+            accessToken={session?.access_token}
+            onCreated={(created) => {
+              if (created?.id) void upsertLocalQuestions([created]);
+              setCategory("anyone");
+              setQuizReloadKey((current) => current + 1);
+            }}
+          />
         ) : view === "admin" ? (
           <AdminView accessToken={session?.access_token} />
         ) : view === "automation" ? (

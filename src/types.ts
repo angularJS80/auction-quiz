@@ -20,6 +20,9 @@ export type QuizQuestion = {
 
 export type QuestionsResponse = {
   ok: boolean;
+  dataSource?: string;
+  total?: number;
+  serverUpdatedAt?: string;
   questions?: QuizQuestion[];
   error?: string;
 };

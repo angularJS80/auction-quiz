@@ -13,7 +13,7 @@ type KvCacheSyncSectionProps = {
   onError?: (error: string) => void;
 };
 
-function formatDateTime(value?: string) {
+function formatDateTime(value?: string | null) {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -74,11 +74,15 @@ export function KvCacheSyncSection({
         kvBound: result.kvBound ?? true,
         bindingName: result.bindingName ?? status?.bindingName,
         synced: true,
-        keys: status?.keys ?? ["questions_bundle", "glossary_bundle", "cache_meta"],
+        keys: status?.keys ?? ["questions_bundle", "glossary_bundle", "cache_meta", "questions_deleted_log"],
         meta: {
+          version: result.version ?? null,
+          etag: result.etag ?? null,
           updatedAt: result.syncedAt ?? new Date().toISOString(),
-          questionsServerUpdatedAt: result.questionsServerUpdatedAt,
-          glossaryServerUpdatedAt: result.glossaryServerUpdatedAt,
+          serverUpdatedAt: result.serverUpdatedAt ?? null,
+          questionsServerUpdatedAt: result.questionsServerUpdatedAt ?? null,
+          glossaryServerUpdatedAt: result.glossaryServerUpdatedAt ?? null,
+          lastDeletedAt: result.lastDeletedAt ?? null,
           questionsCount: result.questionsCount,
           glossaryCount: result.glossaryCount,
           syncedBy: result.syncedBy,
@@ -133,9 +137,11 @@ export function KvCacheSyncSection({
 
       {meta && (
         <div className="admin-status-meta">
+          {meta.version && <span>버전: {meta.version}</span>}
           <span>마지막 적재: {formatDateTime(meta.updatedAt)}</span>
           <span>문제 수정: {formatDateTime(meta.questionsServerUpdatedAt)}</span>
           <span>용어 수정: {formatDateTime(meta.glossaryServerUpdatedAt)}</span>
+          {meta.lastDeletedAt && <span>최근 삭제: {formatDateTime(meta.lastDeletedAt)}</span>}
           <span>방식: {formatTrigger(meta.trigger)}</span>
         </div>
       )}
@@ -145,7 +151,7 @@ export function KvCacheSyncSection({
       )}
 
       <p className="admin-status-meta">
-        D1 전체 문제와 용어 사전을 읽어 KV 번들(questions_bundle · glossary_bundle · cache_meta)에 수동 적재합니다.
+        D1 전체 문제(제출 필드 제외)와 용어 사전을 KV(questions_bundle · glossary_bundle · cache_meta)에 수동 적재합니다.
       </p>
 
       {localError && <p className="admin-error">{localError}</p>}

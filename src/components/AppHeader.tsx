@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut, Plus, Shield } from "lucide-react";
 import { AuthControls } from "./AuthControls";
-import { MenuDrawer, type MenuFcmState } from "./MenuDrawer";
+import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
 type QuizCategory = "essential" | "anyone" | "favorites";
@@ -34,6 +34,7 @@ type AppHeaderProps = {
     tier?: { label?: string; key?: string };
   } | null;
   fcm?: MenuFcmState;
+  questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
 };
 
@@ -54,6 +55,7 @@ export function AppHeader({
   onResetDay,
   rankMe,
   fcm,
+  questionBank,
   authSyncing,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -110,6 +112,7 @@ export function AppHeader({
             needsNickname={needsNickname}
             onNicknameUpdated={onNicknameUpdated}
             fcm={fcm}
+            questionBank={questionBank}
             onViewChange={onViewChange}
             onDifficultyChange={onDifficultyChange}
           />

@@ -23,6 +23,8 @@ import {
   syncKvCache,
   type KvCacheStatusResponse,
 } from "../api";
+import type { QuestionBankMeta } from "../utils/questionBank";
+import { getTodayKstDate } from "../utils/questionBank";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -61,6 +63,14 @@ export type MenuFcmState = {
   toggleTopic: (topicSpec: FcmTopicSpec, nextChecked: boolean) => void;
 };
 
+export type MenuQuestionBankState = {
+  meta: QuestionBankMeta | null;
+  syncing: boolean;
+  message: string;
+  error: string;
+  onSync: () => void;
+};
+
 type MenuDrawerProps = {
   view: AppView;
   difficulty: QuizDifficulty;
@@ -71,6 +81,7 @@ type MenuDrawerProps = {
   needsNickname?: boolean;
   onNicknameUpdated?: (nickname: string) => void;
   fcm?: MenuFcmState;
+  questionBank?: MenuQuestionBankState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
 };
@@ -85,6 +96,7 @@ export function MenuDrawer({
   needsNickname,
   onNicknameUpdated,
   fcm,
+  questionBank,
   onViewChange,
   onDifficultyChange,
 }: MenuDrawerProps) {
@@ -148,11 +160,15 @@ export function MenuDrawer({
         kvBound: result.kvBound ?? true,
         bindingName: result.bindingName ?? kvStatus?.bindingName,
         synced: true,
-        keys: kvStatus?.keys ?? ["questions_bundle", "glossary_bundle", "cache_meta"],
+        keys: kvStatus?.keys ?? ["questions_bundle", "glossary_bundle", "cache_meta", "questions_deleted_log"],
         meta: {
+          version: result.version ?? null,
+          etag: result.etag ?? null,
           updatedAt: result.syncedAt ?? new Date().toISOString(),
-          questionsServerUpdatedAt: result.questionsServerUpdatedAt,
-          glossaryServerUpdatedAt: result.glossaryServerUpdatedAt,
+          serverUpdatedAt: result.serverUpdatedAt ?? null,
+          questionsServerUpdatedAt: result.questionsServerUpdatedAt ?? null,
+          glossaryServerUpdatedAt: result.glossaryServerUpdatedAt ?? null,
+          lastDeletedAt: result.lastDeletedAt ?? null,
           questionsCount: result.questionsCount,
           glossaryCount: result.glossaryCount,
           syncedBy: result.syncedBy,
@@ -343,6 +359,53 @@ export function MenuDrawer({
               </section>
             )}
 
+
+            {questionBank && (
+              <section>
+                <div className="drawer-section-head">
+                  <h3>문제 데이터</h3>
+                  <span className="drawer-section-hint">일 1회 자동 동기화</span>
+                </div>
+                <div className="drawer-bank-box">
+                  <div className="drawer-bank-info">
+                    <strong>
+                      {questionBank.meta && questionBank.meta.total > 0
+                        ? `저장됨 ${questionBank.meta.total.toLocaleString("ko-KR")}문항`
+                        : "저장된 문제 없음"}
+                    </strong>
+                    <span>
+                      {questionBank.meta?.lastSyncedAt
+                        ? `최근: ${new Date(questionBank.meta.lastSyncedAt).toLocaleString("ko-KR", {
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}${questionBank.meta.lastSyncDate === getTodayKstDate() ? " (오늘 완료)" : ""}`
+                        : "첫 업데이트 시 기기에 저장됩니다."}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="drawer-bank-btn"
+                    disabled={questionBank.syncing}
+                    onClick={questionBank.onSync}
+                  >
+                    {questionBank.syncing ? (
+                      <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw size={13} aria-hidden="true" />
+                    )}
+                    <span>{questionBank.syncing ? "업데이트 중" : "문제 업데이트"}</span>
+                  </button>
+                </div>
+                {questionBank.message && (
+                  <p className="drawer-fcm-feedback is-ok drawer-kv-feedback">{questionBank.message}</p>
+                )}
+                {questionBank.error && (
+                  <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{questionBank.error}</p>
+                )}
+              </section>
+            )}
 
             <section>
               <h3>테마</h3>
