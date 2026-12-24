@@ -22,7 +22,7 @@
     const RANK_LEADERBOARD_URL = API_BASE + "/api/rank/leaderboard";
     const USER_RESET_ACTIVITY_URL = API_BASE + "/api/admin/users/reset-activity";
     const SUPABASE_URL = "https://glbthfxfitadxwimmdat.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
+    const SUPABASE_KEY = "sb_publishable_Q3ydPaKKCz0iMNeGSwU4Qg_Io3LeaA_";
 
     function getDay365(d) {
       const start = new Date(d.getFullYear(), 0, 1);

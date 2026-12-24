@@ -6,7 +6,7 @@ export const SUPABASE_URL =
   "https://glbthfxfitadxwimmdat.supabase.co";
 export const SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
-  "sb_publishable_ZCnepEI6erhNsr9_flD1HA_F1zP1ULD";
+  "sb_publishable_Q3ydPaKKCz0iMNeGSwU4Qg_Io3LeaA_";
 
 export const supabase: SupabaseClient | null =
   SUPABASE_URL && SUPABASE_ANON_KEY
