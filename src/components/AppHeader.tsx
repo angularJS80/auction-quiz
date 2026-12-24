@@ -36,6 +36,7 @@ type AppHeaderProps = {
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
+  loginOpenSignal?: number;
 };
 
 export function AppHeader({
@@ -57,6 +58,7 @@ export function AppHeader({
   fcm,
   questionBank,
   authSyncing,
+  loginOpenSignal,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
@@ -101,6 +103,7 @@ export function AppHeader({
           <AuthControls
             session={session}
             authSyncing={authSyncing}
+            openSignal={loginOpenSignal}
           />
           <MenuDrawer
             view={view}

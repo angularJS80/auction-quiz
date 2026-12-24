@@ -5,7 +5,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
-import { getAnonymousUserKey, getGuestNickname, isAdminSession } from "./auth";
+import {
+  getAnonymousUserKey,
+  getGuestNickname,
+  getSavedGuestNickname,
+  isAdminSession,
+  isAnonymousSession,
+  isGuestNicknameConfirmed,
+} from "./auth";
 import { AppHeader } from "./components/AppHeader";
 import { QuizView } from "./components/QuizView";
 import { RankView } from "./components/RankView";
@@ -16,6 +23,7 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
+import { GuestNicknameModal } from "./components/GuestNicknameModal";
 import { apiRequest } from "./api";
 import { useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
@@ -103,11 +111,17 @@ export default function App() {
     }
   });
   const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
-  const { session, authSyncing } = useSupabaseAuth();
+  const { session, authSyncing, authReady } = useSupabaseAuth();
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
+  const [savedGuestNickname, setSavedGuestNickname] = useState(getSavedGuestNickname);
+  const [guestConfirmed, setGuestConfirmed] = useState(isGuestNicknameConfirmed);
+  const [guestModalDeferred, setGuestModalDeferred] = useState(false);
+  const [loginOpenSignal, setLoginOpenSignal] = useState(0);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
+  const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
   const userKey = session?.user.id ?? anonymousUserKey;
+  const showGuestNicknameModal = authReady && !authSyncing && !session && !guestConfirmed && !guestModalDeferred;
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
   useEffect(() => {
@@ -623,12 +637,18 @@ export default function App() {
         favoriteCount={favoriteIds.length}
         session={session}
         isAdmin={isAdmin}
-        guestNickname={getGuestNickname(anonymousUserKey)}
+        guestNickname={effectiveGuestNickname}
         profileNickname={profileNickname}
         needsNickname={needsNickname}
         onNicknameUpdated={(nextNick) => {
-          setProfileNickname(nextNick);
-          setNeedsNickname(false);
+          if (!session || isAnonymousSession(session)) {
+            setSavedGuestNickname(nextNick);
+            setGuestConfirmed(true);
+          }
+          if (session) {
+            setProfileNickname(nextNick);
+            setNeedsNickname(false);
+          }
         }}
         onViewChange={setView}
         onCategoryChange={(nextCategory) => {
@@ -648,6 +668,7 @@ export default function App() {
           onSync: () => void handleManualBankUpdate(),
         }}
         authSyncing={authSyncing}
+        loginOpenSignal={loginOpenSignal}
       />
 
       <main className="app-content">
@@ -776,6 +797,24 @@ export default function App() {
           onDeleteNote={deleteWrongNote}
           onClearAll={clearWrongNotes}
           onClose={() => setWrongOpen(false)}
+        />
+      )}
+
+      {showGuestNicknameModal && (
+        <GuestNicknameModal
+          defaultNickname={effectiveGuestNickname}
+          onConfirmed={({ nickname, anonymousAuthActive }) => {
+            setSavedGuestNickname(nickname);
+            setGuestConfirmed(true);
+            if (anonymousAuthActive) {
+              setProfileNickname(nickname);
+              setNeedsNickname(false);
+            }
+          }}
+          onOpenLogin={() => {
+            setGuestModalDeferred(true);
+            setLoginOpenSignal((current) => current + 1);
+          }}
         />
       )}
     </div>

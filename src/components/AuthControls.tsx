@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { ChevronDown, LoaderCircle, LogIn, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
+import { isAnonymousSession } from "../auth";
 
 const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
   kakao: "카카오",
@@ -14,9 +15,10 @@ const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
 type AuthControlsProps = {
   session: Session | null;
   authSyncing?: boolean;
+  openSignal?: number;
 };
 
-export function AuthControls({ session, authSyncing }: AuthControlsProps) {
+export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthControlsProps) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const [email, setEmail] = useState("");
@@ -48,6 +50,14 @@ export function AuthControls({ session, authSyncing }: AuthControlsProps) {
     window.addEventListener("pageshow", resetConnecting);
     return () => window.removeEventListener("pageshow", resetConnecting);
   }, []);
+
+  useEffect(() => {
+    if (openSignal <= 0) return;
+    setMode("login");
+    setEmailExpanded(false);
+    setMessage("");
+    setOpen(true);
+  }, [openSignal]);
 
   async function checkNickname() {
     const value = nickname.trim();
@@ -179,16 +189,17 @@ export function AuthControls({ session, authSyncing }: AuthControlsProps) {
     }
   }
 
+  const hasFullSession = Boolean(session && !isAnonymousSession(session));
   const showOverlay = Boolean(connectingProvider || authSyncing);
-  const showModal = open && (!session || recoverySet);
+  const showModal = open && (!hasFullSession || recoverySet);
 
-  if (session && !recoverySet && !showOverlay) {
+  if (hasFullSession && !recoverySet && !showOverlay) {
     return null;
   }
 
   return (
     <div className="auth-controls">
-      {!session && (
+      {!hasFullSession && (
         <button
           type="button"
           className="header-icon-btn"

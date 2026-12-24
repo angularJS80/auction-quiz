@@ -1,6 +1,8 @@
 import type { Session } from "@supabase/supabase-js";
 
 const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
+const GUEST_NICKNAME_KEY = "auction_quiz_guest_nickname_v1";
+const GUEST_NICK_CONFIRMED_KEY = "auction_quiz_guest_nick_confirmed_v1";
 
 export function parseJwtPayload(token?: string) {
   if (!token) return null;
@@ -11,7 +13,7 @@ export function parseJwtPayload(token?: string) {
     const padded = base64.padEnd(base64.length + ((4 - base64.length % 4) % 4), "=");
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as { sub?: string };
+    return JSON.parse(new TextDecoder().decode(bytes)) as { sub?: string; is_anonymous?: boolean };
   } catch {
     return null;
   }
@@ -19,6 +21,12 @@ export function parseJwtPayload(token?: string) {
 
 export function isAdminSession(session: Session | null) {
   return parseJwtPayload(session?.access_token)?.sub === ADMIN_SUB;
+}
+
+export function isAnonymousSession(session: Session | null) {
+  if (!session) return false;
+  if (session.user.is_anonymous === true) return true;
+  return parseJwtPayload(session.access_token)?.is_anonymous === true;
 }
 
 export function getAnonymousUserKey() {
@@ -45,3 +53,39 @@ export function getGuestNickname(userKey: string) {
   }
   return `학습자${String(hash % 10000).padStart(4, "0")}`;
 }
+
+export function generateRandomGuestNickname() {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `학습자${num}`;
+}
+
+export function getSavedGuestNickname() {
+  try {
+    return (localStorage.getItem(GUEST_NICKNAME_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function saveGuestNickname(nickname: string) {
+  const trimmed = nickname.trim();
+  try {
+    if (trimmed) {
+      localStorage.setItem(GUEST_NICKNAME_KEY, trimmed);
+    } else {
+      localStorage.removeItem(GUEST_NICKNAME_KEY);
+    }
+    localStorage.setItem(GUEST_NICK_CONFIRMED_KEY, "true");
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function isGuestNicknameConfirmed() {
+  try {
+    return localStorage.getItem(GUEST_NICK_CONFIRMED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+

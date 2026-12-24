@@ -13,8 +13,9 @@ export const supabase: SupabaseClient | null =
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
-export function useSupabaseAuth(): { session: Session | null; authSyncing: boolean } {
+export function useSupabaseAuth(): { session: Session | null; authSyncing: boolean; authReady: boolean } {
   const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(() => !supabase);
   const [authSyncing, setAuthSyncing] = useState(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
@@ -24,6 +25,7 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
   useEffect(() => {
     if (!supabase) {
       setAuthSyncing(false);
+      setAuthReady(true);
       return;
     }
     const client = supabase;
@@ -59,12 +61,13 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
 
         const { data } = await client.auth.getSession();
         if (disposed) return;
-        if (data.session) {
+          if (data.session) {
           setSession(data.session);
           try {
             localStorage.removeItem("auction_quiz_auth_session_v1");
             sessionStorage.removeItem("auction_quiz_auth_session_v1");
           } catch {}
+          setAuthReady(true);
           return;
         }
       } finally {
@@ -87,12 +90,14 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
               localStorage.removeItem("auction_quiz_auth_session_v1");
               sessionStorage.removeItem("auction_quiz_auth_session_v1");
             } catch {}
+            setAuthReady(true);
             return;
           }
         } catch {
           // Continue with the next legacy storage location.
         }
       }
+      if (!disposed) setAuthReady(true);
     }
 
     void initializeSession();
@@ -112,5 +117,5 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
     };
   }, []);
 
-  return { session, authSyncing };
+  return { session, authSyncing, authReady };
 }

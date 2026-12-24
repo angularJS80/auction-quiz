@@ -25,6 +25,7 @@ import {
 } from "../api";
 import type { QuestionBankMeta } from "../utils/questionBank";
 import { getTodayKstDate } from "../utils/questionBank";
+import { isAnonymousSession } from "../auth";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -500,7 +501,7 @@ export function MenuDrawer({
               </section>
             )}
 
-            {session && (
+            {session && !isAnonymousSession(session) && (
               <LogoutSection
                 session={session}
                 fcmToken={fcm?.fcmToken}

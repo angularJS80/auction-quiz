@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
+import { isAnonymousSession, saveGuestNickname } from "../auth";
 
 type NicknameSectionProps = {
   session: Session | null;
@@ -19,22 +20,26 @@ export function NicknameSection({
   needsNickname,
   onNicknameUpdated,
 }: NicknameSectionProps) {
+  const isAnonymous = isAnonymousSession(session);
+  const isGuest = !session || isAnonymous;
   const [nickname, setNickname] = useState(
     () => (session
-      ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "")
-      : ""),
+      ? (profileNickname || (session.user.user_metadata?.nickname as string | undefined) || guestNickname || "")
+      : (guestNickname || "")),
   );
   const [nicknameMessage, setNicknameMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!session) return;
-    const current = profileNickname || (session.user.user_metadata?.nickname as string | undefined) || "";
-    if (current) setNickname(current);
-  }, [session, profileNickname]);
+    if (session) {
+      const current = profileNickname || (session.user.user_metadata?.nickname as string | undefined) || guestNickname || "";
+      if (current) setNickname(current);
+      return;
+    }
+    if (guestNickname) setNickname(guestNickname);
+  }, [session, profileNickname, guestNickname]);
 
   async function checkNickname() {
-    if (!session) return;
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
@@ -43,6 +48,7 @@ export function NicknameSection({
     try {
       const data = await apiRequest<{ available?: boolean; valid?: boolean; message?: string }>(
         `/api/nicknames/check?nickname=${encodeURIComponent(value)}`,
+        session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
       );
       setNicknameMessage(
         data.message
@@ -56,10 +62,15 @@ export function NicknameSection({
   }
 
   async function saveNicknameProfile() {
-    if (!session || !supabase) return;
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      return;
+    }
+    if (!session || !supabase) {
+      saveGuestNickname(value);
+      onNicknameUpdated?.(value);
+      setNicknameMessage("닉네임을 저장했습니다.");
       return;
     }
     setBusy(true);
@@ -75,6 +86,7 @@ export function NicknameSection({
       });
       const { error } = await supabase.auth.updateUser({ data: { nickname: value } });
       if (error) throw error;
+      if (isAnonymous) saveGuestNickname(value);
       onNicknameUpdated?.(value);
       setNicknameMessage("닉네임을 저장했습니다.");
     } catch (caught) {
@@ -83,9 +95,6 @@ export function NicknameSection({
       setBusy(false);
     }
   }
-
-  const isGuest = !session;
-  const displayValue = isGuest ? (guestNickname || "게스트") : nickname;
 
   return (
     <section>
@@ -107,27 +116,24 @@ export function NicknameSection({
         <div className="nickname-inline-row">
           <input
             aria-label="닉네임"
-            value={displayValue}
+            value={nickname}
             onChange={(event) => setNickname(event.target.value)}
             placeholder="닉네임 (2~20자)"
             minLength={2}
             maxLength={20}
-            readOnly={isGuest}
-            disabled={isGuest}
           />
           <button
             type="button"
             className="btn-secondary"
-            disabled={isGuest}
             onClick={() => void checkNickname()}
           >
             중복확인
           </button>
-          <button type="submit" className="btn-primary" disabled={isGuest || busy}>
+          <button type="submit" className="btn-primary" disabled={busy}>
             저장
           </button>
         </div>
-        {!isGuest && (nicknameMessage || needsNickname) && (
+        {(nicknameMessage || (session && needsNickname)) && (
           <p className="auth-message">
             {nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}
           </p>
