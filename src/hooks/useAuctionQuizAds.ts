@@ -22,35 +22,16 @@ declare global {
 }
 
 export const AUCTION_QUIZ_AD_EVENT = "auction-quiz-ad-event";
-const USER_AD_ENABLED_KEY = "auction_quiz_user_ad_enabled_v1";
-
-export function getUserAdEnabled(): boolean {
-  try {
-    return localStorage.getItem(USER_AD_ENABLED_KEY) !== "false";
-  } catch {
-    return true;
-  }
-}
-
-export function setUserAdEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(USER_AD_ENABLED_KEY, String(enabled));
-  } catch {
-    // Ignore storage quota errors.
-  }
-}
 
 /**
- * Computes whether a specific ad type may be shown.
- * Admin global OFF always overrides user individual ON.
+ * Computes whether a specific ad type may be shown based on backend ad-mode config.
+ * Global enabled=false always overrides individual ad-type flags.
  */
 export function isAdTypeAllowed(
   adMode: AdModeResponse | null | undefined,
-  userAdEnabled: boolean,
   type: AdTypeKey,
 ): boolean {
   if (!adMode || adMode.enabled !== true) return false;
-  if (!userAdEnabled) return false;
   const effectiveFlag = adMode.effectiveAdTypes?.[type] ?? adMode.adTypes?.[type];
   return effectiveFlag === true;
 }
@@ -66,9 +47,9 @@ export function isAndroidAdsAvailable(): boolean {
 
 export function showInterstitialAd(
   placement: string,
-  guard?: { adMode?: AdModeResponse | null; userAdEnabled?: boolean },
+  adMode?: AdModeResponse | null,
 ): boolean {
-  if (guard && !isAdTypeAllowed(guard.adMode, guard.userAdEnabled ?? getUserAdEnabled(), "interstitial")) {
+  if (adMode !== undefined && !isAdTypeAllowed(adMode, "interstitial")) {
     return false;
   }
   if (typeof window === "undefined") return false;
@@ -80,9 +61,9 @@ export function showInterstitialAd(
 
 export function showRewardedAd(
   placement: string,
-  guard?: { adMode?: AdModeResponse | null; userAdEnabled?: boolean },
+  adMode?: AdModeResponse | null,
 ): boolean {
-  if (guard && !isAdTypeAllowed(guard.adMode, guard.userAdEnabled ?? getUserAdEnabled(), "rewarded")) {
+  if (adMode !== undefined && !isAdTypeAllowed(adMode, "rewarded")) {
     return false;
   }
   if (typeof window === "undefined") return false;
@@ -107,7 +88,7 @@ function normalizeAdEventDetail(raw: unknown): AuctionQuizAdEventDetail | null {
 
 export function useAuctionQuizAds(
   onEvent?: (detail: AuctionQuizAdEventDetail) => void,
-  options?: { adMode?: AdModeResponse | null; userAdEnabled?: boolean },
+  adMode?: AdModeResponse | null,
 ) {
   useEffect(() => {
     if (!onEvent || typeof window === "undefined") return;
@@ -123,19 +104,11 @@ export function useAuctionQuizAds(
     };
   }, [onEvent]);
 
-  const userEnabled = options?.userAdEnabled ?? getUserAdEnabled();
-  const adminEnabled = options?.adMode ? options.adMode.enabled === true : false;
-  const effectiveEnabled = Boolean(adminEnabled && userEnabled);
-
   return {
     available: isAndroidAdsAvailable(),
-    adminEnabled,
-    userEnabled,
-    effectiveEnabled,
-    isTypeAllowed: (type: AdTypeKey) => isAdTypeAllowed(options?.adMode, userEnabled, type),
-    showInterstitial: (placement: string) =>
-      showInterstitialAd(placement, options ? { adMode: options.adMode, userAdEnabled: userEnabled } : undefined),
-    showRewarded: (placement: string) =>
-      showRewardedAd(placement, options ? { adMode: options.adMode, userAdEnabled: userEnabled } : undefined),
+    adminEnabled: Boolean(adMode?.enabled),
+    isTypeAllowed: (type: AdTypeKey) => isAdTypeAllowed(adMode, type),
+    showInterstitial: (placement: string) => showInterstitialAd(placement, adMode),
+    showRewarded: (placement: string) => showRewardedAd(placement, adMode),
   };
 }

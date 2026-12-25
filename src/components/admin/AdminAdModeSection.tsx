@@ -107,7 +107,7 @@ export function AdminAdModeSection({
       </div>
 
       <p className="admin-status-summary">
-        관리자가 전체 광고를 끄면 사용자가 개별적으로 광고를 켜두어도 모두 무시됩니다.
+        전체 광고가 꺼져 있으면 개별 광고 유형 설정과 무관하게 모든 광고가 중지됩니다.
       </p>
 
       <div className="admin-status-meta">

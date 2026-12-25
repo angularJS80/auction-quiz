@@ -28,7 +28,7 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
-import { apiRequest, getAdMode, mergeGuestAccount, type AdModeResponse } from "./api";
+import { apiRequest, mergeGuestAccount } from "./api";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -36,7 +36,6 @@ import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import { useDayProgress } from "./hooks/useDayProgress";
-import { getUserAdEnabled, setUserAdEnabled } from "./hooks/useAuctionQuizAds";
 import {
   normalizePushIntent,
   useAuctionQuizPush,
@@ -84,9 +83,6 @@ export default function App() {
   } | null>(null);
   const [profileNickname, setProfileNickname] = useState("");
   const [needsNickname, setNeedsNickname] = useState(false);
-  const [adMode, setAdMode] = useState<AdModeResponse | null>(null);
-  const [adModeLoading, setAdModeLoading] = useState(false);
-  const [userAdEnabled, setUserAdEnabledState] = useState<boolean>(getUserAdEnabled);
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -240,26 +236,6 @@ export default function App() {
   useEffect(() => {
     if (!canAccessQuiz) return;
     void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
-  }, [canAccessQuiz]);
-
-  useEffect(() => {
-    if (!canAccessQuiz) return;
-    let active = true;
-    setAdModeLoading(true);
-    void getAdMode()
-      .then((data) => {
-        if (active) setAdMode(data);
-      })
-      .catch(() => {
-        // Fail closed when ad mode cannot be fetched so ads never show unexpectedly.
-        if (active) setAdMode({ ok: false, enabled: false });
-      })
-      .finally(() => {
-        if (active) setAdModeLoading(false);
-      });
-    return () => {
-      active = false;
-    };
   }, [canAccessQuiz]);
 
   useEffect(() => {
@@ -873,17 +849,6 @@ export default function App() {
           error: bankSyncError,
           onSync: () => void handleManualBankUpdate(),
         }}
-        adMode={{
-          adminEnabled: Boolean(adMode?.enabled),
-          effectiveEnabled: Boolean(adMode?.enabled && userAdEnabled),
-          userEnabled: userAdEnabled,
-          loading: adModeLoading,
-          testMode: Boolean(adMode?.testMode),
-          onToggleUserEnabled: (nextEnabled) => {
-            setUserAdEnabled(nextEnabled);
-            setUserAdEnabledState(nextEnabled);
-          },
-        }}
         authSyncing={authSyncing}
         loginOpenSignal={loginOpenSignal}
         loginOpenMode={loginOpenMode}
@@ -1003,10 +968,7 @@ export default function App() {
         ) : view === "admin" ? (
           <AdminView accessToken={session?.access_token} onKvSynced={() => void handleManualBankUpdate()} />
         ) : view === "automation" ? (
-          <AdminAutomationView
-            accessToken={session?.access_token}
-            onAdModeUpdated={(nextMode) => setAdMode(nextMode)}
-          />
+          <AdminAutomationView accessToken={session?.access_token} />
         ) : view === "version" ? (
           <AdminVersionView accessToken={session?.access_token} />
         ) : view === "rank" ? (
