@@ -2421,6 +2421,19 @@ html.android-wv {
   gap: 6px;
 }
 
+.drawer-admin-ad-box {
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.drawer-admin-ad-box.is-active {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.08);
+}
+
 .drawer-admin-btn {
   display: inline-flex;
   align-items: center;

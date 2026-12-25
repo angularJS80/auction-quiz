@@ -196,7 +196,12 @@ export type AdModeResponse = {
   ok: boolean;
   apiVersion?: string;
   source?: string;
+  userSource?: string;
+  userKey?: string;
   enabled: boolean;
+  globalEnabled?: boolean;
+  userAdModeEnabled?: boolean;
+  effectiveEnabled?: boolean;
   testMode?: boolean;
   adTypes?: AdTypesMap;
   effectiveAdTypes?: AdTypesMap;
@@ -213,9 +218,19 @@ export type UpdateAdModePayload = {
   adTypes?: AdTypesMap;
 };
 
-export function getAdMode(forceFresh = false): Promise<AdModeResponse> {
-  const path = forceFresh ? "/api/ad-mode?fresh=true" : "/api/ad-mode";
-  return apiRequest<AdModeResponse>(path);
+export function getAdMode(
+  forceFresh = false,
+  options?: { accessToken?: string; userKey?: string },
+): Promise<AdModeResponse> {
+  const params = new URLSearchParams();
+  if (forceFresh) params.set("fresh", "true");
+  if (options?.userKey) params.set("userKey", options.userKey);
+  const query = params.toString();
+  const path = query ? `/api/ad-mode?${query}` : "/api/ad-mode";
+  const init = options?.accessToken
+    ? { headers: { Authorization: `Bearer ${options.accessToken}` } }
+    : undefined;
+  return apiRequest<AdModeResponse>(path, init);
 }
 
 export function getAdminAdMode(accessToken: string, forceFresh = false): Promise<AdModeResponse> {

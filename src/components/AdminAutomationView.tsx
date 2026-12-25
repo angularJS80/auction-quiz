@@ -404,6 +404,19 @@ export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutom
                 {typeof glossaryMissing === "number" ? `대기 ${glossaryMissing}` : "-"}
               </span>
             </button>
+            <button
+              type="button"
+              className={`admin-kpi-card admin-kpi-btn${activeTab === "ad-mode" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("ad-mode")}
+            >
+              <span className="stat-metric-label">전체 광고</span>
+              <strong className={`stat-metric-val${(adMode?.globalEnabled ?? adMode?.enabled) ? " is-accent" : ""}`}>
+                {adMode ? ((adMode.globalEnabled ?? adMode.enabled) ? "ON" : "OFF") : "-"}
+              </strong>
+              <span className="admin-kpi-sub">
+                {adMode?.testMode ? "테스트 광고" : "실광고"}
+              </span>
+            </button>
           </div>
 
           <div className="admin-tool-bar" role="tablist" aria-label="자동화 항목">
@@ -441,11 +454,11 @@ export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutom
               type="button"
               role="tab"
               aria-selected={activeTab === "ad-mode"}
-              className={`admin-tool-btn${adMode?.enabled ? " is-emerald" : ""}${activeTab === "ad-mode" ? " is-active" : ""}`}
+              className={`admin-tool-btn${(adMode?.globalEnabled ?? adMode?.enabled) ? " is-emerald" : ""}${activeTab === "ad-mode" ? " is-active" : ""}`}
               onClick={() => setActiveTab("ad-mode")}
             >
               <Power size={13} aria-hidden="true" />
-              <span>광고 모드 {adMode ? (adMode.enabled ? "ON" : "OFF") : "-"}</span>
+              <span>광고 모드 {adMode ? ((adMode.globalEnabled ?? adMode.enabled) ? "ON" : "OFF") : "-"}</span>
             </button>
             <button
               type="button"

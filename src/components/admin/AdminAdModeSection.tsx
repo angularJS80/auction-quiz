@@ -55,12 +55,12 @@ export function AdminAdModeSection({
   onMessage,
   onError,
 }: AdminAdModeSectionProps) {
-  const [enabled, setEnabled] = useState(Boolean(adMode?.enabled));
+  const [enabled, setEnabled] = useState(Boolean(adMode?.globalEnabled ?? adMode?.enabled));
   const [testMode, setTestMode] = useState(Boolean(adMode?.testMode));
   const [adTypes, setAdTypes] = useState<Record<AdTypeKey, boolean>>(() => buildInitialAdTypes(adMode));
   const [busy, setBusy] = useState(false);
 
-  const serverEnabled = Boolean(adMode?.enabled);
+  const serverEnabled = Boolean(adMode?.globalEnabled ?? adMode?.enabled);
   const effectiveMap: AdTypesMap = adMode?.effectiveAdTypes ?? {};
 
   async function save(overridePayload?: { enabled?: boolean }) {
@@ -75,7 +75,7 @@ export function AdminAdModeSection({
             adTypes,
           };
       const next = await updateAdminAdMode(accessToken, payload);
-      setEnabled(Boolean(next.enabled));
+      setEnabled(Boolean(next.globalEnabled ?? next.enabled));
       if (typeof next.testMode === "boolean") setTestMode(next.testMode);
       if (next.adTypes) {
         setAdTypes(buildInitialAdTypes(next));

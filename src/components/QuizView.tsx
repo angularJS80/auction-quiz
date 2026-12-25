@@ -60,6 +60,7 @@ type QuizViewProps = {
     completedDayCount: number;
   };
   onOpenDayPicker?: () => void;
+  onNextQuestionAd?: () => void;
 };
 
 export function QuizView({
@@ -88,6 +89,7 @@ export function QuizView({
   focusQuestionSignal = 0,
   dayProgress,
   onOpenDayPicker,
+  onNextQuestionAd,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -723,6 +725,7 @@ export function QuizView({
                 setValidationMsg("보기를 선택한 뒤 다음 문제로 이동해 주세요.");
                 return;
               }
+              onNextQuestionAd?.();
               setFlipped(false);
               setValidationMsg("");
               setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));

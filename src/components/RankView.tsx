@@ -21,6 +21,7 @@ type RankViewProps = {
   onDeleteUser: (userKey: string) => void;
   onNotice?: (message: string) => void;
   onError?: (message: string) => void;
+  onAdModeChanged?: (userKey: string) => void;
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
 };
@@ -48,6 +49,7 @@ export function RankView({
   onDeleteUser,
   onNotice,
   onError,
+  onAdModeChanged,
   rules,
   myRank,
 }: RankViewProps) {
@@ -97,6 +99,7 @@ export function RankView({
           updated.globalAdModeEnabled === false ? " (현재 전체 광고 OFF 상태)" : ""
         }`,
       );
+      onAdModeChanged?.(user.userKey);
     } catch (caught) {
       onError?.(caught instanceof Error ? caught.message : "사용자 광고 설정 변경에 실패했습니다.");
     } finally {

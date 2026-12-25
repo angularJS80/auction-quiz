@@ -24,14 +24,26 @@ declare global {
 export const AUCTION_QUIZ_AD_EVENT = "auction-quiz-ad-event";
 
 /**
+ * Returns true only when both the admin global switch and the individual user switch are ON.
+ */
+export function isUserAdEnabled(adMode: AdModeResponse | null | undefined): boolean {
+  if (!adMode) return false;
+  const globalOn = typeof adMode.globalEnabled === "boolean" ? adMode.globalEnabled : adMode.enabled;
+  if (globalOn !== true) return false;
+  if (typeof adMode.effectiveEnabled === "boolean" && !adMode.effectiveEnabled) return false;
+  if (typeof adMode.userAdModeEnabled === "boolean" && !adMode.userAdModeEnabled) return false;
+  return true;
+}
+
+/**
  * Computes whether a specific ad type may be shown based on backend ad-mode config.
- * Global enabled=false always overrides individual ad-type flags.
+ * Both global enabled and individual user ad mode must be ON.
  */
 export function isAdTypeAllowed(
   adMode: AdModeResponse | null | undefined,
   type: AdTypeKey,
 ): boolean {
-  if (!adMode || adMode.enabled !== true) return false;
+  if (!isUserAdEnabled(adMode) || !adMode) return false;
   const effectiveFlag = adMode.effectiveAdTypes?.[type] ?? adMode.adTypes?.[type];
   return effectiveFlag === true;
 }
@@ -106,7 +118,9 @@ export function useAuctionQuizAds(
 
   return {
     available: isAndroidAdsAvailable(),
-    adminEnabled: Boolean(adMode?.enabled),
+    adminEnabled: Boolean(adMode?.globalEnabled ?? adMode?.enabled),
+    userEnabled: Boolean(adMode?.userAdModeEnabled),
+    effectiveEnabled: isUserAdEnabled(adMode),
     isTypeAllowed: (type: AdTypeKey) => isAdTypeAllowed(adMode, type),
     showInterstitial: (placement: string) => showInterstitialAd(placement, adMode),
     showRewarded: (placement: string) => showRewardedAd(placement, adMode),

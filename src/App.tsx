@@ -28,7 +28,7 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
-import { apiRequest, mergeGuestAccount } from "./api";
+import { apiRequest, getAdMode, mergeGuestAccount, type AdModeResponse } from "./api";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -36,6 +36,7 @@ import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import { useDayProgress } from "./hooks/useDayProgress";
+import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
 import {
   normalizePushIntent,
   useAuctionQuizPush,
@@ -123,7 +124,11 @@ export default function App() {
   const [anonIssuing, setAnonIssuing] = useState(false);
   const [loginOpenSignal, setLoginOpenSignal] = useState(0);
   const [includeInactiveUsers, setIncludeInactiveUsers] = useState(false);
+  const [adMode, setAdMode] = useState<AdModeResponse | null>(null);
+  const [adModeRefreshKey, setAdModeRefreshKey] = useState(0);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
+  const prevViewRef = useRef(view);
+  const ads = useAuctionQuizAds(undefined, adMode);
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
   const hasAccessToken = Boolean(session?.access_token);
   const isAnonymous = isAnonymousSession(session);
@@ -260,6 +265,35 @@ export default function App() {
       setNeedsNickname(false);
     });
   }, [canAccessQuiz, session?.access_token, session?.user.user_metadata?.nickname]);
+
+  useEffect(() => {
+    const prevView = prevViewRef.current;
+    prevViewRef.current = view;
+    if (view === "quiz" && (prevView === "automation" || prevView === "rank")) {
+      setAdModeRefreshKey((current) => current + 1);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (!canAccessQuiz || !session?.access_token) {
+      setAdMode(null);
+      return;
+    }
+    let active = true;
+    void getAdMode(false, {
+      accessToken: session.access_token,
+      userKey: session.user.id,
+    })
+      .then((data) => {
+        if (active) setAdMode(data);
+      })
+      .catch(() => {
+        if (active) setAdMode(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canAccessQuiz, session?.access_token, session?.user.id, adModeRefreshKey]);
 
   useEffect(() => {
     if (!session?.access_token) return;
@@ -853,6 +887,7 @@ export default function App() {
           setNeedsNickname(false);
           setError("");
         }}
+        onAdminAdModeChanged={() => setAdModeRefreshKey((current) => current + 1)}
         isAuthenticated={canAccessQuiz}
       />
 
@@ -931,7 +966,10 @@ export default function App() {
         ) : view === "admin" ? (
           <AdminView accessToken={session?.access_token} onKvSynced={() => void handleManualBankUpdate()} />
         ) : view === "automation" ? (
-          <AdminAutomationView accessToken={session?.access_token} />
+          <AdminAutomationView
+            accessToken={session?.access_token}
+            onAdModeUpdated={() => setAdModeRefreshKey((current) => current + 1)}
+          />
         ) : view === "version" ? (
           <AdminVersionView accessToken={session?.access_token} />
         ) : view === "rank" ? (
@@ -949,6 +987,11 @@ export default function App() {
             onDeleteUser={(targetUserKey) => void deleteUser(targetUserKey)}
             onNotice={setNotice}
             onError={setError}
+            onAdModeChanged={(targetUserKey) => {
+              if (targetUserKey === session?.user.id) {
+                setAdModeRefreshKey((current) => current + 1);
+              }
+            }}
             rules={rankRules}
             myRank={myRank}
           />
@@ -989,6 +1032,9 @@ export default function App() {
               completedDayCount,
             }}
             onOpenDayPicker={refreshDayProgress}
+            onNextQuestionAd={() => {
+              ads.showInterstitial("next_question");
+            }}
           />
         )}
       </main>

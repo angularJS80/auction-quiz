@@ -9,6 +9,7 @@ import {
   Clock,
   KeyRound,
   LoaderCircle,
+  Megaphone,
   Menu,
   RefreshCw,
   Settings,
@@ -19,8 +20,10 @@ import {
 import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
 import {
   formatKvSyncSummary,
+  getAdminAdMode,
   getKvCacheStatus,
   syncKvCache,
+  updateAdminAdMode,
   type KvCacheStatusResponse,
 } from "../api";
 import type { QuestionBankMeta } from "../utils/questionBank";
@@ -85,6 +88,7 @@ type MenuDrawerProps = {
   questionBank?: MenuQuestionBankState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
+  onAdminAdModeChanged?: () => void;
 };
 
 export function MenuDrawer({
@@ -100,6 +104,7 @@ export function MenuDrawer({
   questionBank,
   onViewChange,
   onDifficultyChange,
+  onAdminAdModeChanged,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -109,6 +114,10 @@ export function MenuDrawer({
   const [kvStatus, setKvStatus] = useState<KvCacheStatusResponse | null>(null);
   const [kvMessage, setKvMessage] = useState("");
   const [kvError, setKvError] = useState("");
+  const [globalAdEnabled, setGlobalAdEnabled] = useState<boolean | null>(null);
+  const [globalAdBusy, setGlobalAdBusy] = useState(false);
+  const [globalAdMessage, setGlobalAdMessage] = useState("");
+  const [globalAdError, setGlobalAdError] = useState("");
 
   useEffect(() => {
     const saved = localStorage.getItem("auction_365_theme_v1") || "default";
@@ -127,10 +136,46 @@ export function MenuDrawer({
       .catch(() => {
         // Status preview is best-effort; clicking KV 갱신 surfaces any auth/binding error.
       });
+    getAdminAdMode(session.access_token)
+      .then((data) => {
+        if (active) {
+          setGlobalAdEnabled(Boolean(data.globalEnabled ?? data.enabled));
+          setGlobalAdError("");
+        }
+      })
+      .catch(() => {
+        // Keep current toggle state unchanged if preview request fails.
+      });
     return () => {
       active = false;
     };
   }, [open, isAdmin, session?.access_token]);
+
+  async function handleToggleGlobalAd(nextEnabled: boolean) {
+    const token = session?.access_token;
+    if (!token) {
+      setGlobalAdError("관리자 토큰이 없습니다.");
+      return;
+    }
+    setGlobalAdBusy(true);
+    setGlobalAdMessage("");
+    setGlobalAdError("");
+    try {
+      const updated = await updateAdminAdMode(token, { enabled: nextEnabled });
+      const resolved = Boolean(updated.globalEnabled ?? updated.enabled ?? nextEnabled);
+      setGlobalAdEnabled(resolved);
+      setGlobalAdMessage(
+        resolved
+          ? "전체 광고를 켰습니다. (개인 광고가 ON인 사용자에게 표시)"
+          : "전체 광고를 껐습니다. (개인 설정과 무관하게 중지)",
+      );
+      onAdminAdModeChanged?.();
+    } catch (caught) {
+      setGlobalAdError(caught instanceof Error ? caught.message : "전체 광고 설정 변경에 실패했습니다.");
+    } finally {
+      setGlobalAdBusy(false);
+    }
+  }
 
   function chooseTheme(nextTheme: string) {
     setTheme(nextTheme);
@@ -445,6 +490,48 @@ export function MenuDrawer({
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
+                <div className={`drawer-admin-ad-box${globalAdEnabled ? " is-active" : ""}`}>
+                  <label className={`drawer-master-row${globalAdBusy ? " is-disabled" : ""}`}>
+                    <div className="drawer-master-copy">
+                      <span className="drawer-master-title">
+                        <Megaphone size={15} aria-hidden="true" />
+                        <span>전체 광고 {globalAdEnabled === null ? "" : globalAdEnabled ? "ON" : "OFF"}</span>
+                      </span>
+                      <span className="drawer-master-desc">
+                        {globalAdEnabled === null
+                          ? "전체 광고 상태 확인 중..."
+                          : globalAdEnabled
+                            ? "개인 광고 ON 사용자에게 노출"
+                            : "꺼짐 · 개인 설정과 무관하게 중지"}
+                      </span>
+                    </div>
+                    <div className="drawer-master-control">
+                      {globalAdBusy && (
+                        <LoaderCircle size={15} className="spin drawer-master-spinner" aria-hidden="true" />
+                      )}
+                      <span className="drawer-switch">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          className="drawer-switch-input"
+                          checked={Boolean(globalAdEnabled)}
+                          disabled={globalAdBusy || globalAdEnabled === null}
+                          onChange={(event) => void handleToggleGlobalAd(event.target.checked)}
+                          aria-label="전체 광고 사용"
+                        />
+                        <span className="drawer-switch-track" aria-hidden="true">
+                          <span className="drawer-switch-thumb" />
+                        </span>
+                      </span>
+                    </div>
+                  </label>
+                  {globalAdMessage && (
+                    <p className="drawer-fcm-feedback is-ok drawer-kv-feedback">{globalAdMessage}</p>
+                  )}
+                  {globalAdError && (
+                    <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{globalAdError}</p>
+                  )}
+                </div>
                 <div className="drawer-admin-grid">
                   <button
                     type="button"

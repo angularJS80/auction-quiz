@@ -40,6 +40,7 @@ type AppHeaderProps = {
   requireNicknameEdit?: boolean;
   initialNickname?: string;
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
+  onAdminAdModeChanged?: () => void;
   isAuthenticated?: boolean;
 };
 
@@ -66,6 +67,7 @@ export function AppHeader({
   requireNicknameEdit,
   initialNickname,
   onNicknameConfirmed,
+  onAdminAdModeChanged,
   isAuthenticated = true,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -132,6 +134,7 @@ export function AppHeader({
               questionBank={questionBank}
               onViewChange={onViewChange}
               onDifficultyChange={onDifficultyChange}
+              onAdminAdModeChanged={onAdminAdModeChanged}
             />
           )}
         </div>
