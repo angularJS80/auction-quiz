@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 
-const ADMIN_SUB = "ee449ea3-1621-440e-b9df-05f8a213ef02";
+const ADMIN_SUB = "baca379a-6c7d-420e-95d0-30d16b716606";
 const GUEST_NICKNAME_KEY = "auction_quiz_guest_nickname_v1";
 const GUEST_NICK_CONFIRMED_KEY = "auction_quiz_guest_nick_confirmed_v1";
 const PENDING_GUEST_KEY = "auction_quiz_pending_guest_key_v1";
