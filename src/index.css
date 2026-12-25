@@ -1906,6 +1906,19 @@ html.android-wv {
   gap: 10px;
 }
 
+.auth-section-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.auth-nickname-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}
+
 .auth-email-toggle {
   display: flex;
   align-items: center;

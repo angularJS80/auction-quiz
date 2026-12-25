@@ -122,7 +122,6 @@ export default function App() {
   const [confirmedNicknameUserId, setConfirmedNicknameUserId] = useState("");
   const [anonIssuing, setAnonIssuing] = useState(false);
   const [loginOpenSignal, setLoginOpenSignal] = useState(0);
-  const [loginOpenMode, setLoginOpenMode] = useState<"login" | "nickname">("login");
   const [includeInactiveUsers, setIncludeInactiveUsers] = useState(false);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
@@ -148,11 +147,8 @@ export default function App() {
   const pendingPushIntentRef = useRef<NormalizedPushIntent | null>(null);
   const canAccessQuizRef = useRef(canAccessQuiz);
   canAccessQuizRef.current = canAccessQuiz;
-  const needsOnboardingNicknameRef = useRef(needsOnboardingNickname);
-  needsOnboardingNicknameRef.current = needsOnboardingNickname;
   const executePushIntentRef = useRef<((intent: NormalizedPushIntent) => Promise<void>) | null>(null);
-  const openAuthModal = useCallback((mode: "login" | "nickname") => {
-    setLoginOpenMode(mode);
+  const openAuthModal = useCallback(() => {
     setLoginOpenSignal((current) => current + 1);
   }, []);
 
@@ -187,7 +183,6 @@ export default function App() {
       return;
     }
     anonInitAttemptedRef.current = true;
-    markAnonymousSessionIssued();
     setAnonIssuing(true);
     const tempNick = getGuestNickname(anonymousUserKey);
     void supabase.auth
@@ -197,12 +192,16 @@ export default function App() {
         },
       })
       .then(({ data, error: anonError }) => {
-        if (anonError || !data.session?.access_token) {
-          setError("게스트 세션을 발급하지 못했습니다. 로그인으로 이용해 주세요.");
+        if (data.session?.access_token) {
+          markAnonymousSessionIssued();
+          return;
+        }
+        if (anonError) {
+          setError("게스트 세션을 발급하지 못했습니다. 카카오·소셜 또는 닉네임으로 시작해 주세요.");
         }
       })
       .catch(() => {
-        setError("게스트 세션을 발급하지 못했습니다. 로그인으로 이용해 주세요.");
+        setError("게스트 세션을 발급하지 못했습니다. 카카오·소셜 또는 닉네임으로 시작해 주세요.");
       })
       .finally(() => {
         setAnonIssuing(false);
@@ -219,17 +218,10 @@ export default function App() {
     setWrongOpen(false);
     setPushBanner(null);
     setView("quiz");
-    if (needsOnboardingNickname) {
-      const modalKey = `nickname:${session?.user.id || ""}`;
-      if (autoModalKeyRef.current !== modalKey) {
-        autoModalKeyRef.current = modalKey;
-        openAuthModal("nickname");
-      }
-      return;
-    }
-    if (autoModalKeyRef.current !== "login") {
-      autoModalKeyRef.current = "login";
-      openAuthModal("login");
+    const modalKey = needsOnboardingNickname ? `onboarding:${session?.user.id || ""}` : "login";
+    if (autoModalKeyRef.current !== modalKey) {
+      autoModalKeyRef.current = modalKey;
+      openAuthModal();
     }
   }, [authReady, anonIssuing, canAccessQuiz, needsOnboardingNickname, session?.user.id, openAuthModal]);
 
@@ -706,7 +698,7 @@ export default function App() {
     if (!canAccessQuizRef.current) {
       pendingPushIntentRef.current = intent;
       setPushBanner(null);
-      openAuthModal(needsOnboardingNicknameRef.current ? "nickname" : "login");
+      openAuthModal();
       return;
     }
     setPushBanner(null);
@@ -780,7 +772,7 @@ export default function App() {
 
     if (!canAccessQuizRef.current) {
       pendingPushIntentRef.current = intent;
-      openAuthModal(needsOnboardingNicknameRef.current ? "nickname" : "login");
+      openAuthModal();
       return;
     }
 
@@ -828,7 +820,7 @@ export default function App() {
         }}
         onViewChange={(nextView) => {
           if (!canAccessQuiz) {
-            openAuthModal(needsOnboardingNickname ? "nickname" : "login");
+            openAuthModal();
             return;
           }
           setView(nextView);
@@ -851,11 +843,11 @@ export default function App() {
         }}
         authSyncing={authSyncing}
         loginOpenSignal={loginOpenSignal}
-        loginOpenMode={loginOpenMode}
         requireNicknameEdit={needsOnboardingNickname}
         initialNickname={onboardingTempNickname}
-        onNicknameConfirmed={(confirmedNick) => {
-          if (session?.user.id) setConfirmedNicknameUserId(session.user.id);
+        onNicknameConfirmed={(confirmedNick, confirmedUserId) => {
+          const targetId = confirmedUserId || session?.user.id || "";
+          if (targetId) setConfirmedNicknameUserId(targetId);
           setSavedGuestNickname(confirmedNick);
           setProfileNickname(confirmedNick);
           setNeedsNickname(false);
@@ -904,7 +896,7 @@ export default function App() {
             <h2 className="auth-gate-title">세션 확인 중...</h2>
             <p className="auth-gate-desc">로그인 상태를 확인한 뒤 다음 단계로 이동합니다.</p>
           </section>
-        ) : needsOnboardingNickname ? (
+        ) : !canAccessQuiz ? (
           <section className="auth-gate-card">
             <img
               className="auth-gate-icon"
@@ -912,39 +904,17 @@ export default function App() {
               alt=""
               aria-hidden="true"
             />
-            <h2 className="auth-gate-title">닉네임으로 시작하기</h2>
+            <h2 className="auth-gate-title">로그인</h2>
             <p className="auth-gate-desc">
-              임시 닉네임이 발급되었습니다. 닉네임을 직접 수정·저장하면 바로 퀴즈를 풀 수 있습니다.
+              카카오·소셜 로그인 또는 닉네임으로 바로 시작할 수 있습니다.
             </p>
             <div className="auth-gate-actions">
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => openAuthModal("nickname")}
+                onClick={openAuthModal}
               >
-                닉네임으로 시작하기
-              </button>
-            </div>
-          </section>
-        ) : !hasAccessToken ? (
-          <section className="auth-gate-card">
-            <img
-              className="auth-gate-icon"
-              src="/assets/app/auction-quiz-app-icon.png"
-              alt=""
-              aria-hidden="true"
-            />
-            <h2 className="auth-gate-title">로그인이 필요합니다</h2>
-            <p className="auth-gate-desc">
-              퀴즈 풀이와 학습 기록 조회는 로그인 후 이용할 수 있습니다.
-            </p>
-            <div className="auth-gate-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => openAuthModal("login")}
-              >
-                로그인 / 회원가입
+                로그인 / 시작하기
               </button>
             </div>
           </section>

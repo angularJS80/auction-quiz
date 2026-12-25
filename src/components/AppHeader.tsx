@@ -37,10 +37,9 @@ type AppHeaderProps = {
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
   loginOpenSignal?: number;
-  loginOpenMode?: "login" | "nickname";
   requireNicknameEdit?: boolean;
   initialNickname?: string;
-  onNicknameConfirmed?: (nickname: string) => void;
+  onNicknameConfirmed?: (nickname: string, userId?: string) => void;
   isAuthenticated?: boolean;
 };
 
@@ -64,7 +63,6 @@ export function AppHeader({
   questionBank,
   authSyncing,
   loginOpenSignal,
-  loginOpenMode,
   requireNicknameEdit,
   initialNickname,
   onNicknameConfirmed,
@@ -116,7 +114,6 @@ export function AppHeader({
             session={session}
             authSyncing={authSyncing}
             openSignal={loginOpenSignal}
-            openMode={loginOpenMode}
             requireNicknameEdit={requireNicknameEdit}
             initialNickname={initialNickname}
             onNicknameConfirmed={onNicknameConfirmed}
