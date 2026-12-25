@@ -912,9 +912,9 @@ export default function App() {
               alt=""
               aria-hidden="true"
             />
-            <h2 className="auth-gate-title">닉네임을 설정해 주세요</h2>
+            <h2 className="auth-gate-title">닉네임으로 시작하기</h2>
             <p className="auth-gate-desc">
-              임시 닉네임이 발급되었습니다. 닉네임을 직접 수정·저장해야 서비스를 이용할 수 있습니다.
+              임시 닉네임이 발급되었습니다. 닉네임을 직접 수정·저장하면 바로 퀴즈를 풀 수 있습니다.
             </p>
             <div className="auth-gate-actions">
               <button
@@ -922,14 +922,7 @@ export default function App() {
                 className="btn-primary"
                 onClick={() => openAuthModal("nickname")}
               >
-                닉네임 수정하고 시작
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => openAuthModal("login")}
-              >
-                기존 계정으로 로그인
+                닉네임으로 시작하기
               </button>
             </div>
           </section>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import { ChevronDown, LoaderCircle, LogIn, RefreshCw, X } from "lucide-react";
@@ -53,6 +53,7 @@ export function AuthControls({
   const [nicknameMessage, setNicknameMessage] = useState("");
   const [nicknameMessageKind, setNicknameMessageKind] = useState<"ok" | "err" | "">("");
   const [recoverySet, setRecoverySet] = useState(false);
+  const lastHandledOpenSignalRef = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -73,7 +74,8 @@ export function AuthControls({
   }, []);
 
   useEffect(() => {
-    if (openSignal <= 0) return;
+    if (openSignal <= 0 || openSignal === lastHandledOpenSignalRef.current) return;
+    lastHandledOpenSignalRef.current = openSignal;
     if (openMode === "nickname" && requireNicknameEdit) {
       const seed = initialNickname.trim();
       setInitialTempNickname(seed);
@@ -321,13 +323,13 @@ export function AuthControls({
 
   return (
     <div className="auth-controls">
-      {!hasFullSession && (
+      {!hasFullSession && !requireNicknameEdit && (
         <button
           type="button"
           className="header-icon-btn"
-          onClick={() => openModalForMode(requireNicknameEdit ? "nickname" : "login")}
-          title={requireNicknameEdit ? "닉네임 설정" : "로그인"}
-          aria-label={requireNicknameEdit ? "닉네임 설정" : "로그인"}
+          onClick={() => openModalForMode("login")}
+          title="로그인"
+          aria-label="로그인"
         >
           <LogIn size={16} strokeWidth={2.2} />
         </button>
@@ -358,7 +360,7 @@ export function AuthControls({
                 {recoverySet
                   ? "새 비밀번호 설정"
                   : mode === "nickname"
-                    ? "닉네임 설정"
+                    ? "닉네임으로 시작하기"
                     : mode === "login"
                       ? "로그인"
                       : mode === "signup"
@@ -434,21 +436,6 @@ export function AuthControls({
                         <span>{busy ? "저장 중..." : "닉네임 저장하고 시작"}</span>
                       </button>
                     </form>
-                    <div className="auth-bottom-switch guest-nick-footer">
-                      <span>이미 계정이 있으신가요? </span>
-                      <button
-                        type="button"
-                        className="auth-switch-link"
-                        disabled={busy}
-                        onClick={() => {
-                          setMode("login");
-                          setEmailExpanded(false);
-                          setMessage("");
-                        }}
-                      >
-                        로그인
-                      </button>
-                    </div>
                   </>
                 ) : (
                   <>
