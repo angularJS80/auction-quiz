@@ -32,6 +32,7 @@ type UseQuizQuestionsOptions = {
   onError: (message: string) => void;
   onStart: () => void;
   reloadKey: number;
+  enabled?: boolean;
 };
 
 function applyLocalSubmissionState(
@@ -81,6 +82,7 @@ export function useQuizQuestions({
   onError,
   onStart,
   reloadKey,
+  enabled = true,
 }: UseQuizQuestionsOptions) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -94,6 +96,15 @@ export function useQuizQuestions({
   favoriteIdsRef.current = favoriteIds;
 
   useEffect(() => {
+    if (!enabled) {
+      setQuestions([]);
+      setRankDifficulty(undefined);
+      setServerMeta({ message: "", allSolved: false });
+      setDataSource(null);
+      setLoading(false);
+      return;
+    }
+
     const controller = new AbortController();
 
     async function loadQuestions() {
@@ -191,7 +202,7 @@ export function useQuizQuestions({
 
     void loadQuestions();
     return () => controller.abort();
-  }, [category, day, difficulty, onError, onStart, reloadKey, session?.access_token, userKey]);
+  }, [category, day, difficulty, enabled, onError, onStart, reloadKey, session?.access_token, userKey]);
 
   return { questions, setQuestions, loading, rankDifficulty, serverMeta, dataSource };
 }

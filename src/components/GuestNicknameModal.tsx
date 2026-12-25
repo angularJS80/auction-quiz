@@ -142,6 +142,12 @@ export function GuestNicknameModal({
         }
       }
 
+      if (!anonymousAuthActive) {
+        setFeedback("게스트 세션 토큰을 발급하지 못했습니다. 로그인 / 회원가입으로 이용해 주세요.");
+        setFeedbackKind("err");
+        return;
+      }
+
       saveGuestNickname(value);
       onConfirmed({ nickname: value, anonymousAuthActive });
     } finally {

@@ -4,6 +4,8 @@ const ADMIN_SUB = "baca379a-6c7d-420e-95d0-30d16b716606";
 const GUEST_NICKNAME_KEY = "auction_quiz_guest_nickname_v1";
 const GUEST_NICK_CONFIRMED_KEY = "auction_quiz_guest_nick_confirmed_v1";
 const PENDING_GUEST_KEY = "auction_quiz_pending_guest_key_v1";
+const ANON_SESSION_ISSUED_KEY = "auction_quiz_anon_session_issued_v1";
+const CONFIRMED_ANON_USERS_KEY = "auction_quiz_confirmed_anon_users_v1";
 
 export function parseJwtPayload(token?: string) {
   if (!token) return null;
@@ -87,6 +89,57 @@ export function isGuestNicknameConfirmed() {
     return localStorage.getItem(GUEST_NICK_CONFIRMED_KEY) === "true";
   } catch {
     return false;
+  }
+}
+
+export function hasIssuedAnonymousSession() {
+  try {
+    return localStorage.getItem(ANON_SESSION_ISSUED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function markAnonymousSessionIssued() {
+  try {
+    localStorage.setItem(ANON_SESSION_ISSUED_KEY, "true");
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function readConfirmedAnonUserIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CONFIRMED_ANON_USERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isAnonymousNicknameConfirmed(session: Session | null) {
+  if (!session) return false;
+  if (!isAnonymousSession(session)) return true;
+  if (session.user.user_metadata?.nickname_confirmed === true) return true;
+  const userId = session.user.id;
+  if (!userId) return false;
+  return readConfirmedAnonUserIds().includes(userId);
+}
+
+export function markAnonymousNicknameConfirmed(userId: string, nickname: string) {
+  saveGuestNickname(nickname);
+  const trimmedId = userId.trim();
+  if (!trimmedId) return;
+  try {
+    const current = readConfirmedAnonUserIds();
+    if (!current.includes(trimmedId)) {
+      current.push(trimmedId);
+      localStorage.setItem(CONFIRMED_ANON_USERS_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore storage quota errors.
   }
 }
 

@@ -1,10 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
-import { ChevronDown, LoaderCircle, LogIn, X } from "lucide-react";
+import { ChevronDown, LoaderCircle, LogIn, RefreshCw, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
-import { isAnonymousSession } from "../auth";
+import {
+  generateRandomGuestNickname,
+  isAnonymousSession,
+  markAnonymousNicknameConfirmed,
+} from "../auth";
 
 const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
   kakao: "카카오",
@@ -12,25 +16,42 @@ const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
   github: "GitHub",
 };
 
+type AuthModalMode = "nickname" | "login" | "signup" | "recovery";
+
 type AuthControlsProps = {
   session: Session | null;
   authSyncing?: boolean;
   openSignal?: number;
+  openMode?: "login" | "nickname";
+  requireNicknameEdit?: boolean;
+  initialNickname?: string;
+  onNicknameConfirmed?: (nickname: string) => void;
 };
 
-export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthControlsProps) {
+export function AuthControls({
+  session,
+  authSyncing,
+  openSignal = 0,
+  openMode = "login",
+  requireNicknameEdit = false,
+  initialNickname = "",
+  onNicknameConfirmed,
+}: AuthControlsProps) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
+  const [mode, setMode] = useState<AuthModalMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [nickname, setNickname] = useState("");
+  const [initialTempNickname, setInitialTempNickname] = useState("");
   const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("auction_quiz_auth_remember_v1") !== "false");
   const [emailExpanded, setEmailExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checkingNickname, setCheckingNickname] = useState(false);
   const [connectingProvider, setConnectingProvider] = useState<"kakao" | "google" | "github" | null>(null);
   const [message, setMessage] = useState("");
   const [nicknameMessage, setNicknameMessage] = useState("");
+  const [nicknameMessageKind, setNicknameMessageKind] = useState<"ok" | "err" | "">("");
   const [recoverySet, setRecoverySet] = useState(false);
 
   useEffect(() => {
@@ -53,25 +74,126 @@ export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthContr
 
   useEffect(() => {
     if (openSignal <= 0) return;
-    setMode("login");
+    if (openMode === "nickname" && requireNicknameEdit) {
+      const seed = initialNickname.trim();
+      setInitialTempNickname(seed);
+      setNickname(seed);
+      setMode("nickname");
+      setNicknameMessage("");
+      setNicknameMessageKind("");
+    } else {
+      setMode("login");
+    }
     setEmailExpanded(false);
     setMessage("");
     setOpen(true);
-  }, [openSignal]);
+  }, [openSignal, openMode, requireNicknameEdit, initialNickname]);
 
-  async function checkNickname() {
+  useEffect(() => {
+    if (!requireNicknameEdit) return;
+    const seed = initialNickname.trim();
+    if (!seed) return;
+    setInitialTempNickname((current) => current || seed);
+    setNickname((current) => current || seed);
+  }, [requireNicknameEdit, initialNickname]);
+
+  function openModalForMode(targetMode: "login" | "nickname") {
+    if (targetMode === "nickname") {
+      const seed = initialNickname.trim();
+      setInitialTempNickname(seed);
+      setNickname(seed);
+      setNicknameMessage("");
+      setNicknameMessageKind("");
+      setMode("nickname");
+    } else {
+      setMode("login");
+    }
+    setEmailExpanded(false);
+    setMessage("");
+    setOpen(true);
+  }
+
+  async function checkNickname(): Promise<{ ok: boolean; checked: boolean; message: string }> {
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
-      setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
-      return;
+      const msg = "닉네임은 2~20자이며 @를 포함할 수 없습니다.";
+      setNicknameMessage(msg);
+      setNicknameMessageKind("err");
+      return { ok: false, checked: false, message: msg };
     }
+    setCheckingNickname(true);
     try {
       const data = await apiRequest<{ available?: boolean; valid?: boolean; message?: string }>(
         `/api/nicknames/check?nickname=${encodeURIComponent(value)}`,
+        session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
       );
-      setNicknameMessage(data.message || (data.valid !== false && data.available ? "사용 가능한 닉네임입니다." : "이미 사용 중이거나 사용할 수 없는 닉네임입니다."));
+      const isOk = data.valid !== false && data.available !== false;
+      const msg =
+        data.message ||
+        (isOk ? "사용 가능한 닉네임입니다." : "이미 사용 중이거나 사용할 수 없는 닉네임입니다.");
+      setNicknameMessage(msg);
+      setNicknameMessageKind(isOk ? "ok" : "err");
+      return { ok: isOk, checked: true, message: msg };
     } catch (caught) {
-      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 확인에 실패했습니다.");
+      const msg = caught instanceof Error ? caught.message : "닉네임 확인에 실패했습니다.";
+      setNicknameMessage(msg);
+      setNicknameMessageKind("err");
+      return { ok: false, checked: false, message: msg };
+    } finally {
+      setCheckingNickname(false);
+    }
+  }
+
+  async function submitOnboardingNickname(event: FormEvent) {
+    event.preventDefault();
+    const value = nickname.trim();
+    if (value.length < 2 || value.length > 20 || value.includes("@")) {
+      setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      setNicknameMessageKind("err");
+      return;
+    }
+    if (initialTempNickname && value === initialTempNickname) {
+      setNicknameMessage("임시 닉네임을 직접 수정한 뒤 저장해 주세요.");
+      setNicknameMessageKind("err");
+      return;
+    }
+    if (!session?.access_token || !supabase) {
+      setNicknameMessage("세션 정보를 찾을 수 없습니다. 다시 로그인해 주세요.");
+      setNicknameMessageKind("err");
+      return;
+    }
+
+    setBusy(true);
+    setNicknameMessage("");
+    setNicknameMessageKind("");
+    try {
+      const availability = await checkNickname();
+      if (availability.checked && !availability.ok) {
+        return;
+      }
+
+      await apiRequest<{ nickname?: string }>("/api/profile/nickname", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ nickname: value }),
+      });
+
+      const { error } = await supabase.auth.updateUser({
+        data: { nickname: value, nickname_confirmed: true },
+      });
+      if (error) throw error;
+
+      markAnonymousNicknameConfirmed(session.user.id, value);
+      onNicknameConfirmed?.(value);
+      setOpen(false);
+    } catch (caught) {
+      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
+      setNicknameMessageKind("err");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -203,13 +325,9 @@ export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthContr
         <button
           type="button"
           className="header-icon-btn"
-          onClick={() => {
-            setEmailExpanded(false);
-            setMessage("");
-            setOpen(true);
-          }}
-          title="로그인"
-          aria-label="로그인"
+          onClick={() => openModalForMode(requireNicknameEdit ? "nickname" : "login")}
+          title={requireNicknameEdit ? "닉네임 설정" : "로그인"}
+          aria-label={requireNicknameEdit ? "닉네임 설정" : "로그인"}
         >
           <LogIn size={16} strokeWidth={2.2} />
         </button>
@@ -236,13 +354,104 @@ export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthContr
             }}
           >
             <div className="modal-card-header">
-              <h2>{recoverySet ? "새 비밀번호 설정" : mode === "login" ? "로그인" : mode === "signup" ? "회원가입" : "비밀번호 찾기"}</h2>
+              <h2>
+                {recoverySet
+                  ? "새 비밀번호 설정"
+                  : mode === "nickname"
+                    ? "닉네임 설정"
+                    : mode === "login"
+                      ? "로그인"
+                      : mode === "signup"
+                        ? "회원가입"
+                        : "비밀번호 찾기"}
+              </h2>
               <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
                 <X size={16} />
               </button>
             </div>
 
             <div className="auth-form-stack">
+                {!recoverySet && mode === "nickname" ? (
+                  <>
+                    <p className="guest-nick-desc">
+                      임시 닉네임이 설정되어 있습니다. 사용할 닉네임으로 직접 수정·저장해야 서비스를 이용할 수 있습니다.
+                    </p>
+                    <form className="auth-form-stack" onSubmit={(event) => void submitOnboardingNickname(event)}>
+                      <label className="field-label">
+                        닉네임 (2~20자, @ 불가)
+                        <div className="guest-nick-input-row">
+                          <input
+                            value={nickname}
+                            onChange={(event) => {
+                              setNickname(event.target.value);
+                              if (nicknameMessage) {
+                                setNicknameMessage("");
+                                setNicknameMessageKind("");
+                              }
+                            }}
+                            autoComplete="nickname"
+                            placeholder="사용할 닉네임을 입력해 주세요"
+                            minLength={2}
+                            maxLength={20}
+                            disabled={busy}
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="btn-secondary guest-nick-shuffle-btn"
+                            onClick={() => {
+                              setNickname(generateRandomGuestNickname());
+                              setNicknameMessage("");
+                              setNicknameMessageKind("");
+                            }}
+                            disabled={busy || checkingNickname}
+                            title="다른 이름 추천"
+                            aria-label="다른 이름 추천"
+                          >
+                            <RefreshCw size={15} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary guest-nick-check-btn"
+                            onClick={() => void checkNickname()}
+                            disabled={busy || checkingNickname}
+                          >
+                            {checkingNickname ? "확인 중" : "중복확인"}
+                          </button>
+                        </div>
+                      </label>
+                      {nicknameMessage && (
+                        <p className={`auth-message${nicknameMessageKind === "ok" ? " is-ok" : ""}`}>
+                          {nicknameMessage}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        className="btn-primary guest-nick-submit-btn"
+                        disabled={busy || checkingNickname}
+                      >
+                        {busy && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
+                        <span>{busy ? "저장 중..." : "닉네임 저장하고 시작"}</span>
+                      </button>
+                    </form>
+                    <div className="auth-bottom-switch guest-nick-footer">
+                      <span>이미 계정이 있으신가요? </span>
+                      <button
+                        type="button"
+                        className="auth-switch-link"
+                        disabled={busy}
+                        onClick={() => {
+                          setMode("login");
+                          setEmailExpanded(false);
+                          setMessage("");
+                        }}
+                      >
+                        로그인
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
                 {!recoverySet && mode !== "recovery" && (
                   <label className="auth-remember-row is-shared">
                     <input
@@ -258,6 +467,21 @@ export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthContr
                     />
                     <span>로그인 유지</span>
                   </label>
+                )}
+
+                {!recoverySet && mode === "login" && requireNicknameEdit && (
+                  <div className="auth-bottom-switch">
+                    <button
+                      type="button"
+                      className="auth-switch-link"
+                      onClick={() => {
+                        setMode("nickname");
+                        setMessage("");
+                      }}
+                    >
+                      ← 닉네임 설정으로 돌아가기
+                    </button>
+                  </div>
                 )}
 
                 {!recoverySet && mode === "login" && (
@@ -461,6 +685,8 @@ export function AuthControls({ session, authSyncing, openSignal = 0 }: AuthContr
                         </button>
                       </div>
                     )}
+                  </>
+                )}
                   </>
                 )}
               </div>

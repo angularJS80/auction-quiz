@@ -60,6 +60,7 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
   const [statsLevelFilter, setStatsLevelFilter] = useState("");
   const [statsCategoryFilter, setStatsCategoryFilter] = useState("all");
   const [statsSort, setStatsSort] = useState("no_asc");
+  const [useFreshCache, setUseFreshCache] = useState(false);
   const [activeTool, setActiveTool] = useState<null | "ai" | "shuffle" | "version" | "kv">(null);
 
   async function generateAiQuestions(event: FormEvent<HTMLFormElement>) {
@@ -100,12 +101,13 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
     }
   }
 
-  async function loadStats(fresh = false) {
+  async function loadStats(forceFresh?: boolean) {
     if (!accessToken) return;
     setLoading(true);
     setError("");
     try {
-      const path = fresh ? "/api/admin/questions/stats?fresh=true" : "/api/admin/questions/stats";
+      const wantFresh = forceFresh ?? useFreshCache;
+      const path = wantFresh ? "/api/admin/questions/stats?fresh=true" : "/api/admin/questions/stats";
       setData(await apiRequest<AdminStats>(path, {
         headers: { Authorization: `Bearer ${accessToken}` },
       }));
@@ -198,10 +200,20 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
     <section className="admin-page">
       <div className="admin-top-bar">
         <h2>관리자 통계 · 문제 관리</h2>
-        <button type="button" className="auth-button admin-refresh-btn" onClick={() => void loadStats(true)} disabled={loading}>
-          <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
-          <span>새로고침</span>
-        </button>
+        <div className="admin-top-actions">
+          <label className="admin-checkbox-row admin-fresh-checkbox">
+            <input
+              type="checkbox"
+              checked={useFreshCache}
+              onChange={(event) => setUseFreshCache(event.target.checked)}
+            />
+            <span>D1 직접 조회 (?fresh=true)</span>
+          </label>
+          <button type="button" className="auth-button admin-refresh-btn" onClick={() => void loadStats()} disabled={loading}>
+            <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
+            <span>새로고침</span>
+          </button>
+        </div>
       </div>
 
       {actionError && <p className="form-feedback is-err">{actionError}</p>}

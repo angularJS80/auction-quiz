@@ -52,10 +52,12 @@ export function useDayProgress({
   session,
   userKey,
   category = "essential",
+  enabled = true,
 }: {
   session: Session | null;
   userKey: string;
   category?: "essential" | "anyone" | "all";
+  enabled?: boolean;
 }): DayProgressSummary & { refreshProgress: () => void } {
   const [serverDays, setServerDays] = useState<Record<number, DayProgressItem>>({});
   const [localDays, setLocalDays] = useState<Record<number, DayProgressItem>>(() =>
@@ -70,6 +72,11 @@ export function useDayProgress({
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setServerDays({});
+      setLoading(false);
+      return;
+    }
     let active = true;
     const hasAuth = Boolean(session?.access_token);
     const hasUserKey = Boolean(userKey && userKey.trim());
@@ -144,7 +151,7 @@ export function useDayProgress({
     return () => {
       active = false;
     };
-  }, [session?.access_token, userKey, category, refreshKey]);
+  }, [enabled, session?.access_token, userKey, category, refreshKey]);
 
   const merged = useMemo(() => {
     const days: Record<number, DayProgressItem> = { ...localDays };

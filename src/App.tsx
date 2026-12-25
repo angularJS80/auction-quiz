@@ -11,9 +11,11 @@ import {
   getGuestNickname,
   getPendingGuestUserKey,
   getSavedGuestNickname,
+  hasIssuedAnonymousSession,
   isAdminSession,
+  isAnonymousNicknameConfirmed,
   isAnonymousSession,
-  isGuestNicknameConfirmed,
+  markAnonymousSessionIssued,
   setPendingGuestUserKey,
 } from "./auth";
 import { AppHeader } from "./components/AppHeader";
@@ -26,9 +28,8 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
-import { GuestNicknameModal } from "./components/GuestNicknameModal";
 import { apiRequest, mergeGuestAccount } from "./api";
-import { useSupabaseAuth } from "./hooks/useSupabaseSession";
+import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
@@ -118,22 +119,45 @@ export default function App() {
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [savedGuestNickname, setSavedGuestNickname] = useState(getSavedGuestNickname);
-  const [guestConfirmed, setGuestConfirmed] = useState(isGuestNicknameConfirmed);
-  const [usingLocalGuest, setUsingLocalGuest] = useState(
-    () => isGuestNicknameConfirmed() && getPendingGuestUserKey() === getAnonymousUserKey(),
-  );
-  const [guestModalDeferred, setGuestModalDeferred] = useState(false);
+  const [confirmedNicknameUserId, setConfirmedNicknameUserId] = useState("");
+  const [anonIssuing, setAnonIssuing] = useState(false);
   const [loginOpenSignal, setLoginOpenSignal] = useState(0);
+  const [loginOpenMode, setLoginOpenMode] = useState<"login" | "nickname">("login");
   const [includeInactiveUsers, setIncludeInactiveUsers] = useState(false);
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
+  const hasAccessToken = Boolean(session?.access_token);
+  const isAnonymous = isAnonymousSession(session);
+  const onboardingTempNickname = String(
+    (session?.user.user_metadata?.nickname as string | undefined) || "",
+  ).trim() || savedGuestNickname || getGuestNickname(session?.user.id || anonymousUserKey);
+  const needsOnboardingNickname = Boolean(
+    authReady &&
+      hasAccessToken &&
+      isAnonymous &&
+      confirmedNicknameUserId !== session?.user.id &&
+      !isAnonymousNicknameConfirmed(session),
+  );
+  const canAccessQuiz = authReady && hasAccessToken && !needsOnboardingNickname;
   const userKey = session?.user.id ?? anonymousUserKey;
-  const activeUserKey = session?.user.id ?? (usingLocalGuest ? anonymousUserKey : "");
-  const showGuestNicknameModal = authReady && !authSyncing && !session && !guestConfirmed && !guestModalDeferred;
+  const activeUserKey = session?.user.id ?? "";
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
+  const anonInitAttemptedRef = useRef(false);
+  const autoModalKeyRef = useRef("");
+  const pendingPushIntentRef = useRef<NormalizedPushIntent | null>(null);
+  const canAccessQuizRef = useRef(canAccessQuiz);
+  canAccessQuizRef.current = canAccessQuiz;
+  const needsOnboardingNicknameRef = useRef(needsOnboardingNickname);
+  needsOnboardingNicknameRef.current = needsOnboardingNickname;
+  const executePushIntentRef = useRef<((intent: NormalizedPushIntent) => Promise<void>) | null>(null);
+  const openAuthModal = useCallback((mode: "login" | "nickname") => {
+    setLoginOpenMode(mode);
+    setLoginOpenSignal((current) => current + 1);
+  }, []);
+
   useEffect(() => {
-    if (!session?.access_token) {
+    if (!canAccessQuiz || !session?.access_token) {
       try {
         const localFavorites = JSON.parse(localStorage.getItem(`auction_365_favs_${anonymousUserKey}`) || "[]");
         if (Array.isArray(localFavorites)) setFavoriteIds(localFavorites.map(String));
@@ -149,29 +173,84 @@ export default function App() {
       setFavoriteIds(ids);
       localStorage.setItem(`auction_365_favs_${session.user.id}`, JSON.stringify(ids));
     }).catch(() => {});
-  }, [session?.access_token, anonymousUserKey]);
-
-  useEffect(() => {
-    void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
-  }, []);
+  }, [canAccessQuiz, session?.access_token, session?.user.id, anonymousUserKey]);
 
   useEffect(() => {
     if (!authReady) return;
-    if (!session?.access_token && !activeUserKey) {
+    if (session) {
+      if (isAnonymousSession(session)) {
+        markAnonymousSessionIssued();
+      }
+      return;
+    }
+    if (!supabase || hasIssuedAnonymousSession() || anonInitAttemptedRef.current) {
+      return;
+    }
+    anonInitAttemptedRef.current = true;
+    markAnonymousSessionIssued();
+    setAnonIssuing(true);
+    const tempNick = getGuestNickname(anonymousUserKey);
+    void supabase.auth
+      .signInAnonymously({
+        options: {
+          data: { nickname: tempNick, nickname_confirmed: false },
+        },
+      })
+      .then(({ data, error: anonError }) => {
+        if (anonError || !data.session?.access_token) {
+          setError("게스트 세션을 발급하지 못했습니다. 로그인으로 이용해 주세요.");
+        }
+      })
+      .catch(() => {
+        setError("게스트 세션을 발급하지 못했습니다. 로그인으로 이용해 주세요.");
+      })
+      .finally(() => {
+        setAnonIssuing(false);
+      });
+  }, [authReady, session, anonymousUserKey]);
+
+  useEffect(() => {
+    if (!authReady || anonIssuing) return;
+    if (canAccessQuiz) {
+      autoModalKeyRef.current = "";
+      return;
+    }
+    setActiveCommentQuestion(null);
+    setWrongOpen(false);
+    setPushBanner(null);
+    setView("quiz");
+    if (needsOnboardingNickname) {
+      const modalKey = `nickname:${session?.user.id || ""}`;
+      if (autoModalKeyRef.current !== modalKey) {
+        autoModalKeyRef.current = modalKey;
+        openAuthModal("nickname");
+      }
+      return;
+    }
+    if (autoModalKeyRef.current !== "login") {
+      autoModalKeyRef.current = "login";
+      openAuthModal("login");
+    }
+  }, [authReady, anonIssuing, canAccessQuiz, needsOnboardingNickname, session?.user.id, openAuthModal]);
+
+  useEffect(() => {
+    if (!canAccessQuiz) return;
+    void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
+  }, [canAccessQuiz]);
+
+  useEffect(() => {
+    if (!canAccessQuiz || !session?.access_token) {
       setRankMe(null);
       return;
     }
-    const path = session?.access_token
-      ? "/api/rank/me"
-      : `/api/rank/me?userKey=${encodeURIComponent(activeUserKey)}`;
     void apiRequest<{ rank?: typeof rankMe }>(
-      path,
-      session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
+      "/api/rank/me",
+      { headers: { Authorization: `Bearer ${session.access_token}` } },
     ).then((data) => setRankMe(data.rank ?? null)).catch(() => setRankMe(null));
-  }, [authReady, session?.access_token, activeUserKey]);
+  }, [canAccessQuiz, session?.access_token]);
 
   useEffect(() => {
-    if (!session?.access_token) {
+    if (!canAccessQuiz || !session?.access_token) {
       setProfileNickname("");
       setNeedsNickname(false);
       return;
@@ -188,7 +267,7 @@ export default function App() {
       setProfileNickname(metaNick);
       setNeedsNickname(false);
     });
-  }, [session?.access_token, session?.user.user_metadata?.nickname]);
+  }, [canAccessQuiz, session?.access_token, session?.user.user_metadata?.nickname]);
 
   useEffect(() => {
     if (!session?.access_token) return;
@@ -347,10 +426,12 @@ export default function App() {
     reloadKey: quizReloadKey,
     onError: setError,
     onStart: onQuizLoadStart,
+    enabled: canAccessQuiz,
   });
   questionsCountRef.current = questions.length;
 
   useEffect(() => {
+    if (!canAccessQuiz) return;
     let active = true;
     async function runDailyAutoSync() {
       const currentMeta = getBankMeta();
@@ -397,7 +478,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAccessQuiz]);
 
   async function handleManualBankUpdate() {
     setBankSyncing(true);
@@ -433,9 +514,10 @@ export default function App() {
     session,
     userKey: activeUserKey,
     category: "essential",
+    enabled: canAccessQuiz,
   });
   const { leaderboard, setLeaderboard, myRank, setMyRank, loading: rankLoading } = useLeaderboard({
-    enabled: view === "rank",
+    enabled: canAccessQuiz && view === "rank",
     session,
     userKey: activeUserKey,
     includeInactive: isAdmin && includeInactiveUsers,
@@ -621,6 +703,12 @@ export default function App() {
   }
 
   async function executePushIntent(intent: NormalizedPushIntent) {
+    if (!canAccessQuizRef.current) {
+      pendingPushIntentRef.current = intent;
+      setPushBanner(null);
+      openAuthModal(needsOnboardingNicknameRef.current ? "nickname" : "login");
+      return;
+    }
     setPushBanner(null);
     setError("");
     setWrongOpen(false);
@@ -663,6 +751,14 @@ export default function App() {
       setError(caught instanceof Error ? caught.message : "알림 화면을 열지 못했습니다.");
     }
   }
+  executePushIntentRef.current = executePushIntent;
+
+  useEffect(() => {
+    if (!canAccessQuiz || !pendingPushIntentRef.current) return;
+    const intent = pendingPushIntentRef.current;
+    pendingPushIntentRef.current = null;
+    void executePushIntentRef.current?.(intent);
+  }, [canAccessQuiz]);
 
   useAuctionQuizPush((message) => {
     const intent = normalizePushIntent(message);
@@ -681,6 +777,12 @@ export default function App() {
     }
     recentPushRef.current.set(message.id, now);
     recentPushRef.current.set(fingerprint, now);
+
+    if (!canAccessQuizRef.current) {
+      pendingPushIntentRef.current = intent;
+      openAuthModal(needsOnboardingNicknameRef.current ? "nickname" : "login");
+      return;
+    }
 
     if (message.source === "notification_tap") {
       void executePushIntent(intent);
@@ -718,14 +820,19 @@ export default function App() {
         onNicknameUpdated={(nextNick) => {
           if (!session || isAnonymousSession(session)) {
             setSavedGuestNickname(nextNick);
-            setGuestConfirmed(true);
           }
           if (session) {
             setProfileNickname(nextNick);
             setNeedsNickname(false);
           }
         }}
-        onViewChange={setView}
+        onViewChange={(nextView) => {
+          if (!canAccessQuiz) {
+            openAuthModal(needsOnboardingNickname ? "nickname" : "login");
+            return;
+          }
+          setView(nextView);
+        }}
         onCategoryChange={(nextCategory) => {
           setCategory(nextCategory);
           setWrongAddedDelta(0);
@@ -744,10 +851,21 @@ export default function App() {
         }}
         authSyncing={authSyncing}
         loginOpenSignal={loginOpenSignal}
+        loginOpenMode={loginOpenMode}
+        requireNicknameEdit={needsOnboardingNickname}
+        initialNickname={onboardingTempNickname}
+        onNicknameConfirmed={(confirmedNick) => {
+          if (session?.user.id) setConfirmedNicknameUserId(session.user.id);
+          setSavedGuestNickname(confirmedNick);
+          setProfileNickname(confirmedNick);
+          setNeedsNickname(false);
+          setError("");
+        }}
+        isAuthenticated={canAccessQuiz}
       />
 
       <main className="app-content">
-        {pushBanner && (
+        {canAccessQuiz && pushBanner && (
           <div className="push-alert-banner" role="status">
             <Bell size={16} className="push-alert-icon" aria-hidden="true" />
             <div className="push-alert-copy">
@@ -775,7 +893,69 @@ export default function App() {
         )}
         <StatusAlerts error={error} notice={notice} />
 
-        {view === "create" ? (
+        {!authReady || anonIssuing ? (
+          <section className="auth-gate-card" aria-live="polite">
+            <img
+              className="auth-gate-icon"
+              src="/assets/app/auction-quiz-app-icon.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <h2 className="auth-gate-title">세션 확인 중...</h2>
+            <p className="auth-gate-desc">로그인 상태를 확인한 뒤 다음 단계로 이동합니다.</p>
+          </section>
+        ) : needsOnboardingNickname ? (
+          <section className="auth-gate-card">
+            <img
+              className="auth-gate-icon"
+              src="/assets/app/auction-quiz-app-icon.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <h2 className="auth-gate-title">닉네임을 설정해 주세요</h2>
+            <p className="auth-gate-desc">
+              임시 닉네임이 발급되었습니다. 닉네임을 직접 수정·저장해야 서비스를 이용할 수 있습니다.
+            </p>
+            <div className="auth-gate-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => openAuthModal("nickname")}
+              >
+                닉네임 수정하고 시작
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => openAuthModal("login")}
+              >
+                기존 계정으로 로그인
+              </button>
+            </div>
+          </section>
+        ) : !hasAccessToken ? (
+          <section className="auth-gate-card">
+            <img
+              className="auth-gate-icon"
+              src="/assets/app/auction-quiz-app-icon.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <h2 className="auth-gate-title">로그인이 필요합니다</h2>
+            <p className="auth-gate-desc">
+              퀴즈 풀이와 학습 기록 조회는 로그인 후 이용할 수 있습니다.
+            </p>
+            <div className="auth-gate-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => openAuthModal("login")}
+              >
+                로그인 / 회원가입
+              </button>
+            </div>
+          </section>
+        ) : view === "create" ? (
           <CreateQuestionView
             userKey={userKey}
             accessToken={session?.access_token}
@@ -847,7 +1027,7 @@ export default function App() {
         )}
       </main>
 
-      {activeCommentQuestion && (
+      {canAccessQuiz && activeCommentQuestion && (
         <CommentsModal
           question={activeCommentQuestion}
           comments={comments}
@@ -870,34 +1050,12 @@ export default function App() {
         />
       )}
 
-      {wrongOpen && (
+      {canAccessQuiz && wrongOpen && (
         <WrongNotesModal
           notes={wrongNotes}
           onDeleteNote={deleteWrongNote}
           onClearAll={clearWrongNotes}
           onClose={() => setWrongOpen(false)}
-        />
-      )}
-
-      {showGuestNicknameModal && (
-        <GuestNicknameModal
-          defaultNickname={effectiveGuestNickname}
-          onConfirmed={({ nickname, anonymousAuthActive }) => {
-            setSavedGuestNickname(nickname);
-            setGuestConfirmed(true);
-            if (anonymousAuthActive) {
-              setUsingLocalGuest(false);
-              setProfileNickname(nickname);
-              setNeedsNickname(false);
-            } else {
-              setUsingLocalGuest(true);
-              setPendingGuestUserKey(anonymousUserKey);
-            }
-          }}
-          onOpenLogin={() => {
-            setGuestModalDeferred(true);
-            setLoginOpenSignal((current) => current + 1);
-          }}
         />
       )}
     </div>

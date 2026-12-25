@@ -509,6 +509,17 @@ export function MenuDrawer({
                 onSignedOut={() => setOpen(false)}
               />
             )}
+
+            <footer className="drawer-legal-footer">
+              <a
+                href="https://auction-quiz-homes.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="drawer-legal-link"
+              >
+                개인정보처리방침
+              </a>
+            </footer>
           </aside>
         </div>,
         document.body,

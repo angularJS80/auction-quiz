@@ -37,6 +37,11 @@ type AppHeaderProps = {
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
   loginOpenSignal?: number;
+  loginOpenMode?: "login" | "nickname";
+  requireNicknameEdit?: boolean;
+  initialNickname?: string;
+  onNicknameConfirmed?: (nickname: string) => void;
+  isAuthenticated?: boolean;
 };
 
 export function AppHeader({
@@ -59,6 +64,11 @@ export function AppHeader({
   questionBank,
   authSyncing,
   loginOpenSignal,
+  loginOpenMode,
+  requireNicknameEdit,
+  initialNickname,
+  onNicknameConfirmed,
+  isAuthenticated = true,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
@@ -90,39 +100,47 @@ export function AppHeader({
           </button>
         </div>
         <div className="header-actions">
-          <button
-            type="button"
-            className="header-rank-btn"
-            onClick={() => onViewChange(view === "rank" ? "quiz" : "rank")}
-            title="내 랭크 및 레벨 보기"
-            aria-label="내 랭크 보기"
-          >
-            <Shield size={14} className="header-rank-icon" aria-hidden="true" />
-            <span className="header-rank-label">{tierLabel}</span>
-          </button>
+          {isAuthenticated && (
+            <button
+              type="button"
+              className="header-rank-btn"
+              onClick={() => onViewChange(view === "rank" ? "quiz" : "rank")}
+              title="내 랭크 및 레벨 보기"
+              aria-label="내 랭크 보기"
+            >
+              <Shield size={14} className="header-rank-icon" aria-hidden="true" />
+              <span className="header-rank-label">{tierLabel}</span>
+            </button>
+          )}
           <AuthControls
             session={session}
             authSyncing={authSyncing}
             openSignal={loginOpenSignal}
+            openMode={loginOpenMode}
+            requireNicknameEdit={requireNicknameEdit}
+            initialNickname={initialNickname}
+            onNicknameConfirmed={onNicknameConfirmed}
           />
-          <MenuDrawer
-            view={view}
-            difficulty={difficulty}
-            session={session}
-            isAdmin={isAdmin}
-            guestNickname={guestNickname}
-            profileNickname={profileNickname}
-            needsNickname={needsNickname}
-            onNicknameUpdated={onNicknameUpdated}
-            fcm={fcm}
-            questionBank={questionBank}
-            onViewChange={onViewChange}
-            onDifficultyChange={onDifficultyChange}
-          />
+          {isAuthenticated && (
+            <MenuDrawer
+              view={view}
+              difficulty={difficulty}
+              session={session}
+              isAdmin={isAdmin}
+              guestNickname={guestNickname}
+              profileNickname={profileNickname}
+              needsNickname={needsNickname}
+              onNicknameUpdated={onNicknameUpdated}
+              fcm={fcm}
+              questionBank={questionBank}
+              onViewChange={onViewChange}
+              onDifficultyChange={onDifficultyChange}
+            />
+          )}
         </div>
       </header>
 
-      {view === "quiz" && (
+      {isAuthenticated && view === "quiz" && (
         <div className="quiz-top-controls">
           <div className="seg-group" role="group" aria-label="문제 분류">
             <button
@@ -183,7 +201,7 @@ export function AppHeader({
         </div>
       )}
 
-      {view !== "quiz" && (
+      {isAuthenticated && view !== "quiz" && (
         <div className="subview-top-bar">
           <strong>
             {view === "rank"
