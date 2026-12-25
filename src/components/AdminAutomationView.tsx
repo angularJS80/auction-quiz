@@ -4,6 +4,7 @@ import {
   Clock,
   FlaskConical,
   LoaderCircle,
+  Power,
   RefreshCw,
 } from "lucide-react";
 import { apiRequest, formatKvSyncSummary, syncKvCache } from "../api";
@@ -40,6 +41,8 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [kvBusy, setKvBusy] = useState(false);
+  const [cronBusy, setCronBusy] = useState(false);
+  const [useFreshCache, setUseFreshCache] = useState(false);
   const [activeTab, setActiveTab] = useState<AutomationTab>("ai-auto");
 
   async function handleKvRefresh() {
@@ -60,14 +63,19 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   const [aiModels, setAiModels] = useState<AiModelOption[]>(FALLBACK_MODELS);
   const [aiAutoConfig, setAiAutoConfig] = useState<AiAutoConfigData>({});
   const [aiAutoCron, setAiAutoCron] = useState<string | undefined>();
+  const [aiAutoSource, setAiAutoSource] = useState<string | undefined>();
   const [aiAutoKey, setAiAutoKey] = useState(0);
 
   const [studyAutoConfig, setStudyAutoConfig] = useState<StudyAutoConfigData>({});
   const [studyAutoStats, setStudyAutoStats] = useState<StudyAutoStats | null>(null);
+  const [studyAutoCron, setStudyAutoCron] = useState<string | undefined>();
+  const [studyAutoSource, setStudyAutoSource] = useState<string | undefined>();
   const [studyAutoKey, setStudyAutoKey] = useState(0);
 
   const [glossaryAutoConfig, setGlossaryAutoConfig] = useState<GlossaryAutoConfigData>({});
   const [glossaryAutoStats, setGlossaryAutoStats] = useState<GlossaryAutoStats | null>(null);
+  const [glossaryAutoCron, setGlossaryAutoCron] = useState<string | undefined>();
+  const [glossaryAutoSource, setGlossaryAutoSource] = useState<string | undefined>();
   const [glossaryAutoKey, setGlossaryAutoKey] = useState(0);
 
   const loadAiModels = useCallback(async () => {
@@ -84,15 +92,19 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     }
   }, [accessToken]);
 
-  const loadAutoConfig = useCallback(async () => {
+  const loadAutoConfig = useCallback(async (forceFresh = false) => {
     if (!accessToken) return;
+    const path = forceFresh
+      ? "/api/admin/questions/ai-auto-config?fresh=true"
+      : "/api/admin/questions/ai-auto-config";
     const data = await apiRequest<{
       enabled?: boolean;
       intervalMinutes?: number;
       cronSchedule?: string;
+      dataSource?: string;
       availableModels?: AiModelOption[];
       config?: AiAutoConfigData;
-    }>("/api/admin/questions/ai-auto-config", {
+    }>(path, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const nextCfg = data.config ?? {
@@ -101,20 +113,26 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     };
     setAiAutoConfig(nextCfg);
     setAiAutoCron(data.cronSchedule);
+    setAiAutoSource(data.dataSource);
     if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
       setAiModels(data.availableModels);
     }
     setAiAutoKey((current) => current + 1);
   }, [accessToken]);
 
-  const loadStudyAutoConfig = useCallback(async () => {
+  const loadStudyAutoConfig = useCallback(async (forceFresh = false) => {
     if (!accessToken) return;
+    const path = forceFresh
+      ? "/api/admin/questions/study-info-auto-config?fresh=true"
+      : "/api/admin/questions/study-info-auto-config";
     const data = await apiRequest<{
       enabled?: boolean;
       intervalMinutes?: number;
+      cronSchedule?: string;
+      dataSource?: string;
       config?: StudyAutoConfigData;
       stats?: StudyAutoStats | null;
-    }>("/api/admin/questions/study-info-auto-config", {
+    }>(path, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const nextCfg = data.config ?? {
@@ -123,17 +141,24 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     };
     setStudyAutoConfig(nextCfg);
     setStudyAutoStats(data.stats ?? null);
+    setStudyAutoCron(data.cronSchedule);
+    setStudyAutoSource(data.dataSource);
     setStudyAutoKey((current) => current + 1);
   }, [accessToken]);
 
-  const loadGlossaryAutoConfig = useCallback(async () => {
+  const loadGlossaryAutoConfig = useCallback(async (forceFresh = false) => {
     if (!accessToken) return;
+    const path = forceFresh
+      ? "/api/admin/glossary/auto-config?fresh=true"
+      : "/api/admin/glossary/auto-config";
     const data = await apiRequest<{
       enabled?: boolean;
       intervalMinutes?: number;
+      cronSchedule?: string;
+      dataSource?: string;
       config?: GlossaryAutoConfigData;
       stats?: GlossaryAutoStats | null;
-    }>("/api/admin/glossary/auto-config", {
+    }>(path, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const nextCfg = data.config ?? {
@@ -142,19 +167,21 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     };
     setGlossaryAutoConfig(nextCfg);
     setGlossaryAutoStats(data.stats ?? null);
+    setGlossaryAutoCron(data.cronSchedule);
+    setGlossaryAutoSource(data.dataSource);
     setGlossaryAutoKey((current) => current + 1);
   }, [accessToken]);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (forceFresh = false) => {
     if (!accessToken) return;
     setLoading(true);
     setError("");
     try {
       const results = await Promise.allSettled([
         loadAiModels(),
-        loadAutoConfig(),
-        loadStudyAutoConfig(),
-        loadGlossaryAutoConfig(),
+        loadAutoConfig(forceFresh),
+        loadStudyAutoConfig(forceFresh),
+        loadGlossaryAutoConfig(forceFresh),
       ]);
       const allFailed = results.slice(1).every((res) => res.status === "rejected");
       if (allFailed) {
@@ -171,8 +198,79 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   }, [accessToken, loadAiModels, loadAutoConfig, loadGlossaryAutoConfig, loadStudyAutoConfig]);
 
   useEffect(() => {
-    void loadAll();
+    void loadAll(false);
   }, [loadAll]);
+
+  async function handleDisableAllCrons() {
+    if (!accessToken) return;
+    const targets: Array<{
+      key: "ai" | "study" | "glossary";
+      label: string;
+      path: string;
+    }> = [];
+    if (aiAutoConfig.enabled) {
+      targets.push({ key: "ai", label: "문제 자동등록", path: "/api/admin/questions/ai-auto-config" });
+    }
+    if (studyAutoConfig.enabled) {
+      targets.push({ key: "study", label: "학습정보 자동생성", path: "/api/admin/questions/study-info-auto-config" });
+    }
+    if (glossaryAutoConfig.enabled) {
+      targets.push({ key: "glossary", label: "용어수집·해설", path: "/api/admin/glossary/auto-config" });
+    }
+    if (targets.length === 0) {
+      setMessage("이미 모든 자동화 크론이 꺼져 있습니다.");
+      return;
+    }
+
+    setCronBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const results = await Promise.allSettled(
+        targets.map(async (target) => {
+          const data = await apiRequest<{ config?: Record<string, unknown> }>(target.path, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ enabled: false }),
+          });
+          return { target, data };
+        }),
+      );
+      const disabledLabels: string[] = [];
+      const failedLabels: string[] = [];
+      for (let i = 0; i < results.length; i += 1) {
+        const result = results[i];
+        const target = targets[i];
+        if (result.status === "fulfilled") {
+          disabledLabels.push(target.label);
+          const nextCfg = result.value.data.config;
+          if (target.key === "ai") {
+            setAiAutoConfig((prev) => (nextCfg ? { ...prev, ...nextCfg, enabled: false } : { ...prev, enabled: false }));
+            setAiAutoKey((c) => c + 1);
+          } else if (target.key === "study") {
+            setStudyAutoConfig((prev) => (nextCfg ? { ...prev, ...nextCfg, enabled: false } : { ...prev, enabled: false }));
+            setStudyAutoKey((c) => c + 1);
+          } else {
+            setGlossaryAutoConfig((prev) => (nextCfg ? { ...prev, ...nextCfg, enabled: false } : { ...prev, enabled: false }));
+            setGlossaryAutoKey((c) => c + 1);
+          }
+        } else {
+          failedLabels.push(target.label);
+        }
+      }
+      if (disabledLabels.length > 0) {
+        setMessage(`자동화 크론을 껐습니다: ${disabledLabels.join(", ")}`);
+      }
+      if (failedLabels.length > 0) {
+        setError(`중지에 실패한 항목: ${failedLabels.join(", ")}`);
+      }
+    } finally {
+      setCronBusy(false);
+    }
+  }
 
   if (!accessToken) {
     return (
@@ -190,11 +288,34 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   const studyMissing = studyAutoStats?.missingCount;
   const glossaryMissing = glossaryAutoStats?.termOnlyCount ?? glossaryAutoStats?.missingCount;
 
+  const activeCronCount =
+    Number(Boolean(aiAutoConfig.enabled)) +
+    Number(Boolean(studyAutoConfig.enabled)) +
+    Number(Boolean(glossaryAutoConfig.enabled));
+
   return (
     <section className="admin-page">
       <div className="admin-top-bar">
         <h2>자동화 설정</h2>
         <div className="admin-top-actions">
+          <label className="admin-checkbox-row admin-fresh-checkbox">
+            <input
+              type="checkbox"
+              checked={useFreshCache}
+              onChange={(event) => setUseFreshCache(event.target.checked)}
+            />
+            <span>D1 직접 조회 (?fresh=true)</span>
+          </label>
+          <button
+            type="button"
+            className="auth-button"
+            onClick={() => void handleDisableAllCrons()}
+            disabled={cronBusy || loading || activeCronCount === 0}
+            title={activeCronCount === 0 ? "실행 중인 자동화 크론이 없습니다" : "활성화된 자동화 크론을 모두 중지합니다"}
+          >
+            <Power size={13} aria-hidden="true" />
+            <span>{cronBusy ? "중지 중..." : `전체 크론 끄기${activeCronCount > 0 ? ` (${activeCronCount})` : ""}`}</span>
+          </button>
           <button
             type="button"
             className="auth-button"
@@ -207,7 +328,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
           <button
             type="button"
             className="auth-button admin-refresh-btn"
-            onClick={() => void loadAll()}
+            onClick={() => void loadAll(useFreshCache)}
             disabled={loading}
           >
             <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
@@ -316,6 +437,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
               models={aiModels}
               config={aiAutoConfig}
               cronSchedule={aiAutoCron}
+              dataSource={aiAutoSource}
               onUpdated={(nextCfg, nextCron, nextModels) => {
                 setAiAutoConfig(nextCfg);
                 if (nextCron !== undefined) setAiAutoCron(nextCron);
@@ -323,7 +445,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
               }}
               onMessage={setMessage}
               onAfterRun={async () => {
-                await loadAutoConfig().catch(() => {});
+                await loadAutoConfig(useFreshCache).catch(() => {});
               }}
             />
           )}
@@ -335,13 +457,15 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
               models={aiModels}
               config={studyAutoConfig}
               stats={studyAutoStats}
+              cronSchedule={studyAutoCron}
+              dataSource={studyAutoSource}
               onUpdated={(nextCfg, nextStats) => {
                 setStudyAutoConfig(nextCfg);
                 if (nextStats !== undefined) setStudyAutoStats(nextStats);
               }}
               onMessage={setMessage}
               onAfterRun={async () => {
-                await loadStudyAutoConfig().catch(() => {});
+                await loadStudyAutoConfig(useFreshCache).catch(() => {});
               }}
             />
           )}
@@ -353,13 +477,15 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
               models={aiModels}
               config={glossaryAutoConfig}
               stats={glossaryAutoStats}
+              cronSchedule={glossaryAutoCron}
+              dataSource={glossaryAutoSource}
               onUpdated={(nextCfg, nextStats) => {
                 setGlossaryAutoConfig(nextCfg);
                 if (nextStats !== undefined) setGlossaryAutoStats(nextStats);
               }}
               onMessage={setMessage}
               onAfterRun={async () => {
-                await loadGlossaryAutoConfig().catch(() => {});
+                await loadGlossaryAutoConfig(useFreshCache).catch(() => {});
               }}
             />
           )}

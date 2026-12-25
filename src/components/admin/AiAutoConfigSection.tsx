@@ -28,12 +28,13 @@ type AiAutoConfigSectionProps = {
   models: AiModelOption[];
   config: AiAutoConfigData;
   cronSchedule?: string;
+  dataSource?: string;
   onUpdated: (config: AiAutoConfigData, cronSchedule?: string, availableModels?: AiModelOption[]) => void;
   onMessage: (message: string) => void;
   onAfterRun: () => Promise<void>;
 };
 
-const PRESET_MINUTES = [1, 5, 10, 15, 30, 60, 180, 360, 1440];
+const PRESET_MINUTES = [5, 10, 15, 30, 60, 180, 360, 1440];
 
 function formatTime(value?: string) {
   if (!value) return "-";
@@ -52,6 +53,7 @@ export function AiAutoConfigSection({
   models,
   config,
   cronSchedule,
+  dataSource,
   onUpdated,
   onMessage,
   onAfterRun,
@@ -71,8 +73,8 @@ export function AiAutoConfigSection({
   const lastStatusText = statusMap[config.lastStatus || ""] || config.lastStatus || "-";
 
   async function save() {
-    if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 10080) {
-      onMessage("자동등록 주기는 1~10080분 사이의 정수로 입력해 주세요.");
+    if (!Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 10080) {
+      onMessage("자동등록 주기는 5~10080분 사이의 정수로 입력해 주세요.");
       return;
     }
     if (!Number.isInteger(count) || count < 1 || count > 10) {
@@ -139,6 +141,7 @@ export function AiAutoConfigSection({
         <span>최근 실행: {config.lastRunAt ? `${formatTime(config.lastRunAt)} (${lastStatusText}${config.lastGeneratedCount ? ` · ${config.lastGeneratedCount}문항` : ""})` : `없음 (${lastStatusText})`}</span>
         <span>다음 실행: {config.enabled && config.nextRunAt ? formatTime(config.nextRunAt) : "-"}</span>
         {cronSchedule && <span>cron: {cronSchedule}</span>}
+        {dataSource && <span>조회: {dataSource === "db" ? "D1" : dataSource.toUpperCase()}</span>}
       </div>
       {config.lastError && <p className="admin-error">최근 오류: {config.lastError}</p>}
 
@@ -156,13 +159,13 @@ export function AiAutoConfigSection({
           </select>
         </label>
         <label>
-          간격(분, 1~10080)
+          간격(분, 5~10080)
           <input
             type="number"
-            min={1}
+            min={5}
             max={10080}
             value={intervalMinutes}
-            onChange={(event) => setIntervalMinutes(Number(event.target.value) || 1)}
+            onChange={(event) => setIntervalMinutes(Number(event.target.value) || 5)}
           />
         </label>
       </div>
