@@ -58,17 +58,24 @@ export function isAndroidAdsAvailable(): boolean {
 }
 
 export function showInterstitialAd(
-  placement: string,
-  adMode?: AdModeResponse | null,
+    placement: string,
+    adMode?: AdModeResponse | null,
 ): boolean {
   if (adMode !== undefined && !isAdTypeAllowed(adMode, "interstitial")) {
     return false;
   }
   if (typeof window === "undefined") return false;
-  const fn = window.AuctionQuizAds?.showInterstitial;
-  if (typeof fn !== "function") return false;
-  fn(placement);
-  return true;
+  const bridge = window.AuctionQuizAds;
+  if (!bridge || typeof bridge.showInterstitial !== "function") {
+    return false;
+  }
+  try {
+    bridge.showInterstitial(placement);
+    return true;
+  } catch (error) {
+    console.warn("[AuctionQuizAds] showInterstitial failed:", error);
+    return false;
+  }
 }
 
 export function showRewardedAd(
