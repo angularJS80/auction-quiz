@@ -72,6 +72,15 @@ export type MenuQuestionBankState = {
   onSync: () => void;
 };
 
+export type MenuAdModeState = {
+  adminEnabled: boolean;
+  effectiveEnabled: boolean;
+  userEnabled: boolean;
+  loading?: boolean;
+  testMode?: boolean;
+  onToggleUserEnabled: (nextEnabled: boolean) => void;
+};
+
 type MenuDrawerProps = {
   view: AppView;
   difficulty: QuizDifficulty;
@@ -83,6 +92,7 @@ type MenuDrawerProps = {
   onNicknameUpdated?: (nickname: string) => void;
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
+  adMode?: MenuAdModeState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
 };
@@ -98,6 +108,7 @@ export function MenuDrawer({
   onNicknameUpdated,
   fcm,
   questionBank,
+  adMode,
   onViewChange,
   onDifficultyChange,
 }: MenuDrawerProps) {
@@ -358,6 +369,63 @@ export function MenuDrawer({
                     )}
                   </div>
                 )}
+              </section>
+            )}
+
+            {adMode && (
+              <section>
+                <div className="drawer-section-head">
+                  <h3>광고 설정</h3>
+                  <span
+                    className={`drawer-fcm-status${
+                      !adMode.adminEnabled
+                        ? ""
+                        : adMode.effectiveEnabled
+                          ? " is-ready"
+                          : ""
+                    }`}
+                  >
+                    {adMode.loading
+                      ? "확인 중"
+                      : !adMode.adminEnabled
+                        ? "관리자 중지"
+                        : adMode.userEnabled
+                          ? adMode.testMode
+                            ? "켜짐 (테스트)"
+                            : "켜짐"
+                          : "꺼짐"}
+                  </span>
+                </div>
+                <div className={`drawer-notif-box${adMode.effectiveEnabled ? " is-active" : ""}`}>
+                  <label className={`drawer-master-row${!adMode.adminEnabled ? " is-disabled" : ""}`}>
+                    <div className="drawer-master-copy">
+                      <span className="drawer-master-title">
+                        <span>광고 표시</span>
+                      </span>
+                      <span className="drawer-master-desc">
+                        {!adMode.adminEnabled
+                          ? "관리자가 전체 광고를 중지해 개별 설정이 무시됩니다."
+                          : "개별적으로 광고 표시 여부를 켜거나 끌 수 있습니다."}
+                      </span>
+                    </div>
+                    <div className="drawer-master-control">
+                      <span className="drawer-switch">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          className="drawer-switch-input"
+                          checked={adMode.adminEnabled ? adMode.userEnabled : false}
+                          disabled={!adMode.adminEnabled || Boolean(adMode.loading)}
+                          onChange={(event) => adMode.onToggleUserEnabled(event.target.checked)}
+                          aria-label="광고 표시"
+                        />
+                        <span className="drawer-switch-track" aria-hidden="true">
+                          <span className="drawer-switch-thumb" />
+                        </span>
+                      </span>
+                    </div>
+                  </label>
+                </div>
               </section>
             )}
 

@@ -182,4 +182,59 @@ export function mergeGuestAccount(
   });
 }
 
+export type AdTypeKey =
+  | "banner"
+  | "interstitial"
+  | "rewarded"
+  | "rewarded_interstitial"
+  | "native"
+  | "app_open";
 
+export type AdTypesMap = Partial<Record<AdTypeKey, boolean>> & Record<string, boolean | undefined>;
+
+export type AdModeResponse = {
+  ok: boolean;
+  apiVersion?: string;
+  source?: string;
+  enabled: boolean;
+  testMode?: boolean;
+  adTypes?: AdTypesMap;
+  effectiveAdTypes?: AdTypesMap;
+  supportedAdTypes?: string[];
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+  message?: string;
+  error?: string;
+};
+
+export type UpdateAdModePayload = {
+  enabled?: boolean;
+  testMode?: boolean;
+  adTypes?: AdTypesMap;
+};
+
+export function getAdMode(forceFresh = false): Promise<AdModeResponse> {
+  const path = forceFresh ? "/api/ad-mode?fresh=true" : "/api/ad-mode";
+  return apiRequest<AdModeResponse>(path);
+}
+
+export function getAdminAdMode(accessToken: string, forceFresh = false): Promise<AdModeResponse> {
+  const path = forceFresh ? "/api/admin/ad-mode?fresh=true" : "/api/admin/ad-mode";
+  return apiRequest<AdModeResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function updateAdminAdMode(
+  accessToken: string,
+  payload: UpdateAdModePayload,
+): Promise<AdModeResponse> {
+  return apiRequest<AdModeResponse>("/api/admin/ad-mode", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}

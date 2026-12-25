@@ -7,7 +7,13 @@ import {
   Power,
   RefreshCw,
 } from "lucide-react";
-import { apiRequest, formatKvSyncSummary, syncKvCache } from "../api";
+import {
+  apiRequest,
+  formatKvSyncSummary,
+  getAdminAdMode,
+  syncKvCache,
+  type AdModeResponse,
+} from "../api";
 import {
   AiAutoConfigSection,
   type AiAutoConfigData,
@@ -24,19 +30,21 @@ import {
   type GlossaryAutoStats,
 } from "./admin/GlossaryAutoConfigSection";
 import { AdminAutoSubmitSection } from "./admin/AdminAutoSubmitSection";
+import { AdminAdModeSection } from "./admin/AdminAdModeSection";
 
 type AdminAutomationViewProps = {
   accessToken?: string;
+  onAdModeUpdated?: (mode: AdModeResponse) => void;
 };
 
-type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "auto-submit";
+type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "auto-submit";
 
 const FALLBACK_MODELS: AiModelOption[] = [
   { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
   { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
 ];
 
-export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
+export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutomationViewProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -77,6 +85,9 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
   const [glossaryAutoCron, setGlossaryAutoCron] = useState<string | undefined>();
   const [glossaryAutoSource, setGlossaryAutoSource] = useState<string | undefined>();
   const [glossaryAutoKey, setGlossaryAutoKey] = useState(0);
+
+  const [adMode, setAdMode] = useState<AdModeResponse | null>(null);
+  const [adModeKey, setAdModeKey] = useState(0);
 
   const loadAiModels = useCallback(async () => {
     if (!accessToken) return;
@@ -172,6 +183,13 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     setGlossaryAutoKey((current) => current + 1);
   }, [accessToken]);
 
+  const loadAdMode = useCallback(async (forceFresh = false) => {
+    if (!accessToken) return;
+    const data = await getAdminAdMode(accessToken, forceFresh);
+    setAdMode(data);
+    setAdModeKey((current) => current + 1);
+  }, [accessToken]);
+
   const loadAll = useCallback(async (forceFresh = false) => {
     if (!accessToken) return;
     setLoading(true);
@@ -182,6 +200,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
         loadAutoConfig(forceFresh),
         loadStudyAutoConfig(forceFresh),
         loadGlossaryAutoConfig(forceFresh),
+        loadAdMode(forceFresh),
       ]);
       const allFailed = results.slice(1).every((res) => res.status === "rejected");
       if (allFailed) {
@@ -195,7 +214,7 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, loadAiModels, loadAutoConfig, loadGlossaryAutoConfig, loadStudyAutoConfig]);
+  }, [accessToken, loadAdMode, loadAiModels, loadAutoConfig, loadGlossaryAutoConfig, loadStudyAutoConfig]);
 
   useEffect(() => {
     void loadAll(false);
@@ -421,6 +440,16 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === "ad-mode"}
+              className={`admin-tool-btn${adMode?.enabled ? " is-emerald" : ""}${activeTab === "ad-mode" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("ad-mode")}
+            >
+              <Power size={13} aria-hidden="true" />
+              <span>광고 모드 {adMode ? (adMode.enabled ? "ON" : "OFF") : "-"}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === "auto-submit"}
               className={`admin-tool-btn${activeTab === "auto-submit" ? " is-active" : ""}`}
               onClick={() => setActiveTab("auto-submit")}
@@ -487,6 +516,20 @@ export function AdminAutomationView({ accessToken }: AdminAutomationViewProps) {
               onAfterRun={async () => {
                 await loadGlossaryAutoConfig(useFreshCache).catch(() => {});
               }}
+            />
+          )}
+
+          {activeTab === "ad-mode" && (
+            <AdminAdModeSection
+              key={`ad-mode-${adModeKey}`}
+              accessToken={accessToken}
+              adMode={adMode}
+              onUpdated={(next) => {
+                setAdMode(next);
+                onAdModeUpdated?.(next);
+              }}
+              onMessage={setMessage}
+              onError={setError}
             />
           )}
 
