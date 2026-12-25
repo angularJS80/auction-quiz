@@ -1032,8 +1032,8 @@ export default function App() {
               completedDayCount,
             }}
             onOpenDayPicker={refreshDayProgress}
-            onNextQuestionAd={() => {
-              ads.showInterstitial("next_question");
+            onNextDayAd={() => {
+              ads.showInterstitial("next_day");
             }}
           />
         )}
