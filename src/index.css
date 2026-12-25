@@ -3183,10 +3183,13 @@ html.android-wv {
 .rank-row-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
   flex-shrink: 0;
 }
 
+.rank-ad-btn,
 .reset-user,
 .delete-user {
   display: inline-flex;
@@ -3201,6 +3204,54 @@ html.android-wv {
   flex-shrink: 0;
 }
 
+.rank-ad-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+}
+
+.rank-ad-btn.is-on {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.rank-ad-btn.is-open {
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.rank-ad-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.rank-ad-panel-info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.rank-ad-panel-info strong {
+  color: var(--text-strong);
+}
+
+.rank-ad-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .reset-user {
   border: 1px solid var(--border);
   background: var(--surface-elevated);
@@ -3213,6 +3264,7 @@ html.android-wv {
   color: var(--bad-text);
 }
 
+.rank-ad-btn:disabled,
 .reset-user:disabled,
 .delete-user:disabled {
   opacity: 0.6;

@@ -238,3 +238,46 @@ export function updateAdminAdMode(
     body: JSON.stringify(payload),
   });
 }
+
+export type UserAdModeResponse = {
+  ok: boolean;
+  userKey?: string;
+  source?: string;
+  adModeEnabled: boolean;
+  globalAdModeEnabled?: boolean;
+  effectiveAdModeEnabled?: boolean;
+  message?: string;
+  error?: string;
+};
+
+export function getAdminUserAdMode(
+  accessToken: string,
+  userKey: string,
+  forceFresh = false,
+): Promise<UserAdModeResponse> {
+  const suffix = forceFresh ? "?fresh=true" : "";
+  return apiRequest<UserAdModeResponse>(
+    `/api/admin/users/${encodeURIComponent(userKey)}/ad-mode${suffix}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function updateAdminUserAdMode(
+  accessToken: string,
+  userKey: string,
+  adModeEnabled: boolean,
+): Promise<UserAdModeResponse> {
+  return apiRequest<UserAdModeResponse>(
+    `/api/admin/users/${encodeURIComponent(userKey)}/ad-mode`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ adModeEnabled }),
+    },
+  );
+}

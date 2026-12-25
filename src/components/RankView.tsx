@@ -1,11 +1,17 @@
 import { useState } from "react";
-import { ChevronDown, LoaderCircle, RotateCcw, Shield, Trash2, Trophy } from "lucide-react";
+import { ChevronDown, LoaderCircle, Megaphone, RotateCcw, Shield, Trash2, Trophy } from "lucide-react";
+import {
+  getAdminUserAdMode,
+  updateAdminUserAdMode,
+  type UserAdModeResponse,
+} from "../api";
 import type { LeaderboardUser } from "../types";
 
 type RankViewProps = {
   loading: boolean;
   users: LeaderboardUser[];
   isAdmin: boolean;
+  adminToken?: string;
   currentUserId?: string;
   resettingUserKey: string;
   deletingUserKey: string;
@@ -13,6 +19,8 @@ type RankViewProps = {
   onToggleIncludeInactive?: (next: boolean) => void;
   onResetUser: (userKey: string) => void;
   onDeleteUser: (userKey: string) => void;
+  onNotice?: (message: string) => void;
+  onError?: (message: string) => void;
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
 };
@@ -30,6 +38,7 @@ export function RankView({
   loading,
   users,
   isAdmin,
+  adminToken,
   currentUserId,
   resettingUserKey,
   deletingUserKey,
@@ -37,10 +46,63 @@ export function RankView({
   onToggleIncludeInactive,
   onResetUser,
   onDeleteUser,
+  onNotice,
+  onError,
   rules,
   myRank,
 }: RankViewProps) {
   const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete" } | null>(null);
+  const [userAdModes, setUserAdModes] = useState<Record<string, UserAdModeResponse>>({});
+  const [adPanelUserKey, setAdPanelUserKey] = useState<string | null>(null);
+  const [adBusyUserKey, setAdBusyUserKey] = useState<string | null>(null);
+
+  async function handleOpenUserAdMode(user: LeaderboardUser) {
+    if (!adminToken) return;
+    if (adPanelUserKey === user.userKey) {
+      setAdPanelUserKey(null);
+      return;
+    }
+    setAdPanelUserKey(user.userKey);
+    if (userAdModes[user.userKey]) return;
+    setAdBusyUserKey(user.userKey);
+    onError?.("");
+    try {
+      const data = await getAdminUserAdMode(adminToken, user.userKey);
+      setUserAdModes((current) => ({ ...current, [user.userKey]: data }));
+    } catch (caught) {
+      onError?.(caught instanceof Error ? caught.message : "사용자 광고 상태를 불러오지 못했습니다.");
+      setAdPanelUserKey(null);
+    } finally {
+      setAdBusyUserKey(null);
+    }
+  }
+
+  async function handleToggleUserAdMode(user: LeaderboardUser, nextEnabled: boolean) {
+    if (!adminToken) return;
+    setAdBusyUserKey(user.userKey);
+    onError?.("");
+    try {
+      const updated = await updateAdminUserAdMode(adminToken, user.userKey, nextEnabled);
+      setUserAdModes((current) => ({
+        ...current,
+        [user.userKey]: {
+          ...current[user.userKey],
+          ...updated,
+          adModeEnabled: typeof updated.adModeEnabled === "boolean" ? updated.adModeEnabled : nextEnabled,
+        },
+      }));
+      const targetName = user.displayName || user.userKey;
+      onNotice?.(
+        `${targetName}님의 개인 광고를 ${nextEnabled ? "ON" : "OFF"}으로 변경했습니다.${
+          updated.globalAdModeEnabled === false ? " (현재 전체 광고 OFF 상태)" : ""
+        }`,
+      );
+    } catch (caught) {
+      onError?.(caught instanceof Error ? caught.message : "사용자 광고 설정 변경에 실패했습니다.");
+    } finally {
+      setAdBusyUserKey(null);
+    }
+  }
 
   return (
     <section className="rank-page">
@@ -153,7 +215,15 @@ export function RankView({
             const providerText = user.provider ? (PROVIDER_LABELS[user.provider] || user.provider) : "";
             const isResetting = resettingUserKey === user.userKey;
             const isDeleting = deletingUserKey === user.userKey;
-            const isBusy = isResetting || isDeleting;
+            const isAdBusy = adBusyUserKey === user.userKey;
+            const isBusy = isResetting || isDeleting || isAdBusy;
+            const adState = userAdModes[user.userKey];
+            const knownAdEnabled = adState
+              ? adState.adModeEnabled
+              : typeof user.adModeEnabled === "boolean"
+                ? user.adModeEnabled
+                : null;
+            const isAdPanelOpen = adPanelUserKey === user.userKey;
             const activeConfirm = confirmAction?.userKey === user.userKey ? confirmAction.kind : null;
             return (
               <article className={`rank-row${isSelf ? " is-self" : ""}`} key={user.userKey}>
@@ -196,6 +266,28 @@ export function RankView({
                       </span>
                     ) : (
                       <div className="rank-row-actions">
+                        {adminToken && (
+                          <button
+                            type="button"
+                            className={`rank-ad-btn${knownAdEnabled === true ? " is-on" : ""}${isAdPanelOpen ? " is-open" : ""}`}
+                            onClick={() => void handleOpenUserAdMode(user)}
+                            disabled={isBusy}
+                            title="개인 광고 ON/OFF 설정"
+                          >
+                            {isAdBusy ? (
+                              <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                            ) : (
+                              <Megaphone size={13} aria-hidden="true" />
+                            )}
+                            <span>
+                              {knownAdEnabled === null
+                                ? "광고"
+                                : knownAdEnabled
+                                  ? "광고 ON"
+                                  : "광고 OFF"}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="reset-user"
@@ -230,6 +322,44 @@ export function RankView({
                     )
                   )}
                 </div>
+
+                {isAdmin && isAdPanelOpen && (
+                  <div className="rank-ad-panel" role="group" aria-label="개인 광고 설정">
+                    {isAdBusy && !adState ? (
+                      <span className="rank-ad-panel-info">광고 상태 조회 중...</span>
+                    ) : (
+                      <>
+                        <div className="rank-ad-panel-info">
+                          <span>개인: <strong>{knownAdEnabled ? "ON" : "OFF"}</strong></span>
+                          {typeof adState?.globalAdModeEnabled === "boolean" && (
+                            <span>전체: <strong>{adState.globalAdModeEnabled ? "ON" : "OFF"}</strong></span>
+                          )}
+                          {typeof adState?.effectiveAdModeEnabled === "boolean" && (
+                            <span>실제: <strong>{adState.effectiveAdModeEnabled ? "ON" : "OFF"}</strong></span>
+                          )}
+                        </div>
+                        <div className="rank-ad-panel-actions">
+                          <button
+                            type="button"
+                            className={knownAdEnabled ? "reset-user" : "rank-ad-btn is-on"}
+                            disabled={isAdBusy}
+                            onClick={() => void handleToggleUserAdMode(user, !knownAdEnabled)}
+                          >
+                            {isAdBusy ? "저장 중..." : knownAdEnabled ? "광고 끄기" : "광고 켜기"}
+                          </button>
+                          <button
+                            type="button"
+                            className="auth-button"
+                            disabled={isAdBusy}
+                            onClick={() => setAdPanelUserKey(null)}
+                          >
+                            닫기
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 <div className="rank-stats-grid">
                   <div className="rank-stat">

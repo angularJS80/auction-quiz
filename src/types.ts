@@ -43,6 +43,8 @@ export type LeaderboardUser = {
   totalAnswered?: number;
   totalCorrect?: number;
   accuracyRate?: number;
+  adModeEnabled?: boolean;
+  effectiveAdModeEnabled?: boolean;
 };
 
 export type LeaderboardResponse = {

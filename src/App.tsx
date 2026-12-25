@@ -969,6 +969,7 @@ export default function App() {
             loading={rankLoading}
             users={leaderboard}
             isAdmin={isAdmin}
+            adminToken={effectiveAdminToken}
             currentUserId={session?.user.id}
             resettingUserKey={resettingUserKey}
             deletingUserKey={deletingUserKey}
@@ -976,6 +977,8 @@ export default function App() {
             onToggleIncludeInactive={setIncludeInactiveUsers}
             onResetUser={(targetUserKey) => void resetUserActivity(targetUserKey)}
             onDeleteUser={(targetUserKey) => void deleteUser(targetUserKey)}
+            onNotice={setNotice}
+            onError={setError}
             rules={rankRules}
             myRank={myRank}
           />
