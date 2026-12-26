@@ -1183,9 +1183,9 @@ export default function App() {
               alt=""
               aria-hidden="true"
             />
-            <h2 className="auth-gate-title">로그인</h2>
+            <h2 className="auth-gate-title">게스트 세션 연결 중</h2>
             <p className="auth-gate-desc">
-              카카오·소셜 로그인 또는 닉네임으로 바로 시작할 수 있습니다.
+              잠시만 기다려 주세요. 자동으로 시작 준비를 하고 있습니다.
             </p>
             <div className="auth-gate-actions">
               <button

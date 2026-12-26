@@ -423,9 +423,11 @@ export function AuthControls({
                       ? "회원가입"
                       : "비밀번호 찾기"}
               </h2>
-              <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
-                <X size={16} />
-              </button>
+              {!requireNicknameEdit && (
+                <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
+                  <X size={16} />
+                </button>
+              )}
             </div>
 
             <div className="auth-form-stack">
