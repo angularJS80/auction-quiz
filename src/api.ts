@@ -140,6 +140,7 @@ export type AdminDeleteUserResponse = {
 export function deleteUserByAdmin(
   adminToken: string,
   userKey: string,
+  deleteAuthUser = false,
 ): Promise<AdminDeleteUserResponse> {
   return apiRequest<AdminDeleteUserResponse>("/api/admin/users/delete", {
     method: "POST",
@@ -147,7 +148,7 @@ export function deleteUserByAdmin(
       "Content-Type": "application/json",
       Authorization: `Bearer ${adminToken}`,
     },
-    body: JSON.stringify({ userKey }),
+    body: JSON.stringify({ userKey, deleteAuthUser }),
   });
 }
 

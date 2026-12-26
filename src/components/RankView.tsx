@@ -18,7 +18,7 @@ type RankViewProps = {
   includeInactive?: boolean;
   onToggleIncludeInactive?: (next: boolean) => void;
   onResetUser: (userKey: string) => void;
-  onDeleteUser: (userKey: string) => void;
+  onDeleteUser: (userKey: string, deleteAuthUser?: boolean) => void;
   onNotice?: (message: string) => void;
   onError?: (message: string) => void;
   onAdModeChanged?: (userKey: string) => void;
@@ -53,7 +53,7 @@ export function RankView({
   rules,
   myRank,
 }: RankViewProps) {
-  const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete" } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete"; deleteAuthUser?: boolean } | null>(null);
   const [userAdModes, setUserAdModes] = useState<Record<string, UserAdModeResponse>>({});
   const [adPanelUserKey, setAdPanelUserKey] = useState<string | null>(null);
   const [adBusyUserKey, setAdBusyUserKey] = useState<string | null>(null);
@@ -245,27 +245,40 @@ export function RankView({
                   </div>
                   {isAdmin && (
                     activeConfirm ? (
-                      <span className="inline-confirm">
-                        <button
-                          type="button"
-                          className="danger-btn"
-                          onClick={() => {
-                            const kind = activeConfirm;
-                            setConfirmAction(null);
-                            if (kind === "delete") onDeleteUser(user.userKey);
-                            else onResetUser(user.userKey);
-                          }}
-                          disabled={isBusy}
-                        >
-                          {activeConfirm === "delete" ? "삭제 확인" : "초기화 확인"}
-                        </button>
-                        <button
-                          type="button"
-                          className="auth-button"
-                          onClick={() => setConfirmAction(null)}
-                        >
-                          취소
-                        </button>
+                      <span className="inline-confirm flex flex-col gap-1 items-start">
+                        {activeConfirm === "delete" && (
+                          <label className="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={confirmAction?.deleteAuthUser ?? false}
+                              onChange={(e) => setConfirmAction((cur) => cur ? { ...cur, deleteAuthUser: e.target.checked } : null)}
+                            />
+                            <span>Supabase Auth 계정 함께 삭제</span>
+                          </label>
+                        )}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            className="danger-btn"
+                            onClick={() => {
+                              const kind = activeConfirm;
+                              const delAuth = confirmAction?.deleteAuthUser;
+                              setConfirmAction(null);
+                              if (kind === "delete") onDeleteUser(user.userKey, delAuth);
+                              else onResetUser(user.userKey);
+                            }}
+                            disabled={isBusy}
+                          >
+                            {activeConfirm === "delete" ? "삭제 확인" : "초기화 확인"}
+                          </button>
+                          <button
+                            type="button"
+                            className="auth-button"
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            취소
+                          </button>
+                        </div>
                       </span>
                     ) : (
                       <div className="rank-row-actions">

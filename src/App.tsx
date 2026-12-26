@@ -1228,7 +1228,7 @@ export default function App() {
             includeInactive={includeInactiveUsers}
             onToggleIncludeInactive={setIncludeInactiveUsers}
             onResetUser={(targetUserKey) => void resetUserActivity(targetUserKey)}
-            onDeleteUser={(targetUserKey) => void deleteUser(targetUserKey)}
+            onDeleteUser={(targetUserKey, deleteAuthUser) => void deleteUser(targetUserKey, deleteAuthUser)}
             onNotice={setNotice}
             onError={setError}
             onAdModeChanged={(targetUserKey) => {

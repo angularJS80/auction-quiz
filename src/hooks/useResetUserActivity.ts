@@ -57,7 +57,7 @@ export function useResetUserActivity({
     }
   }
 
-  async function deleteUser(targetUserKey: string) {
+  async function deleteUser(targetUserKey: string, deleteAuthUser = false) {
     if (!adminToken) {
       onError("관리자 인증 토큰을 입력해 주세요.");
       return;
@@ -68,11 +68,12 @@ export function useResetUserActivity({
     onNotice("");
 
     try {
-      const data = await deleteUserByAdmin(adminToken, targetUserKey);
+      const data = await deleteUserByAdmin(adminToken, targetUserKey, deleteAuthUser);
       const countText = typeof data.deletedCount === "number" ? ` (총 ${data.deletedCount}건 삭제)` : "";
+      const authDelText = data.supabaseAccountDeleted ? " (Supabase Auth 계정 삭제됨)" : "";
       onNotice(
         data.message ||
-          `사용자의 프로필·닉네임·랭킹·풀이 이력·알림 정보가 제거되었습니다.${countText}`,
+          `사용자의 프로필·닉네임·랭킹·풀이 이력·알림 정보가 제거되었습니다.${countText}${authDelText}`,
       );
       setLeaderboard((users) => users.filter((user) => user.userKey !== targetUserKey));
     } catch (caught) {
