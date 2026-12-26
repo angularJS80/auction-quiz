@@ -6,7 +6,7 @@ import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
-type QuizCategory = "essential" | "anyone" | "favorites";
+type QuizCategory = "essential" | "anyone" | "wrong" | "favorites";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 type AppHeaderProps = {
@@ -14,6 +14,7 @@ type AppHeaderProps = {
   category: QuizCategory;
   difficulty: QuizDifficulty;
   favoriteCount: number;
+  wrongCount?: number;
   session: Session | null;
   isAdmin: boolean;
   guestNickname?: string;
@@ -58,6 +59,7 @@ export function AppHeader({
   category,
   difficulty,
   favoriteCount,
+  wrongCount = 0,
   session,
   isAdmin,
   guestNickname,
@@ -211,6 +213,17 @@ export function AppHeader({
               )}
               <span>누구나 문제</span>
             </button>
+            <button
+              type="button"
+              className={`category-seg-btn${category === "wrong" ? " active" : ""}`}
+              aria-pressed={category === "wrong"}
+              onClick={() => onCategoryChange("wrong")}
+            >
+              {category === "wrong" && (
+                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+              )}
+              <span>오답복습{wrongCount > 0 ? ` ${wrongCount}` : ""}</span>
+            </button>
             {(favoriteCount > 0 || category === "favorites") && (
               <button
                 type="button"
@@ -246,7 +259,7 @@ export function AppHeader({
             )}
             {confirmReset ? (
               <span className="inline-confirm" role="group" aria-label="풀이 초기화 방식 선택">
-                {hasSubmittedInCurrentSet ? (
+                {hasSubmittedInCurrentSet && category !== "wrong" ? (
                   <>
                     <button
                       type="button"

@@ -34,6 +34,7 @@ export type LocalQuestionSelection = {
   questions: QuizQuestion[];
   poolSize: number;
   missingFavoriteIds: string[];
+  missingWrongIds?: string[];
 };
 
 type PublicCacheMetaResponse = {
@@ -308,13 +309,44 @@ export function selectLocalQuestions(
   allQuestions: QuizQuestion[],
   options: {
     day: number;
-    category: "essential" | "anyone" | "favorites";
+    category: "essential" | "anyone" | "wrong" | "favorites";
     difficulty: "rank" | "all" | "하" | "중" | "상";
     favoriteIds: string[];
+    wrongTargets?: Array<{ questionId?: string; no?: number }>;
     limit?: number;
   },
 ): LocalQuestionSelection {
-  const { day, category, difficulty, favoriteIds, limit = 5 } = options;
+  const { day, category, difficulty, favoriteIds, wrongTargets, limit = 5 } = options;
+
+  if (category === "wrong") {
+    const byId = new Map(allQuestions.map((question) => [String(question.id), question]));
+    const byNo = new Map(allQuestions.map((question) => [Number(question.no), question]));
+    const found: QuizQuestion[] = [];
+    const seenIds = new Set<string>();
+    const missingWrongIds: string[] = [];
+    for (const target of wrongTargets ?? []) {
+      const targetId = target.questionId ? String(target.questionId) : "";
+      const targetNo = Number(target.no) || 0;
+      const match =
+        (targetId ? byId.get(targetId) : undefined) ??
+        (targetNo > 0 ? byNo.get(targetNo) : undefined);
+      if (match) {
+        const key = String(match.id);
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          found.push(match);
+        }
+      } else if (targetId) {
+        missingWrongIds.push(targetId);
+      }
+    }
+    return {
+      questions: sortByNoAsc(found),
+      poolSize: allQuestions.length,
+      missingFavoriteIds: [],
+      missingWrongIds,
+    };
+  }
 
   if (category === "favorites") {
     const byId = new Map(allQuestions.map((question) => [String(question.id), question]));

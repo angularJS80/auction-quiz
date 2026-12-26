@@ -9,7 +9,7 @@ type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   day: number;
-  category: "essential" | "anyone" | "favorites";
+  category: "essential" | "anyone" | "wrong" | "favorites";
   difficulty: "rank" | "all" | "하" | "중" | "상";
   solveMode?: QuizSolveMode;
   currentTotalPoints?: number | null;
@@ -20,7 +20,12 @@ type UseSubmitAnswersOptions = {
   setSelectedIndexes: (indexes: Record<string, number>) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
-  onWrongAnswers: (day: number, notes: Array<{ questionId?: string; day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
+  onWrongAnswers: (
+    day: number,
+    notes: Array<{ questionId?: string; day: number; no: number; q: string; picked: string; ans: string; ex?: string }>,
+    correctNos: number[],
+    correctQuestionIds?: string[],
+  ) => void;
   onRankUpdate?: (rank: RankSnapshot) => void;
   onSubmitted?: (day: number, solveMode: QuizSolveMode) => void;
 };
@@ -112,7 +117,7 @@ export function useSubmitAnswers({
           userKey,
           ...(!session?.access_token && nickname ? { nickname } : {}),
           day,
-          category: category === "favorites" ? "all" : category,
+          category: category === "favorites" || category === "wrong" ? "all" : category,
           mode: solveMode,
           isRetry: solveMode === "retry",
           isReview: solveMode === "review",
@@ -136,22 +141,24 @@ export function useSubmitAnswers({
       if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
 
-      try {
-        const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
-        const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, userKey);
-        const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
-        const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
-        answers.forEach((answer) => {
-          const question = questions.find((item) => item.id === answer.questionId);
-          if (!question) return;
-          const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
-          if (typeof answer.selectedIndex === "number") submitted[storageKey] = answer.selectedIndex;
-          graded[storageKey] = true;
-        });
-        localStorage.setItem(submittedKey, JSON.stringify(submitted));
-        localStorage.setItem(gradedKey, JSON.stringify(graded));
-      } catch {
-        // Server submission remains authoritative if legacy storage is unavailable.
+      if (category !== "wrong") {
+        try {
+          const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
+          const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, userKey);
+          const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
+          const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
+          answers.forEach((answer) => {
+            const question = questions.find((item) => item.id === answer.questionId);
+            if (!question) return;
+            const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+            if (typeof answer.selectedIndex === "number") submitted[storageKey] = answer.selectedIndex;
+            graded[storageKey] = true;
+          });
+          localStorage.setItem(submittedKey, JSON.stringify(submitted));
+          localStorage.setItem(gradedKey, JSON.stringify(graded));
+        } catch {
+          // Server submission remains authoritative if legacy storage is unavailable.
+        }
       }
       onSubmitted?.(day, serverSolveMode);
 
@@ -188,7 +195,7 @@ export function useSubmitAnswers({
       }));
 
       const needsAnswerHydration = questions.some((question) => typeof question.answer !== "number");
-      if (category !== "favorites" && needsAnswerHydration) {
+      if (category !== "favorites" && category !== "wrong" && needsAnswerHydration) {
         const params = new URLSearchParams({
           category,
           day: String(day),
@@ -241,12 +248,14 @@ export function useSubmitAnswers({
           // Wrong-note and grading state should still be updated if reload fails.
         }
       }
+      const correctAnswered = questions.filter(
+        (question) => !question.isSubmitted && selectedIndexes[question.id] === question.answer,
+      );
       onWrongAnswers(
         day,
         wrongAnswers,
-        questions
-          .filter((question) => !question.isSubmitted && selectedIndexes[question.id] === question.answer)
-          .map((question) => question.no),
+        correctAnswered.map((question) => question.no),
+        correctAnswered.map((question) => String(question.id)),
       );
     } catch (caught) {
       onError(caught instanceof Error ? caught.message : "답안 제출에 실패했습니다.");

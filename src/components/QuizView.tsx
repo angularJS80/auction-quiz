@@ -33,7 +33,7 @@ const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
 
 type QuizViewProps = {
   day: number;
-  category: "essential" | "anyone" | "favorites";
+  category: "essential" | "anyone" | "wrong" | "favorites";
   solveMode?: QuizSolveMode;
   loading: boolean;
   submitting: boolean;
@@ -443,9 +443,11 @@ export function QuizView({
             {emptyMessage ||
               (category === "favorites"
                 ? "아직 관심 문제로 체크한 문항이 없습니다."
-                : "표시할 문제가 없습니다.")}
+                : category === "wrong"
+                  ? "오답노트에 저장된 문항이 없습니다."
+                  : "표시할 문제가 없습니다.")}
           </p>
-          {category === "favorites" ? (
+          {category === "favorites" || category === "wrong" ? (
             <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
               필수 문제 풀기
             </button>
@@ -479,7 +481,7 @@ export function QuizView({
   const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
 
   const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
-  const categoryMetaLabel = category === "favorites"
+  const categoryMetaLabel = category === "favorites" || category === "wrong"
     ? (question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제"))
     : "";
   const frontMetaParts = [
@@ -866,7 +868,7 @@ export function QuizView({
                   : `답안 제출 (${answeredTotal}/${questions.length})`}
             </span>
           </button>
-        ) : category === "favorites" ? (
+        ) : category === "favorites" || category === "wrong" ? (
           <button
             type="button"
             className="nav-next-btn"

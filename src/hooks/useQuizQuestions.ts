@@ -23,13 +23,20 @@ type QuestionsResponse = {
   };
 };
 
+type WrongNoteTarget = {
+  questionId?: string;
+  day: number | string;
+  no: number;
+};
+
 type UseQuizQuestionsOptions = {
   day: number;
-  category: "essential" | "anyone" | "favorites";
+  category: "essential" | "anyone" | "wrong" | "favorites";
   difficulty: "rank" | "all" | "하" | "중" | "상";
   session: Session | null;
   userKey: string;
   favoriteIds: string[];
+  wrongNotes?: WrongNoteTarget[];
   onError: (message: string) => void;
   onStart: () => void;
   onHydrated?: (questions: QuizQuestion[]) => void;
@@ -131,6 +138,7 @@ export function useQuizQuestions({
   session,
   userKey,
   favoriteIds,
+  wrongNotes = [],
   onError,
   onStart,
   onHydrated,
@@ -147,6 +155,8 @@ export function useQuizQuestions({
   const [dataSource, setDataSource] = useState<"local" | "backend" | null>(null);
   const favoriteIdsRef = useRef<string[]>(favoriteIds);
   favoriteIdsRef.current = favoriteIds;
+  const wrongNotesRef = useRef<WrongNoteTarget[]>(wrongNotes);
+  wrongNotesRef.current = wrongNotes;
   const onHydratedRef = useRef(onHydrated);
   onHydratedRef.current = onHydrated;
 
@@ -169,6 +179,18 @@ export function useQuizQuestions({
       setServerMeta({ message: "", allSolved: false });
 
       const isFav = category === "favorites";
+      const isWrong = category === "wrong";
+      const isCollection = isFav || isWrong;
+      const wrongTargets = wrongNotesRef.current;
+
+      if (isWrong && wrongTargets.length === 0) {
+        setRankDifficulty(undefined);
+        setServerMeta({ message: "", allSolved: false });
+        setDataSource("local");
+        setQuestions([]);
+        setLoading(false);
+        return;
+      }
 
       // 1) Local-first lookup from IndexedDB (submission states are hydrated once on login via GET /api/submissions)
       const localBank = await getLocalQuestions();
@@ -180,18 +202,33 @@ export function useQuizQuestions({
           category,
           difficulty,
           favoriteIds: favoriteIdsRef.current,
+          wrongTargets,
           limit: 5,
         });
 
-        const canServeLocally = isFav
-          ? favoriteIdsRef.current.length === 0 || localSelection.missingFavoriteIds.length === 0
-          : localSelection.poolSize > 0 && localSelection.questions.length > 0;
+        const canServeLocally = isWrong
+          ? (localSelection.missingWrongIds?.length ?? 0) === 0 && localSelection.questions.length > 0
+          : isFav
+            ? favoriteIdsRef.current.length === 0 || localSelection.missingFavoriteIds.length === 0
+            : localSelection.poolSize > 0 && localSelection.questions.length > 0;
 
         if (canServeLocally) {
           setRankDifficulty(undefined);
           setServerMeta({ message: "", allSolved: false });
           setDataSource("local");
-          setQuestions(applyLocalSubmissionState(localSelection.questions, day, isFav, userKey));
+          if (isWrong) {
+            setQuestions(
+              localSelection.questions.map((question) => ({
+                ...question,
+                isSubmitted: false,
+                selectedOptionIndex: undefined,
+                selectedOption: undefined,
+                submissionIsCorrect: undefined,
+              })),
+            );
+          } else {
+            setQuestions(applyLocalSubmissionState(localSelection.questions, day, isFav, userKey));
+          }
           setLoading(false);
           return;
         }
@@ -202,9 +239,9 @@ export function useQuizQuestions({
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
       const params = new URLSearchParams({
-        category: isFav ? "all" : category,
+        category: isCollection ? "all" : category,
       });
-      if (!isFav) {
+      if (!isCollection) {
         params.set("day", String(day));
         params.set("limit", "5");
         params.set("autoStudyInfo", "false");
@@ -220,6 +257,9 @@ export function useQuizQuestions({
         } else {
           params.set("matchRank", "false");
         }
+      } else {
+        params.set("limit", "500");
+        params.set("autoStudyInfo", "false");
       }
 
       try {
@@ -234,12 +274,57 @@ export function useQuizQuestions({
         if (loadedQuestions.length > 0) {
           void upsertLocalQuestions(loadedQuestions);
         }
-        setRankDifficulty(isFav ? undefined : data.rankDifficulty);
+        setRankDifficulty(isCollection ? undefined : data.rankDifficulty);
         setServerMeta({
           message: typeof data.message === "string" ? data.message : "",
           allSolved: Boolean(data.allSolved),
         });
         setDataSource("backend");
+
+        if (isWrong) {
+          const mergedPool = [...localBank, ...loadedQuestions];
+          let selection = selectLocalQuestions(mergedPool, {
+            day,
+            category: "wrong",
+            difficulty,
+            favoriteIds: favoriteIdsRef.current,
+            wrongTargets,
+          });
+          if ((selection.missingWrongIds?.length ?? 0) > 0) {
+            const extraResponses = await Promise.all(
+              (selection.missingWrongIds ?? []).slice(0, 50).map((id) =>
+                apiRequest<{ ok?: boolean; question?: QuizQuestion }>(
+                  `/api/questions/${encodeURIComponent(id)}`,
+                  { headers, signal: controller.signal },
+                ).catch(() => null),
+              ),
+            );
+            const extras = extraResponses
+              .map((res) => res?.question)
+              .filter((q): q is QuizQuestion => Boolean(q && q.id));
+            if (extras.length > 0) {
+              void upsertLocalQuestions(extras);
+              selection = selectLocalQuestions([...mergedPool, ...extras], {
+                day,
+                category: "wrong",
+                difficulty,
+                favoriteIds: favoriteIdsRef.current,
+                wrongTargets,
+              });
+            }
+          }
+          setQuestions(
+            selection.questions.map((question) => ({
+              ...question,
+              isSubmitted: false,
+              selectedOptionIndex: undefined,
+              selectedOption: undefined,
+              submissionIsCorrect: undefined,
+            })),
+          );
+          return;
+        }
+
         const favSet = new Set(favoriteIdsRef.current.map(String));
         const compatibleQuestions = isFav
           ? loadedQuestions.filter((question) => favSet.has(String(question.id)))

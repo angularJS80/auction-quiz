@@ -99,7 +99,7 @@ export default function App() {
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [category, setCategory] = useState<"essential" | "anyone" | "favorites">("essential");
+  const [category, setCategory] = useState<"essential" | "anyone" | "wrong" | "favorites">("essential");
   const [difficulty, setDifficulty] = useState<"rank" | "all" | "하" | "중" | "상">(() => {
     const saved = localStorage.getItem("auction_365_quiz_diff_mode_v1");
     return saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상" ? saved : "rank";
@@ -173,8 +173,9 @@ export default function App() {
   const activeUserKey = session?.user.id ?? "";
   const [syncedSubmissionsUserKey, setSyncedSubmissionsUserKey] = useState("");
   const [solveModeMap, setSolveModeMap] = useState<Record<string, QuizSolveMode>>({});
-  const currentSetKey = category === "favorites" ? "favorites" : `${category}:${day}`;
+  const currentSetKey = category === "favorites" ? "favorites" : category === "wrong" ? "wrong" : `${category}:${day}`;
   const currentSolveMode: QuizSolveMode = solveModeMap[currentSetKey] ?? "normal";
+  const effectiveSolveMode: QuizSolveMode = category === "wrong" ? "review" : currentSolveMode;
 
   useEffect(() => {
     if (!userKey) {
@@ -873,6 +874,9 @@ export default function App() {
     if (userKey) {
       localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), "[]");
     }
+    if (category === "wrong") {
+      setQuizReloadKey((current) => current + 1);
+    }
     void syncDeletedWrongNotesToBackend(removed);
   }
 
@@ -885,6 +889,9 @@ export default function App() {
       }
       return next;
     });
+    if (category === "wrong") {
+      setQuizReloadKey((current) => current + 1);
+    }
     if (target) {
       void syncDeletedWrongNotesToBackend([target]);
     }
@@ -900,6 +907,9 @@ export default function App() {
       }
       return next;
     });
+    if (category === "wrong" && removed.length > 0) {
+      setQuizReloadKey((current) => current + 1);
+    }
     if (removed.length > 0) {
       void syncDeletedWrongNotesToBackend(removed);
     }
@@ -920,6 +930,7 @@ export default function App() {
     session,
     userKey: activeUserKey,
     favoriteIds,
+    wrongNotes,
     reloadKey: quizReloadKey,
     onError: setError,
     onStart: onQuizLoadStart,
@@ -1041,7 +1052,7 @@ export default function App() {
     day,
     category,
     difficulty,
-    solveMode: currentSolveMode,
+    solveMode: effectiveSolveMode,
     currentTotalPoints: rankMe?.totalPoints ?? null,
     userKey,
     nickname: effectiveGuestNickname,
@@ -1050,17 +1061,44 @@ export default function App() {
     setSelectedIndexes,
     onError: setError,
     onNotice: setNotice,
-    onWrongAnswers: (submittedDay, incoming, correctNos) => {
-      setWrongAddedDelta(incoming.length);
+    onWrongAnswers: (submittedDay, incoming, correctNos, correctQuestionIds) => {
+      const isCollection = category === "wrong" || category === "favorites";
+      setWrongAddedDelta(category === "wrong" ? 0 : incoming.length);
       setWrongNotes((current) => {
-        const next = current.filter((note) =>
-          !(note.day === submittedDay && (correctNos.includes(note.no) || incoming.some((item) => item.no === note.no))),
-        );
+        const correctIdSet = new Set((correctQuestionIds ?? []).map(String));
+        const correctNoSet = new Set(correctNos);
+        const existingByKey = new Map<string, WrongNoteItem>();
+        for (const note of current) {
+          if (note.questionId) existingByKey.set(`id:${note.questionId}`, note);
+          existingByKey.set(`no:${note.no}`, note);
+        }
+        const next = current.filter((note) => {
+          const isMatchedById = Boolean(note.questionId && correctIdSet.has(String(note.questionId)));
+          const isMatchedByNo = correctNoSet.has(note.no);
+          const incomingMatches = incoming.some(
+            (item) =>
+              (note.questionId && item.questionId && String(note.questionId) === String(item.questionId)) ||
+              item.no === note.no,
+          );
+          if (isCollection) {
+            return !(isMatchedById || isMatchedByNo || incomingMatches);
+          }
+          return !(note.day === submittedDay && (isMatchedById || isMatchedByNo || incomingMatches));
+        });
         const merged = [...next];
         for (const item of incoming) {
-          const index = merged.findIndex((note) => note.day === item.day && note.no === item.no);
-          if (index >= 0) merged[index] = item;
-          else merged.push(item);
+          const prev =
+            (item.questionId ? existingByKey.get(`id:${item.questionId}`) : undefined) ??
+            existingByKey.get(`no:${item.no}`);
+          const preservedDay = isCollection && prev ? prev.day : item.day;
+          const nextItem: WrongNoteItem = { ...item, day: preservedDay };
+          const index = merged.findIndex(
+            (note) =>
+              (note.questionId && nextItem.questionId && String(note.questionId) === String(nextItem.questionId)) ||
+              (note.day === nextItem.day && note.no === nextItem.no),
+          );
+          if (index >= 0) merged[index] = nextItem;
+          else merged.push(nextItem);
         }
         if (userKey) {
           localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), JSON.stringify(merged));
@@ -1118,6 +1156,16 @@ export default function App() {
     setError("");
     const hasSubmitted = questions.some((item) => item.isSubmitted);
     const questionIds = questions.map((item) => String(item.id)).filter(Boolean);
+
+    if (category === "wrong") {
+      setQuizReloadKey((current) => current + 1);
+      setNotice(
+        hasSubmitted
+          ? "남은 오답노트 문항을 다시 불러왔습니다. (정답 시 복습 +2P)"
+          : "선택한 보기를 초기화했습니다.",
+      );
+      return;
+    }
 
     if (!mode && !hasSubmitted) {
       try {
@@ -1228,6 +1276,7 @@ export default function App() {
   function selectOption(question: QuizQuestion, index: number) {
     if (question.isSubmitted) return;
     setSelectedIndexes((current) => ({ ...current, [question.id]: index }));
+    if (category === "wrong") return;
     try {
       const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
       const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
@@ -1419,6 +1468,7 @@ export default function App() {
         category={category}
         difficulty={difficulty}
         favoriteCount={favoriteIds.length}
+        wrongCount={wrongNotes.length}
         session={session}
         isAdmin={isAdmin}
         guestNickname={effectiveGuestNickname}
@@ -1624,7 +1674,7 @@ export default function App() {
           <QuizView
             day={day}
             category={category}
-            solveMode={currentSolveMode}
+            solveMode={effectiveSolveMode}
             loading={loading}
             submitting={submitting}
             questions={questions}
