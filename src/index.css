@@ -2040,6 +2040,57 @@ html.android-wv {
   cursor: not-allowed;
 }
 
+.nickname-drawer-form {
+  display: grid;
+  gap: 7px;
+}
+
+.nickname-full-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 0.86rem;
+}
+
+.nickname-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.nickname-action-row button {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nickname-action-row button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nickname-drawer-form .auth-message {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.nickname-drawer-form .auth-message.is-ok {
+  color: var(--emerald);
+}
+
+.nickname-drawer-form .auth-message.is-err {
+  color: var(--bad-text);
+}
+
 .drawer-logout-btn {
   display: inline-flex;
   align-items: center;
@@ -2055,11 +2106,12 @@ html.android-wv {
 
 .drawer-legal-footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .drawer-legal-link {
@@ -2898,9 +2950,11 @@ html.android-wv {
   right: 0;
   width: min(320px, 86vw);
   height: 100%;
+  display: flex;
+  flex-direction: column;
   padding: 16px;
   padding-top: calc(16px + var(--app-safe-top, 0px));
-  padding-bottom: calc(16px + var(--app-safe-bottom, 0px));
+  padding-bottom: calc(36px + max(var(--app-safe-bottom, 0px), 28px));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--card);
@@ -2914,11 +2968,13 @@ html.android-wv {
   justify-content: space-between;
   margin-bottom: 12px;
   color: var(--text-strong);
+  flex-shrink: 0;
 }
 
 .drawer section {
   padding: 12px 0;
   border-top: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .drawer section h3 {
@@ -2990,6 +3046,14 @@ html.android-wv {
   min-height: 30px;
   padding: 0 4px;
   font-size: 0.74rem;
+}
+
+.drawer-diff-help {
+  margin: 6px 0 0;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--muted);
+  word-break: keep-all;
 }
 
 .drawer-theme-grid {
@@ -3275,10 +3339,10 @@ html.android-wv {
 
 .drawer-bank-info span {
   font-size: 0.72rem;
+  line-height: 1.38;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
 }
 
 .drawer-bank-btn {
@@ -3489,8 +3553,12 @@ html.android-wv {
 }
 
 .drawer-subtopic-item.is-disabled {
-  opacity: 0.62;
+  opacity: 0.56;
   cursor: not-allowed;
+}
+
+.drawer-subtopic-item.is-disabled .drawer-subtopic-title {
+  color: var(--muted);
 }
 
 .drawer-subtopic-item input[type="checkbox"] {
@@ -3532,6 +3600,10 @@ html.android-wv {
   line-height: 1.38;
   color: var(--muted);
   word-break: keep-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .drawer-fcm-feedback {

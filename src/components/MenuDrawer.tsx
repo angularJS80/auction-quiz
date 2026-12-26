@@ -101,6 +101,26 @@ const DIFFICULTIES: Array<{ value: QuizDifficulty; label: string }> = [
   { value: "상", label: "상" },
 ];
 
+function formatTopicDescription(topic: FcmTopicSpec): string {
+  if (topic.code === "today_question") {
+    return "새 오늘의 문제가 등록되면 알려드려요.";
+  }
+  if (topic.code === "comment") {
+    return "새 의견·답변이 등록되면 알려드려요.";
+  }
+  return topic.description;
+}
+
+function formatBankSyncTimestamp(raw: string): string {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  return `${month}.${day} ${hour}:${minute}`;
+}
+
 export type MenuFcmState = {
   isBridgeAvailable: boolean;
   canOpenAppSettings: boolean;
@@ -373,6 +393,9 @@ export function MenuDrawer({
                   </button>
                 ))}
               </div>
+              <p className="drawer-diff-help">
+                자동: 내 랭크 맞춤 · 랜덤: 전체 난이도 무작위
+              </p>
             </section>
 
             {fcm && (
@@ -385,21 +408,23 @@ export function MenuDrawer({
                 >
                   <h3>알림 설정</h3>
                   <span className="drawer-collapse-right">
-                    <span
-                      className={`drawer-fcm-status${
-                        fcm.masterEnabled
-                          ? " is-ready"
+                    {!notifOpen && (
+                      <span
+                        className={`drawer-fcm-status${
+                          fcm.masterEnabled
+                            ? " is-ready"
+                            : fcm.awaitingToken
+                              ? " is-pending"
+                              : ""
+                        }`}
+                      >
+                        {fcm.masterEnabled
+                          ? "알림 켜짐"
                           : fcm.awaitingToken
-                            ? " is-pending"
-                            : ""
-                      }`}
-                    >
-                      {fcm.masterEnabled
-                        ? "알림 켜짐"
-                        : fcm.awaitingToken
-                          ? "연결 중"
-                          : "알림 꺼짐"}
-                    </span>
+                            ? "연결 중"
+                            : "알림 꺼짐"}
+                      </span>
+                    )}
                     <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
                   </span>
                 </button>
@@ -461,7 +486,7 @@ export function MenuDrawer({
                         {fcm.topics.map((topic) => {
                           const isBusy = fcm.busyTopicCode === topic.code;
                           const isDisabled = !fcm.masterEnabled || !fcm.hasFcmToken || isBusy;
-                          const isChecked = Boolean(fcm.topicEnabled[topic.code]);
+                          const isChecked = Boolean(fcm.masterEnabled && fcm.topicEnabled[topic.code]);
                           return (
                             <label
                               key={topic.code}
@@ -472,7 +497,9 @@ export function MenuDrawer({
                                   <span>{topic.label}</span>
                                   {isBusy && <span className="drawer-subtopic-busy">적용 중...</span>}
                                 </span>
-                                <span className="drawer-subtopic-desc">{topic.description}</span>
+                                <span className="drawer-subtopic-desc">
+                                  {formatTopicDescription(topic)}
+                                </span>
                               </div>
                               <input
                                 type="checkbox"
@@ -512,12 +539,7 @@ export function MenuDrawer({
                     </strong>
                     <span>
                       {questionBank.meta?.lastSyncedAt
-                        ? `최근: ${new Date(questionBank.meta.lastSyncedAt).toLocaleString("ko-KR", {
-                            month: "2-digit",
-                            day: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}${questionBank.meta.lastSyncDate === getTodayKstDate() ? " (오늘 완료)" : ""}`
+                        ? `최근: ${formatBankSyncTimestamp(questionBank.meta.lastSyncedAt)}${questionBank.meta.lastSyncDate === getTodayKstDate() ? " (오늘 완료)" : ""}`
                         : "첫 업데이트 시 기기에 저장됩니다."}
                     </span>
                   </div>

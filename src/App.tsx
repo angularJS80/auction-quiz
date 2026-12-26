@@ -804,7 +804,7 @@ export default function App() {
         setBankMeta(result.meta);
         const totalText = result.meta.total.toLocaleString("ko-KR");
         if (result.status === "unchanged") {
-          setBankSyncMessage(`최신 상태입니다 (${totalText}문항)`);
+          setBankSyncMessage("최신 상태입니다.");
           if (questionsCountRef.current === 0) {
             setQuizReloadKey((current) => current + 1);
           }
@@ -817,7 +817,7 @@ export default function App() {
             setNotice(`문제은행 변경분이 반영되었습니다 (${summary})`);
           }
         } else {
-          setBankSyncMessage(`자동 동기화 완료 (${totalText}문항)`);
+          setBankSyncMessage("자동 동기화 완료");
           if (questionsCountRef.current === 0) {
             setQuizReloadKey((current) => current + 1);
           } else {
@@ -843,16 +843,15 @@ export default function App() {
     try {
       const result = await syncQuestionBank({ force: true });
       setBankMeta(result.meta);
-      const totalText = result.meta.total.toLocaleString("ko-KR");
       if (result.status === "unchanged") {
-        setBankSyncMessage(`이미 최신 상태입니다 (${totalText}문항)`);
+        setBankSyncMessage("이미 최신 상태입니다.");
       } else if (result.status === "incremental") {
         setBankSyncMessage(
           `변경분 업데이트 완료 (수정·추가 ${result.updatedCount}건 · 삭제 ${result.deletedCount}건)`,
         );
         setQuizReloadKey((current) => current + 1);
       } else {
-        setBankSyncMessage(`문제 업데이트 완료 (${totalText}문항)`);
+        setBankSyncMessage("문제 업데이트 완료");
         setQuizReloadKey((current) => current + 1);
       }
     } catch (caught) {

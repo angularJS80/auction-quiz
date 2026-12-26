@@ -33,7 +33,13 @@ export function NicknameSection({
       : (guestNickname || "")),
   );
   const [nicknameMessage, setNicknameMessage] = useState("");
+  const [nicknameMessageKind, setNicknameMessageKind] = useState<"" | "ok" | "err">("");
+  const [checkedNickname, setCheckedNickname] = useState("");
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const trimmedNickname = nickname.trim();
+  const isNicknameVerified = Boolean(checkedNickname && trimmedNickname === checkedNickname);
 
   useEffect(() => {
     if (session) {
@@ -47,22 +53,32 @@ export function NicknameSection({
   async function checkNickname() {
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
+      setCheckedNickname("");
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      setNicknameMessageKind("err");
       return;
     }
+    setChecking(true);
     try {
       const data = await apiRequest<{ available?: boolean; valid?: boolean; message?: string }>(
         `/api/nicknames/check?nickname=${encodeURIComponent(value)}`,
         session?.access_token ? { headers: { Authorization: `Bearer ${session.access_token}` } } : undefined,
       );
+      const isAvailable = data.valid !== false && Boolean(data.available);
+      setCheckedNickname(isAvailable ? value : "");
       setNicknameMessage(
         data.message
-          || (data.valid !== false && data.available
+          || (isAvailable
             ? "사용 가능한 닉네임입니다."
             : "이미 사용 중이거나 사용할 수 없는 닉네임입니다."),
       );
+      setNicknameMessageKind(isAvailable ? "ok" : "err");
     } catch (caught) {
+      setCheckedNickname("");
       setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 확인에 실패했습니다.");
+      setNicknameMessageKind("err");
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -70,16 +86,25 @@ export function NicknameSection({
     const value = nickname.trim();
     if (value.length < 2 || value.length > 20 || value.includes("@")) {
       setNicknameMessage("닉네임은 2~20자이며 @를 포함할 수 없습니다.");
+      setNicknameMessageKind("err");
+      return;
+    }
+    if (!checkedNickname || value !== checkedNickname) {
+      setNicknameMessage("먼저 중복확인을 완료해 주세요.");
+      setNicknameMessageKind("err");
       return;
     }
     if (!session || !supabase) {
       saveGuestNickname(value);
       onNicknameUpdated?.(value);
+      setCheckedNickname("");
       setNicknameMessage("닉네임을 저장했습니다.");
+      setNicknameMessageKind("ok");
       return;
     }
     setBusy(true);
     setNicknameMessage("");
+    setNicknameMessageKind("");
     try {
       await apiRequest<{ nickname?: string }>("/api/profile/nickname", {
         method: "PUT",
@@ -93,9 +118,12 @@ export function NicknameSection({
       if (error) throw error;
       if (isAnonymous) saveGuestNickname(value);
       onNicknameUpdated?.(value);
+      setCheckedNickname("");
       setNicknameMessage("닉네임을 저장했습니다.");
+      setNicknameMessageKind("ok");
     } catch (caught) {
       setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
+      setNicknameMessageKind("err");
     } finally {
       setBusy(false);
     }
@@ -112,34 +140,55 @@ export function NicknameSection({
         )}
       </div>
       <form
-        className="auth-form-stack"
+        className="auth-form-stack nickname-drawer-form"
         onSubmit={(event) => {
           event.preventDefault();
           void saveNicknameProfile();
         }}
       >
-        <div className="nickname-inline-row">
-          <input
-            aria-label="닉네임"
-            value={nickname}
-            onChange={(event) => setNickname(event.target.value)}
-            placeholder="닉네임 (2~20자)"
-            minLength={2}
-            maxLength={20}
-          />
+        <input
+          className="nickname-full-input"
+          aria-label="닉네임"
+          value={nickname}
+          onChange={(event) => {
+            const nextValue = event.target.value;
+            setNickname(nextValue);
+            if (nicknameMessage && nextValue.trim() !== checkedNickname) {
+              setNicknameMessage("");
+              setNicknameMessageKind("");
+            }
+          }}
+          placeholder="닉네임 (2~20자)"
+          minLength={2}
+          maxLength={20}
+        />
+        <div className="nickname-action-row">
           <button
             type="button"
             className="btn-secondary"
+            disabled={checking || busy || trimmedNickname.length < 2}
             onClick={() => void checkNickname()}
           >
-            중복확인
+            {checking ? "확인 중..." : "중복확인"}
           </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
-            저장
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={busy || checking || !isNicknameVerified}
+          >
+            {busy ? "저장 중..." : "저장"}
           </button>
         </div>
         {(nicknameMessage || (session && needsNickname)) && (
-          <p className="auth-message">
+          <p
+            className={`auth-message${
+              nicknameMessageKind === "ok"
+                ? " is-ok"
+                : nicknameMessageKind === "err"
+                  ? " is-err"
+                  : ""
+            }`}
+          >
             {nicknameMessage || "랭킹 표시를 위해 닉네임을 설정해 주세요."}
           </p>
         )}
