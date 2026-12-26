@@ -24,7 +24,9 @@ import {
   getKvCacheStatus,
   syncKvCache,
   updateAdminAdMode,
+  type AdModeResponse,
   type KvCacheStatusResponse,
+  type UpdateAdModePayload,
 } from "../api";
 import type { QuestionBankMeta } from "../utils/questionBank";
 import { getTodayKstDate } from "../utils/questionBank";
@@ -33,6 +35,50 @@ import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
+
+const DEFAULT_AD_TYPE_LABELS: Array<{ code: string; label: string }> = [
+  { code: "banner", label: "배너 광고" },
+  { code: "interstitial", label: "전면 광고" },
+  { code: "rewarded", label: "보상형 광고" },
+  { code: "rewarded_interstitial", label: "보상형 전면 광고" },
+  { code: "native", label: "네이티브 광고" },
+  { code: "app_open", label: "앱 오프닝 광고" },
+];
+
+function resolveDrawerAdTypes(adMode: AdModeResponse | null): Array<{ code: string; label: string; enabled: boolean; effective: boolean }> {
+  const labelMap = new Map<string, string>(DEFAULT_AD_TYPE_LABELS.map((item) => [item.code, item.label]));
+  const orderedCodes: string[] = [];
+
+  if (Array.isArray(adMode?.supportedAdTypes)) {
+    for (const item of adMode.supportedAdTypes) {
+      if (typeof item === "string") {
+        if (item && !orderedCodes.includes(item)) orderedCodes.push(item);
+      } else if (item && typeof item.code === "string") {
+        if (item.label) labelMap.set(item.code, item.label);
+        if (!orderedCodes.includes(item.code)) orderedCodes.push(item.code);
+      }
+    }
+  }
+
+  for (const key of Object.keys(adMode?.adTypes ?? {})) {
+    if (key && !orderedCodes.includes(key)) orderedCodes.push(key);
+  }
+  for (const fallback of DEFAULT_AD_TYPE_LABELS) {
+    if (!orderedCodes.includes(fallback.code)) orderedCodes.push(fallback.code);
+  }
+
+  const globalOn = Boolean(adMode?.globalEnabled ?? adMode?.enabled);
+  return orderedCodes.map((code) => {
+    const enabled = Boolean(adMode?.adTypes?.[code]);
+    const effective = Boolean(globalOn && (adMode?.effectiveAdTypes?.[code] ?? enabled));
+    return {
+      code,
+      label: labelMap.get(code) ?? code,
+      enabled,
+      effective,
+    };
+  });
+}
 
 const THEMES = [
   { id: "default", label: "기본 다크", bg: "#0b0f17", accent: "#f59e0b" },
@@ -114,10 +160,12 @@ export function MenuDrawer({
   const [kvStatus, setKvStatus] = useState<KvCacheStatusResponse | null>(null);
   const [kvMessage, setKvMessage] = useState("");
   const [kvError, setKvError] = useState("");
-  const [globalAdEnabled, setGlobalAdEnabled] = useState<boolean | null>(null);
+  const [adminAdMode, setAdminAdMode] = useState<AdModeResponse | null>(null);
+  const [adTypesOpen, setAdTypesOpen] = useState(false);
   const [globalAdBusy, setGlobalAdBusy] = useState(false);
   const [globalAdMessage, setGlobalAdMessage] = useState("");
   const [globalAdError, setGlobalAdError] = useState("");
+  const globalAdEnabled = adminAdMode ? Boolean(adminAdMode.globalEnabled ?? adminAdMode.enabled) : null;
 
   useEffect(() => {
     const saved = localStorage.getItem("auction_365_theme_v1") || "default";
@@ -139,7 +187,7 @@ export function MenuDrawer({
     getAdminAdMode(session.access_token)
       .then((data) => {
         if (active) {
-          setGlobalAdEnabled(Boolean(data.globalEnabled ?? data.enabled));
+          setAdminAdMode(data);
           setGlobalAdError("");
         }
       })
@@ -151,7 +199,7 @@ export function MenuDrawer({
     };
   }, [open, isAdmin, session?.access_token]);
 
-  async function handleToggleGlobalAd(nextEnabled: boolean) {
+  async function patchAdminAdMode(payload: UpdateAdModePayload, successMessage: string) {
     const token = session?.access_token;
     if (!token) {
       setGlobalAdError("관리자 토큰이 없습니다.");
@@ -161,20 +209,45 @@ export function MenuDrawer({
     setGlobalAdMessage("");
     setGlobalAdError("");
     try {
-      const updated = await updateAdminAdMode(token, { enabled: nextEnabled });
-      const resolved = Boolean(updated.globalEnabled ?? updated.enabled ?? nextEnabled);
-      setGlobalAdEnabled(resolved);
-      setGlobalAdMessage(
-        resolved
-          ? "전체 광고를 켰습니다. (개인 광고가 ON인 사용자에게 표시)"
-          : "전체 광고를 껐습니다. (개인 설정과 무관하게 중지)",
-      );
+      const updated = await updateAdminAdMode(token, payload);
+      setAdminAdMode((current) => ({
+        ...current,
+        ...updated,
+        adTypes: updated.adTypes ?? {
+          ...(current?.adTypes ?? {}),
+          ...(payload.adTypes ?? {}),
+        },
+      }));
+      setGlobalAdMessage(successMessage);
       onAdminAdModeChanged?.();
     } catch (caught) {
       setGlobalAdError(caught instanceof Error ? caught.message : "전체 광고 설정 변경에 실패했습니다.");
     } finally {
       setGlobalAdBusy(false);
     }
+  }
+
+  async function handleToggleGlobalAd(nextEnabled: boolean) {
+    await patchAdminAdMode(
+      { enabled: nextEnabled },
+      nextEnabled
+        ? "전체 광고를 켰습니다. (개인 광고가 ON인 사용자에게 표시)"
+        : "전체 광고를 껐습니다. (개인 설정과 무관하게 중지)",
+    );
+  }
+
+  async function handleToggleAdType(code: string, label: string, nextChecked: boolean) {
+    await patchAdminAdMode(
+      { adTypes: { [code]: nextChecked } },
+      `${label} 설정을 ${nextChecked ? "ON" : "OFF"}으로 변경했습니다.`,
+    );
+  }
+
+  async function handleToggleTestMode(nextChecked: boolean) {
+    await patchAdminAdMode(
+      { testMode: nextChecked },
+      `구글 테스트 광고 모드를 ${nextChecked ? "ON" : "OFF"}으로 변경했습니다.`,
+    );
   }
 
   function chooseTheme(nextTheme: string) {
@@ -490,48 +563,110 @@ export function MenuDrawer({
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
-                <div className={`drawer-admin-ad-box${globalAdEnabled ? " is-active" : ""}`}>
-                  <label className={`drawer-master-row${globalAdBusy ? " is-disabled" : ""}`}>
-                    <div className="drawer-master-copy">
-                      <span className="drawer-master-title">
-                        <Megaphone size={15} aria-hidden="true" />
-                        <span>전체 광고 {globalAdEnabled === null ? "" : globalAdEnabled ? "ON" : "OFF"}</span>
-                      </span>
-                      <span className="drawer-master-desc">
-                        {globalAdEnabled === null
-                          ? "전체 광고 상태 확인 중..."
-                          : globalAdEnabled
-                            ? "개인 광고 ON 사용자에게 노출"
-                            : "꺼짐 · 개인 설정과 무관하게 중지"}
-                      </span>
-                    </div>
-                    <div className="drawer-master-control">
-                      {globalAdBusy && (
-                        <LoaderCircle size={15} className="spin drawer-master-spinner" aria-hidden="true" />
-                      )}
-                      <span className="drawer-switch">
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          className="drawer-switch-input"
-                          checked={Boolean(globalAdEnabled)}
-                          disabled={globalAdBusy || globalAdEnabled === null}
-                          onChange={(event) => void handleToggleGlobalAd(event.target.checked)}
-                          aria-label="전체 광고 사용"
-                        />
-                        <span className="drawer-switch-track" aria-hidden="true">
-                          <span className="drawer-switch-thumb" />
+                {(() => {
+                  const adTypeRows = resolveDrawerAdTypes(adminAdMode);
+                  const enabledTypeCount = adTypeRows.filter((item) => item.enabled).length;
+                  return (
+                    <div className={`drawer-admin-ad-box${globalAdEnabled ? " is-active" : ""}`}>
+                      <label className={`drawer-master-row${globalAdBusy ? " is-disabled" : ""}`}>
+                        <div className="drawer-master-copy">
+                          <span className="drawer-master-title">
+                            <Megaphone size={15} aria-hidden="true" />
+                            <span>전체 광고 {globalAdEnabled === null ? "" : globalAdEnabled ? "ON" : "OFF"}</span>
+                          </span>
+                          <span className="drawer-master-desc">
+                            {globalAdEnabled === null
+                              ? "전체 광고 상태 확인 중..."
+                              : globalAdEnabled
+                                ? "개인 광고 ON 사용자에게 노출"
+                                : "꺼짐 · 개인 설정과 무관하게 중지"}
+                          </span>
+                        </div>
+                        <div className="drawer-master-control">
+                          {globalAdBusy && (
+                            <LoaderCircle size={15} className="spin drawer-master-spinner" aria-hidden="true" />
+                          )}
+                          <span className="drawer-switch">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              className="drawer-switch-input"
+                              checked={Boolean(globalAdEnabled)}
+                              disabled={globalAdBusy || globalAdEnabled === null}
+                              onChange={(event) => void handleToggleGlobalAd(event.target.checked)}
+                              aria-label="전체 광고 사용"
+                            />
+                            <span className="drawer-switch-track" aria-hidden="true">
+                              <span className="drawer-switch-thumb" />
+                            </span>
+                          </span>
+                        </div>
+                      </label>
+
+                      <button
+                        type="button"
+                        className={`drawer-admin-ad-types-toggle${adTypesOpen ? " is-open" : ""}`}
+                        aria-expanded={adTypesOpen}
+                        disabled={adminAdMode === null}
+                        onClick={() => setAdTypesOpen((current) => !current)}
+                      >
+                        <span>
+                          세부 광고 유형 설정 ({enabledTypeCount}/{adTypeRows.length})
+                          {adminAdMode?.testMode ? " · 테스트" : ""}
                         </span>
-                      </span>
+                        <ChevronDown size={14} className="drawer-collapse-chevron" aria-hidden="true" />
+                      </button>
+
+                      {adTypesOpen && adminAdMode && (
+                        <div className="drawer-admin-ad-subtopics" role="group" aria-label="세부 광고 유형 설정">
+                          <label className={`drawer-subtopic-item${globalAdBusy ? " is-disabled" : ""}`}>
+                            <div className="drawer-subtopic-copy">
+                              <span className="drawer-subtopic-title">테스트 광고 모드 (testMode)</span>
+                              <span className="drawer-subtopic-desc">구글 테스트 광고 ID 사용 여부</span>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(adminAdMode.testMode)}
+                              disabled={globalAdBusy}
+                              onChange={(event) => void handleToggleTestMode(event.target.checked)}
+                              aria-label="구글 테스트 광고 모드"
+                            />
+                          </label>
+                          {adTypeRows.map((item) => (
+                            <label
+                              key={item.code}
+                              className={`drawer-subtopic-item${globalAdBusy ? " is-disabled" : ""}`}
+                            >
+                              <div className="drawer-subtopic-copy">
+                                <span className="drawer-subtopic-title">
+                                  <span>{item.label}</span>
+                                  <span className="drawer-subtopic-desc">({item.code})</span>
+                                </span>
+                                <span className="drawer-subtopic-desc">
+                                  설정 {item.enabled ? "ON" : "OFF"} · 실제 {item.effective ? "ON" : "OFF"}
+                                </span>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={item.enabled}
+                                disabled={globalAdBusy}
+                                onChange={(event) => void handleToggleAdType(item.code, item.label, event.target.checked)}
+                                aria-label={`${item.label} (${item.code})`}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {globalAdMessage && (
+                        <p className="drawer-fcm-feedback is-ok drawer-kv-feedback">{globalAdMessage}</p>
+                      )}
+                      {globalAdError && (
+                        <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{globalAdError}</p>
+                      )}
                     </div>
-                  </label>
-                  {globalAdMessage && (
-                    <p className="drawer-fcm-feedback is-ok drawer-kv-feedback">{globalAdMessage}</p>
-                  )}
-                  {globalAdError && (
-                    <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{globalAdError}</p>
-                  )}
-                </div>
+                  );
+                })()}
                 <div className="drawer-admin-grid">
                   <button
                     type="button"

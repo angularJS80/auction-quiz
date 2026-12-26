@@ -43,22 +43,22 @@ function applyLocalSubmissionState(
   try {
     const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
     const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
-    const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
-    return list.map((question, index) => {
+    return list.map((question) => {
       const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
-      const legacyKey = `${day}_${index}`;
-      const selected = submitted?.[storageKey] ?? submitted?.[legacyKey];
-      const isGraded = Boolean(graded?.[storageKey] || graded?.[legacyKey]);
-      const pendingSelected = answers?.[storageKey] ?? answers?.[legacyKey];
-      if (!isGraded) {
-        if (typeof pendingSelected !== "number") return question;
+      const selected = submitted?.[storageKey];
+      const isGraded = Boolean(graded?.[storageKey]);
+      if (question.isSubmitted && typeof question.selectedOptionIndex === "number") {
+        return question;
+      }
+      if (!isGraded || typeof selected !== "number") {
         return {
           ...question,
-          selectedOptionIndex: pendingSelected,
-          selectedOption: question.options[pendingSelected],
+          isSubmitted: false,
+          selectedOptionIndex: undefined,
+          selectedOption: undefined,
+          submissionIsCorrect: undefined,
         };
       }
-      if (typeof selected !== "number") return question;
       return {
         ...question,
         isSubmitted: true,

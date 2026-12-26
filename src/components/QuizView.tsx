@@ -186,7 +186,13 @@ export function QuizView({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function blurActiveElement() {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  }
+
   function goToNextDay() {
+    blurActiveElement();
     onNextDayAd?.();
     setFlipped(false);
     setCurrentIndex(0);
@@ -407,7 +413,7 @@ export function QuizView({
   const submittedIndex = question.selectedOptionIndex;
   const chosenIndex = question.isSubmitted
     ? (typeof submittedIndex === "number" ? submittedIndex : -1)
-    : (selectedIndexes[question.id] ?? (typeof submittedIndex === "number" ? submittedIndex : undefined));
+    : selectedIndexes[question.id];
   const correctIndex = question.answer;
   const isFav = favoriteIds.includes(question.id);
   const currentStudyInfo = studyInfoMap[question.id] ?? question.studyInfo ?? "";
@@ -706,6 +712,7 @@ export function QuizView({
           className="nav-prev-btn"
           disabled={safeIndex === 0}
           onClick={() => {
+            blurActiveElement();
             setFlipped(false);
             setValidationMsg("");
             setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -726,6 +733,7 @@ export function QuizView({
                 setValidationMsg("보기를 선택한 뒤 다음 문제로 이동해 주세요.");
                 return;
               }
+              blurActiveElement();
               setFlipped(false);
               setValidationMsg("");
               setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));

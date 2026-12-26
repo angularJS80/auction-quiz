@@ -192,6 +192,12 @@ export type AdTypeKey =
 
 export type AdTypesMap = Partial<Record<AdTypeKey, boolean>> & Record<string, boolean | undefined>;
 
+export type SupportedAdTypeItem = {
+  code: string;
+  label?: string;
+  defaultEnabled?: boolean;
+};
+
 export type AdModeResponse = {
   ok: boolean;
   apiVersion?: string;
@@ -205,7 +211,7 @@ export type AdModeResponse = {
   testMode?: boolean;
   adTypes?: AdTypesMap;
   effectiveAdTypes?: AdTypesMap;
-  supportedAdTypes?: string[];
+  supportedAdTypes?: Array<string | SupportedAdTypeItem>;
   updatedBy?: string | null;
   updatedAt?: string | null;
   message?: string;

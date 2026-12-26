@@ -1012,9 +1012,20 @@ html.android-wv {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.opt-btn:not(:disabled):hover {
-  border-color: var(--primary);
-  background: var(--card-hover);
+.opt-btn:focus {
+  outline: none;
+}
+
+.opt-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .opt-btn:not(:disabled):hover {
+    border-color: var(--primary);
+    background: var(--card-hover);
+  }
 }
 
 .opt-btn:disabled {
@@ -2432,6 +2443,37 @@ html.android-wv {
 .drawer-admin-ad-box.is-active {
   border-color: rgba(16, 185, 129, 0.45);
   background: rgba(16, 185, 129, 0.08);
+}
+
+.drawer-admin-ad-types-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.drawer-admin-ad-types-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.drawer-admin-ad-types-toggle.is-open .drawer-collapse-chevron {
+  transform: rotate(180deg);
+}
+
+.drawer-admin-ad-subtopics {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .drawer-admin-btn {
