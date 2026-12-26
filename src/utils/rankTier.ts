@@ -38,6 +38,7 @@ export type TierUpEventData = {
   newTierLabel: string;
   newTierTitle: string;
   totalPoints: number;
+  earnedPoints?: number;
   nextTierLabel: string | null;
   nextTierPct: number;
   nextTierRemaining: number;

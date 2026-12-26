@@ -115,6 +115,11 @@ export default function App() {
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
   const [rankMe, setRankMe] = useState<RankSnapshot | null>(null);
   const [tierUpEvent, setTierUpEvent] = useState<TierUpEventData | null>(null);
+  const [pointGainEvent, setPointGainEvent] = useState<{
+    id: number;
+    delta: number;
+    totalPoints: number;
+  } | null>(null);
   const [headerExpOverride, setHeaderExpOverride] = useState<{
     tierLabel?: string;
     pct: number;
@@ -123,6 +128,10 @@ export default function App() {
     isCelebrating100?: boolean;
   } | null>(null);
   const baselineTierRef = useRef<{ userKey: string; tierIndex: number } | null>(null);
+  const baselinePointsRef = useRef<{ userKey: string; totalPoints: number } | null>(null);
+  const recentPointGainRef = useRef<{ userKey: string; totalPoints: number; delta: number } | null>(null);
+  const pointGainSeqRef = useRef(0);
+  const pointGainTimerRef = useRef<number | null>(null);
   const levelUpTimersRef = useRef<number[]>([]);
   const [profileNickname, setProfileNickname] = useState("");
   const [needsNickname, setNeedsNickname] = useState(false);
@@ -528,18 +537,70 @@ export default function App() {
     return () => {
       levelUpTimersRef.current.forEach((id) => window.clearTimeout(id));
       levelUpTimersRef.current = [];
+      if (pointGainTimerRef.current !== null) {
+        window.clearTimeout(pointGainTimerRef.current);
+        pointGainTimerRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
-    if (!activeUserKey || !rankMe || !rankRules) {
-      if (!activeUserKey || !rankMe) {
-        baselineTierRef.current = null;
-        setHeaderExpOverride(null);
-        setTierUpEvent(null);
+    if (!activeUserKey || !rankMe) {
+      baselinePointsRef.current = null;
+      recentPointGainRef.current = null;
+      baselineTierRef.current = null;
+      if (pointGainTimerRef.current !== null) {
+        window.clearTimeout(pointGainTimerRef.current);
+        pointGainTimerRef.current = null;
       }
+      setPointGainEvent(null);
+      setHeaderExpOverride(null);
+      setTierUpEvent(null);
       return;
     }
+
+    if (typeof rankMe.totalPoints === "number" && Number.isFinite(rankMe.totalPoints)) {
+      const currentPoints = Math.max(0, Number(rankMe.totalPoints));
+      const prevPoints = baselinePointsRef.current;
+      if (!prevPoints || prevPoints.userKey !== activeUserKey) {
+        baselinePointsRef.current = { userKey: activeUserKey, totalPoints: currentPoints };
+        recentPointGainRef.current = null;
+      } else if (currentPoints < prevPoints.totalPoints) {
+        baselinePointsRef.current = { userKey: activeUserKey, totalPoints: currentPoints };
+        recentPointGainRef.current = null;
+        if (pointGainTimerRef.current !== null) {
+          window.clearTimeout(pointGainTimerRef.current);
+          pointGainTimerRef.current = null;
+        }
+        setPointGainEvent(null);
+      } else {
+        const delta = currentPoints - prevPoints.totalPoints;
+        if (delta > 0) {
+          baselinePointsRef.current = { userKey: activeUserKey, totalPoints: currentPoints };
+          recentPointGainRef.current = {
+            userKey: activeUserKey,
+            totalPoints: currentPoints,
+            delta,
+          };
+          pointGainSeqRef.current += 1;
+          const gainId = pointGainSeqRef.current;
+          setPointGainEvent({
+            id: gainId,
+            delta,
+            totalPoints: currentPoints,
+          });
+          if (pointGainTimerRef.current !== null) {
+            window.clearTimeout(pointGainTimerRef.current);
+          }
+          pointGainTimerRef.current = window.setTimeout(() => {
+            setPointGainEvent((current) => (current?.id === gainId ? null : current));
+            pointGainTimerRef.current = null;
+          }, 1850);
+        }
+      }
+    }
+
+    if (!rankRules) return;
     const resolved = resolveRankTierState(rankMe, rankRules);
     if (!resolved) return;
 
@@ -562,6 +623,14 @@ export default function App() {
       const prevLabel = String(prevTierRule?.label || prevTierRule?.key || `Lv${prev.tierIndex + 1}`);
       baselineTierRef.current = { userKey: activeUserKey, tierIndex: resolved.tierIndex };
 
+      const matchingGain =
+        recentPointGainRef.current &&
+        recentPointGainRef.current.userKey === activeUserKey &&
+        recentPointGainRef.current.totalPoints === resolved.totalPoints
+          ? recentPointGainRef.current.delta
+          : undefined;
+      recentPointGainRef.current = null;
+
       levelUpTimersRef.current.forEach((id) => window.clearTimeout(id));
       levelUpTimersRef.current = [];
 
@@ -581,6 +650,7 @@ export default function App() {
         newTierLabel: resolved.tierLabel,
         newTierTitle: resolved.tierTitle,
         totalPoints: resolved.totalPoints,
+        earnedPoints: matchingGain,
         nextTierLabel: resolved.nextTierLabel,
         nextTierPct: resolved.pct,
         nextTierRemaining: resolved.remainingPoints,
@@ -1494,6 +1564,7 @@ export default function App() {
         rankMe={rankMe}
         rankRules={rankRules}
         rankExpOverride={headerExpOverride}
+        pointGainEvent={pointGainEvent}
         fcm={fcm}
         questionBank={{
           meta: bankMeta,

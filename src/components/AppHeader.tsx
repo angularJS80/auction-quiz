@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Check, LogOut, Plus, RotateCcw, Shield, Star } from "lucide-react";
+import { Check, LogOut, Plus, RotateCcw, Shield, Sparkles, Star } from "lucide-react";
 import { resolveRankTierState, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
@@ -39,6 +39,11 @@ type AppHeaderProps = {
     isMax?: boolean;
     isCelebrating100?: boolean;
   } | null;
+  pointGainEvent?: {
+    id: number;
+    delta: number;
+    totalPoints: number;
+  } | null;
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
@@ -72,6 +77,7 @@ export function AppHeader({
   rankMe,
   rankRules,
   rankExpOverride,
+  pointGainEvent,
   fcm,
   questionBank,
   authSyncing,
@@ -102,6 +108,15 @@ export function AppHeader({
     }
     : resolvedRank;
   const isLevelingUp = Boolean(rankExpOverride?.isCelebrating100);
+  const isGainingPoints = Boolean(pointGainEvent && pointGainEvent.delta > 0);
+  const pointBurstParticles = [
+    { x: "-38px", y: "-14px", color: "#fbbf24", delay: "0ms" },
+    { x: "-26px", y: "22px", color: "#34d399", delay: "35ms" },
+    { x: "0px", y: "-22px", color: "#f59e0b", delay: "20ms" },
+    { x: "28px", y: "-18px", color: "#38bdf8", delay: "40ms" },
+    { x: "42px", y: "10px", color: "#fbbf24", delay: "15ms" },
+    { x: "18px", y: "26px", color: "#fb7185", delay: "50ms" },
+  ];
   const canExitApp = typeof window !== "undefined" && typeof window.AuctionQuizApp?.exitApp === "function";
 
   function confirmExitApp() {
@@ -133,11 +148,14 @@ export function AppHeader({
           {isAuthenticated && (
             <button
               type="button"
-              className={`header-rank-btn${rankExp ? " has-exp" : ""}${isLevelingUp ? " is-leveling-up" : ""}`}
+              className={`header-rank-btn${rankExp ? " has-exp" : ""}${isLevelingUp ? " is-leveling-up" : ""}${isGainingPoints ? " is-gaining-points" : ""}`}
               onClick={() => onViewChange(view === "rank" ? "quiz" : "rank")}
               title={rankExp?.title || "내 랭크 및 레벨 보기"}
               aria-label={rankExp?.title || "내 랭크 보기"}
             >
+              {pointGainEvent && pointGainEvent.delta > 0 && (
+                <span key={`shimmer-${pointGainEvent.id}`} className="header-rank-shimmer" aria-hidden="true" />
+              )}
               <Shield size={14} className="header-rank-icon" aria-hidden="true" />
               <span className="header-rank-content">
                 <span className="header-rank-label">{tierLabel}</span>
@@ -145,7 +163,7 @@ export function AppHeader({
                   <span className="header-rank-exp-row" aria-hidden="true">
                     <span className="header-rank-exp-track">
                       <span
-                        className={`header-rank-exp-fill${rankExp.isMax ? " is-max" : ""}`}
+                        className={`header-rank-exp-fill${rankExp.isMax ? " is-max" : ""}${isGainingPoints ? " is-gaining" : ""}`}
                         style={{ width: `${rankExp.pct}%` }}
                       />
                     </span>
@@ -153,6 +171,28 @@ export function AppHeader({
                   </span>
                 )}
               </span>
+              {pointGainEvent && pointGainEvent.delta > 0 && (
+                <span key={`burst-${pointGainEvent.id}`} className="header-rank-burst" aria-hidden="true">
+                  {pointBurstParticles.map((particle, index) => (
+                    <span
+                      key={index}
+                      className="header-rank-burst-dot"
+                      style={{
+                        ["--px" as string]: particle.x,
+                        ["--py" as string]: particle.y,
+                        backgroundColor: particle.color,
+                        animationDelay: particle.delay,
+                      }}
+                    />
+                  ))}
+                </span>
+              )}
+              {pointGainEvent && pointGainEvent.delta > 0 && (
+                <span key={`gain-${pointGainEvent.id}`} className="header-rank-gain-pop" aria-live="polite">
+                  <Sparkles size={11} strokeWidth={2.4} aria-hidden="true" />
+                  <span>+{pointGainEvent.delta.toLocaleString("ko-KR")}P</span>
+                </span>
+              )}
             </button>
           )}
           <AuthControls

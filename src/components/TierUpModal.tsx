@@ -134,7 +134,14 @@ export function TierUpModal({ event, onClose, onOpenRank }: TierUpModalProps) {
                 ? "최고 등급 달성"
                 : `다음 티어: ${event.nextTierLabel}`}
             </span>
-            <strong>{event.totalPoints.toLocaleString("ko-KR")}P</strong>
+            <span className="tier-up-exp-points">
+              {event.earnedPoints && event.earnedPoints > 0 && (
+                <span className="tier-up-earned-pill">
+                  +{event.earnedPoints.toLocaleString("ko-KR")}P
+                </span>
+              )}
+              <strong>{event.totalPoints.toLocaleString("ko-KR")}P</strong>
+            </span>
           </div>
           <div className="tier-up-exp-track" aria-hidden="true">
             <div
