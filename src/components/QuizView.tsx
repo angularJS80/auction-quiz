@@ -808,7 +808,7 @@ export function QuizView({
         ) : (
           <button type="button" className="nav-next-btn" onClick={goToNextDay} disabled={adBusy}>
             {adBusy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
-            <span>{adBusy ? "광고 확인 중..." : `다음 일차 (${nextDay}일)`}</span>
+            <span>{adBusy ? "문제 조회 중..." : `다음 일차 (${nextDay}일)`}</span>
             {!adBusy && <ChevronRight size={16} aria-hidden="true" />}
           </button>
         )}
