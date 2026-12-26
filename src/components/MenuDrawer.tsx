@@ -6,7 +6,9 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
+  HeartHandshake,
   KeyRound,
   LoaderCircle,
   Megaphone,
@@ -34,6 +36,7 @@ import { isAnonymousSession } from "../auth";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { openExternalUrl } from "../utils/externalLink";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
+import { DeveloperInfoModal } from "./DeveloperInfoModal";
 import { WithdrawAccountModal } from "./WithdrawAccountModal";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -160,6 +163,7 @@ export function MenuDrawer({
   onAccountWithdrawn,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
+  const [devInfoOpen, setDevInfoOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -573,6 +577,24 @@ export function MenuDrawer({
               </div>
             </section>
 
+            <section>
+              <h3>제휴 및 개발자 정보</h3>
+              <button
+                type="button"
+                className="drawer-dev-info-btn"
+                onClick={() => setDevInfoOpen(true)}
+              >
+                <span className="drawer-dev-info-icon" aria-hidden="true">
+                  <HeartHandshake size={16} strokeWidth={2.2} />
+                </span>
+                <span className="drawer-dev-info-copy">
+                  <strong>개발 이야기 · 제휴 · 후원</strong>
+                  <span>무료 앱 운영 · bigcen@naver.com</span>
+                </span>
+                <ChevronRight size={15} className="drawer-dev-info-chevron" aria-hidden="true" />
+              </button>
+            </section>
+
             {isAdmin && (
               <section>
                 <h3>관리자 도구</h3>
@@ -775,6 +797,10 @@ export function MenuDrawer({
         </div>,
         document.body,
       )}
+      <DeveloperInfoModal
+        open={devInfoOpen}
+        onClose={() => setDevInfoOpen(false)}
+      />
       {session && (
         <WithdrawAccountModal
           open={withdrawOpen}
