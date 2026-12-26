@@ -18,6 +18,35 @@ const PROVIDER_LABELS: Record<"kakao" | "google" | "github", string> = {
   github: "GitHub",
 };
 
+export function translateAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials") || lower.includes("invalid email or password")) {
+    return "이메일 또는 비밀번호가 올바르지 않습니다.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "이메일 인증이 완료되지 않았습니다. 이메일함을 확인해 주세요.";
+  }
+  if (lower.includes("user not found")) {
+    return "등록되지 않은 이메일입니다.";
+  }
+  if (lower.includes("password should be at least 6 characters")) {
+    return "비밀번호는 6자 이상이어야 합니다.";
+  }
+  if (lower.includes("invalid email")) {
+    return "올바른 이메일 형식이 아닙니다.";
+  }
+  if (lower.includes("rate limit") || lower.includes("over_email_send_rate_limit")) {
+    return "요청 횟수가 초과되었습니다. 잠시 후 다시 시도해 주세요.";
+  }
+  if (lower.includes("already registered") || lower.includes("user already registered")) {
+    return "이미 가입된 이메일입니다.";
+  }
+  if (lower.includes("invalid refresh token") || lower.includes("refresh token not found")) {
+    return "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.";
+  }
+  return message;
+}
+
 type AuthModalMode = "login" | "signup" | "recovery";
 
 type AuthControlsProps = {
@@ -244,7 +273,7 @@ export function AuthControls({
       onNicknameConfirmed?.(value, activeSession.user.id);
       setOpen(false);
     } catch (caught) {
-      setNicknameMessage(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다.");
+      setNicknameMessage(translateAuthError(caught instanceof Error ? caught.message : "닉네임 저장에 실패했습니다."));
       setNicknameMessageKind("err");
     } finally {
       setBusy(false);
@@ -265,7 +294,7 @@ export function AuthControls({
       if (error) throw error;
       setMessage("비밀번호 재설정 이메일을 보냈습니다.");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "재설정 이메일 발송에 실패했습니다.");
+      setMessage(translateAuthError(caught instanceof Error ? caught.message : "재설정 이메일 발송에 실패했습니다."));
     } finally {
       setBusy(false);
     }
@@ -287,7 +316,7 @@ export function AuthControls({
       });
       if (error) throw error;
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "OAuth 로그인에 실패했습니다.");
+      setMessage(translateAuthError(caught instanceof Error ? caught.message : "OAuth 로그인에 실패했습니다."));
       setConnectingProvider(null);
       setBusy(false);
     }
@@ -318,7 +347,7 @@ export function AuthControls({
         setOpen(false);
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
       } catch (caught) {
-        setMessage(caught instanceof Error ? caught.message : "비밀번호 변경에 실패했습니다.");
+        setMessage(translateAuthError(caught instanceof Error ? caught.message : "비밀번호 변경에 실패했습니다."));
       } finally {
         setBusy(false);
       }
@@ -359,7 +388,7 @@ export function AuthControls({
         setMessage("가입 요청이 완료되었습니다. 이메일 확인 후 로그인해 주세요.");
       }
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "인증 요청에 실패했습니다.");
+      setMessage(translateAuthError(caught instanceof Error ? caught.message : "인증 요청에 실패했습니다."));
     } finally {
       setBusy(false);
     }

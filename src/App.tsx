@@ -163,7 +163,7 @@ export default function App() {
       confirmedNicknameUserId !== session?.user.id &&
       !isAnonymousNicknameConfirmed(session),
   );
-  const canAccessQuiz = authReady && hasAccessToken && !needsOnboardingNickname;
+  const canAccessQuiz = authReady;
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
   const isAdmin = isAdminSession(session);
@@ -1191,28 +1191,6 @@ export default function App() {
             />
             <h2 className="auth-gate-title">세션 확인 중...</h2>
             <p className="auth-gate-desc">로그인 상태를 확인한 뒤 다음 단계로 이동합니다.</p>
-          </section>
-        ) : !canAccessQuiz ? (
-          <section className="auth-gate-card">
-            <img
-              className="auth-gate-icon"
-              src="/assets/app/auction-quiz-app-icon.png"
-              alt=""
-              aria-hidden="true"
-            />
-            <h2 className="auth-gate-title">게스트 세션 연결 중</h2>
-            <p className="auth-gate-desc">
-              잠시만 기다려 주세요. 자동으로 시작 준비를 하고 있습니다.
-            </p>
-            <div className="auth-gate-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={openAuthModal}
-              >
-                로그인 / 시작하기
-              </button>
-            </div>
           </section>
         ) : view === "create" ? (
           <CreateQuestionView

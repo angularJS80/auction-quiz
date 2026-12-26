@@ -220,6 +220,39 @@ export function QuizView({
     }
   }
 
+  function handleNextQuestion(bypassValidation = false) {
+    if (!bypassValidation && !isCurrentAnswered) {
+      setFlipped(false);
+      setValidationMsg("보기를 선택한 뒤 다음 문제로 이동해 주세요.");
+      return;
+    }
+    blurActiveElement();
+    setFlipped(false);
+    setValidationMsg("");
+    setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));
+    scrollToTop();
+  }
+
+  function handleSubmitQuiz() {
+    const firstUnansweredIndex = questions.findIndex(
+      (q) => !q.isSubmitted && selectedIndexes[q.id] === undefined,
+    );
+    if (firstUnansweredIndex >= 0) {
+      setFlipped(false);
+      if (firstUnansweredIndex !== safeIndex) {
+        setCurrentIndex(firstUnansweredIndex);
+        setValidationMsg(`${firstUnansweredIndex + 1}번 문제의 보기를 선택한 뒤 제출해 주세요.`);
+        scrollToTop();
+      } else {
+        setValidationMsg("보기를 선택한 뒤 답안을 제출해 주세요.");
+      }
+      return;
+    }
+    setValidationMsg("");
+    onSubmit();
+    scrollToTop();
+  }
+
   function openDayPicker() {
     setDayRangeIndex(Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
     setDayPickerOpen(true);
@@ -593,26 +626,63 @@ export function QuizView({
                 const isChosen = chosenIndex === optionIndex;
                 const isCorrect = question.isSubmitted && correctIndex === optionIndex;
                 const isWrongChoice = question.isSubmitted && isChosen && correctIndex !== optionIndex;
+                const showQuickAction = isChosen && !question.isSubmitted && (!isLast || hasPendingUnsubmitted);
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={`${question.id}-${optionIndex}`}
-                    className={[
-                      "opt-btn",
-                      isChosen && !question.isSubmitted ? "chosen" : "",
-                      isCorrect ? "correct" : "",
-                      isWrongChoice ? "wrong" : "",
-                    ].filter(Boolean).join(" ")}
-                    onClick={() => {
-                      setValidationMsg("");
-                      onSelectOption(question, optionIndex);
-                    }}
-                    disabled={question.isSubmitted}
+                    className={`opt-row${showQuickAction ? " has-quick-next" : ""}`}
                   >
-                    <span className="opt-idx">{optionIndex + 1}</span>
-                    <span className="opt-label" data-glossary-text="true">{option}</span>
-                    {isCorrect && <CheckCircle2 className="opt-ok-icon" size={16} />}
-                  </button>
+                    <button
+                      type="button"
+                      className={[
+                        "opt-btn",
+                        isChosen && !question.isSubmitted ? "chosen" : "",
+                        isCorrect ? "correct" : "",
+                        isWrongChoice ? "wrong" : "",
+                      ].filter(Boolean).join(" ")}
+                      onClick={() => {
+                        setValidationMsg("");
+                        onSelectOption(question, optionIndex);
+                      }}
+                      disabled={question.isSubmitted}
+                    >
+                      <span className="opt-idx">{optionIndex + 1}</span>
+                      <span className="opt-label" data-glossary-text="true">{option}</span>
+                      {isCorrect && <CheckCircle2 className="opt-ok-icon" size={16} />}
+                    </button>
+                    {!question.isSubmitted && (
+                      <div className="opt-quick-next-wrap" aria-hidden={!showQuickAction}>
+                        <button
+                          type="button"
+                          className="opt-quick-next-btn"
+                          tabIndex={showQuickAction ? 0 : -1}
+                          disabled={submitting && isLast}
+                          onClick={() => {
+                            if (!isLast) {
+                              handleNextQuestion(true);
+                            } else {
+                              handleSubmitQuiz();
+                            }
+                          }}
+                          aria-label={!isLast ? "다음 문제로 바로 이동" : "답안 제출"}
+                        >
+                          {!isLast ? (
+                            <>
+                              <span>다음</span>
+                              <ChevronRight size={15} strokeWidth={2.5} aria-hidden="true" />
+                            </>
+                          ) : submitting ? (
+                            <LoaderCircle className="spin" size={15} aria-hidden="true" />
+                          ) : (
+                            <>
+                              <span>제출</span>
+                              <Check size={15} strokeWidth={2.5} aria-hidden="true" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -747,18 +817,7 @@ export function QuizView({
           <button
             type="button"
             className="nav-next-btn"
-            onClick={() => {
-              if (!isCurrentAnswered) {
-                setFlipped(false);
-                setValidationMsg("보기를 선택한 뒤 다음 문제로 이동해 주세요.");
-                return;
-              }
-              blurActiveElement();
-              setFlipped(false);
-              setValidationMsg("");
-              setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1));
-              scrollToTop();
-            }}
+            onClick={() => handleNextQuestion(false)}
           >
             <span>다음 문제</span>
             <ChevronRight size={16} aria-hidden="true" />
@@ -768,25 +827,7 @@ export function QuizView({
             type="button"
             className="nav-next-btn"
             disabled={submitting}
-            onClick={() => {
-              const firstUnansweredIndex = questions.findIndex(
-                (q) => !q.isSubmitted && selectedIndexes[q.id] === undefined,
-              );
-              if (firstUnansweredIndex >= 0) {
-                setFlipped(false);
-                if (firstUnansweredIndex !== safeIndex) {
-                  setCurrentIndex(firstUnansweredIndex);
-                  setValidationMsg(`${firstUnansweredIndex + 1}번 문제의 보기를 선택한 뒤 제출해 주세요.`);
-                  scrollToTop();
-                } else {
-                  setValidationMsg("보기를 선택한 뒤 답안을 제출해 주세요.");
-                }
-                return;
-              }
-              setValidationMsg("");
-              onSubmit();
-              scrollToTop();
-            }}
+            onClick={handleSubmitQuiz}
           >
             {submitting ? <LoaderCircle className="spin" size={16} /> : null}
             <span>답안 제출 ({answeredTotal}/{questions.length})</span>
