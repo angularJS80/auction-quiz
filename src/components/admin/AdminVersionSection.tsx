@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiRequest } from "../../api";
+import { openExternalUrl } from "../../utils/externalLink";
 
 export type AppVersionItem = {
   id?: number;
@@ -299,7 +300,20 @@ export function AdminVersionSection({ accessToken, onMessage }: AdminVersionSect
             <span>최소 지원: v{current.minVersion || current.version}</span>
             {current.appUrl && (
               <span>
-                앱 링크: <a href={current.appUrl} target="_blank" rel="noopener noreferrer">{current.appUrl}</a>
+                앱 링크:{" "}
+                <a
+                  href={current.appUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    if (current.appUrl) {
+                      event.preventDefault();
+                      openExternalUrl(current.appUrl);
+                    }
+                  }}
+                >
+                  {current.appUrl}
+                </a>
               </span>
             )}
             <span>최종 수정: {formatDate(current.updatedAt || current.createdAt)}</span>

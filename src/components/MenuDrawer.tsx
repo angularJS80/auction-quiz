@@ -31,6 +31,8 @@ import {
 import type { QuestionBankMeta } from "../utils/questionBank";
 import { getTodayKstDate } from "../utils/questionBank";
 import { isAnonymousSession } from "../auth";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
+import { openExternalUrl } from "../utils/externalLink";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
@@ -166,6 +168,11 @@ export function MenuDrawer({
   const [globalAdMessage, setGlobalAdMessage] = useState("");
   const [globalAdError, setGlobalAdError] = useState("");
   const globalAdEnabled = adminAdMode ? Boolean(adminAdMode.globalEnabled ?? adminAdMode.enabled) : null;
+
+  useBackAction(80, open, () => {
+    setOpen(false);
+    return true;
+  });
 
   useEffect(() => {
     const saved = localStorage.getItem("auction_365_theme_v1") || "default";
@@ -738,6 +745,10 @@ export function MenuDrawer({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="drawer-legal-link"
+                onClick={(event) => {
+                  event.preventDefault();
+                  openExternalUrl("https://auction-quiz-homes.vercel.app/");
+                }}
               >
                 개인정보처리방침
               </a>

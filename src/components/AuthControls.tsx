@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import { ChevronDown, LoaderCircle, LogIn, RefreshCw, X } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { apiRequest } from "../api";
 import {
   generateRandomGuestNickname,
@@ -368,6 +369,11 @@ export function AuthControls({
   const showNicknameOption = !recoverySet && mode === "login" && (!session || requireNicknameEdit);
   const showOverlay = Boolean(connectingProvider || authSyncing);
   const showModal = open && (!hasFullSession || recoverySet);
+
+  useBackAction(100, showModal, () => {
+    setOpen(false);
+    return true;
+  });
 
   if (hasFullSession && !recoverySet && !showOverlay) {
     return null;

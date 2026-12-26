@@ -38,6 +38,16 @@ import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import { useDayProgress } from "./hooks/useDayProgress";
 import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
 import {
+  isAndroidWebViewContext,
+  useAndroidBackListener,
+  useBackAction,
+} from "./hooks/useAndroidBackHandler";
+import {
+  hasNativeExternalBrowserBridge,
+  isExternalHttpUrl,
+  openExternalUrl,
+} from "./utils/externalLink";
+import {
   normalizePushIntent,
   useAuctionQuizPush,
   type NormalizedPushIntent,
@@ -153,8 +163,77 @@ export default function App() {
   const canAccessQuizRef = useRef(canAccessQuiz);
   canAccessQuizRef.current = canAccessQuiz;
   const executePushIntentRef = useRef<((intent: NormalizedPushIntent) => Promise<void>) | null>(null);
+  const questionsRef = useRef<QuizQuestion[]>([]);
+  const lastRootBackAtRef = useRef(0);
+  const exitHintTimerRef = useRef<number | null>(null);
   const openAuthModal = useCallback(() => {
     setLoginOpenSignal((current) => current + 1);
+  }, []);
+
+  useAndroidBackListener({ historyGuardEnabled: authReady });
+
+  useBackAction(40, canAccessQuiz && view !== "quiz", () => {
+    setView("quiz");
+    return true;
+  });
+
+  useBackAction(10, true, () => {
+    const canExitNative =
+      typeof window !== "undefined" &&
+      (typeof window.AuctionQuizApp?.exitApp === "function" || isAndroidWebViewContext());
+    if (!canExitNative) {
+      return false;
+    }
+    const now = Date.now();
+    if (now - lastRootBackAtRef.current < 2000) {
+      if (exitHintTimerRef.current !== null) {
+        window.clearTimeout(exitHintTimerRef.current);
+        exitHintTimerRef.current = null;
+      }
+      lastRootBackAtRef.current = 0;
+      setNotice("");
+      if (typeof window.AuctionQuizApp?.exitApp === "function") {
+        window.AuctionQuizApp.exitApp();
+        return true;
+      }
+      return false;
+    }
+    lastRootBackAtRef.current = now;
+    setNotice("한 번 더 누르면 앱이 종료됩니다.");
+    if (exitHintTimerRef.current !== null) {
+      window.clearTimeout(exitHintTimerRef.current);
+    }
+    exitHintTimerRef.current = window.setTimeout(() => {
+      exitHintTimerRef.current = null;
+      setNotice((prev) => (prev === "한 번 더 누르면 앱이 종료됩니다." ? "" : prev));
+    }, 2000);
+    return true;
+  });
+
+  useEffect(() => {
+    return () => {
+      if (exitHintTimerRef.current !== null) {
+        window.clearTimeout(exitHintTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (!hasNativeExternalBrowserBridge() && !isAndroidWebViewContext()) return;
+    const handleAnchorClick = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (!isExternalHttpUrl(anchor.href) && anchor.target !== "_blank") return;
+      if (openExternalUrl(anchor.href)) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("click", handleAnchorClick);
+    return () => document.removeEventListener("click", handleAnchorClick);
   }, []);
 
   useEffect(() => {
@@ -363,65 +442,104 @@ export default function App() {
     }
   }
 
+  function syncQuestionCommentPresence(questionId: string, isComment: boolean) {
+    setQuestions((current) =>
+      current.map((item) =>
+        String(item.id) === String(questionId) ? { ...item, isComment } : item,
+      ),
+    );
+    setActiveCommentQuestion((current) =>
+      current && String(current.id) === String(questionId) ? { ...current, isComment } : current,
+    );
+    const matched = questionsRef.current.find((item) => String(item.id) === String(questionId));
+    if (matched) {
+      void upsertLocalQuestions([{ ...matched, isComment }]);
+    }
+  }
+
   async function openComments(
     question: QuizQuestion,
     highlight?: { commentId?: string | number | null; replyId?: string | number | null },
   ) {
-   setActiveCommentQuestion(question);
-   setHighlightCommentId(highlight?.commentId ?? null);
-   setHighlightReplyId(highlight?.replyId ?? null);
-   setCommentsLoading(true);
-   try {
-     const data = await apiRequest<{ comments?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string; replies?: Array<{ id: string | number; content: string; authorName?: string; userKey?: string }> }> }>(
-       `/api/questions/${encodeURIComponent(question.id)}/comments`,
-     );
-     setComments(data.comments ?? []);
-   } catch (caught) {
-     setError(caught instanceof Error ? caught.message : "의견을 불러오지 못했습니다.");
-     setComments([]);
-   } finally {
-     setCommentsLoading(false);
-  }
+    setActiveCommentQuestion(question);
+    setHighlightCommentId(highlight?.commentId ?? null);
+    setHighlightReplyId(highlight?.replyId ?? null);
+    setCommentsLoading(true);
+    try {
+      const data = await apiRequest<{
+        isComment?: boolean;
+        comments?: CommentItem[];
+      }>(
+        `/api/questions/${encodeURIComponent(question.id)}/comments`,
+      );
+      const nextComments = data.comments ?? [];
+      setComments(nextComments);
+      const hasComments =
+        typeof data.isComment === "boolean" ? data.isComment : nextComments.length > 0;
+      if (question.isComment !== hasComments) {
+        syncQuestionCommentPresence(question.id, hasComments);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "의견을 불러오지 못했습니다.");
+      setComments([]);
+    } finally {
+      setCommentsLoading(false);
+    }
   }
 
   async function submitComment(event: React.FormEvent) {
-   event.preventDefault();
-   if (!activeCommentQuestion || !session?.access_token || !commentContent.trim()) return;
-   try {
-     await apiRequest<{ ok?: boolean }>(
-       `/api/questions/${encodeURIComponent(activeCommentQuestion.id)}/comments`,
-       {
-         method: "POST",
-         headers: {
-           "Content-Type": "application/json",
-           Authorization: `Bearer ${session.access_token}`,
-         },
-         body: JSON.stringify({
-           content: commentContent.trim(),
-           authorName: profileNickname || (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "익명",
-           ...(replyParentId !== null ? { parentId: replyParentId } : {}),
-         }),
-       },
-     );
-     setCommentContent("");
-     setReplyParentId(null);
-     await openComments(activeCommentQuestion);
-   } catch (caught) {
-     setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
-   }
+    event.preventDefault();
+    if (!activeCommentQuestion || !session?.access_token || !commentContent.trim()) return;
+    try {
+      const result = await apiRequest<{ ok?: boolean; isComment?: boolean }>(
+        `/api/questions/${encodeURIComponent(activeCommentQuestion.id)}/comments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            content: commentContent.trim(),
+            authorName: profileNickname || (session.user.user_metadata?.nickname as string | undefined) || session.user.email || "익명",
+            ...(replyParentId !== null ? { parentId: replyParentId } : {}),
+          }),
+        },
+      );
+      const nextIsComment = typeof result.isComment === "boolean" ? result.isComment : true;
+      syncQuestionCommentPresence(activeCommentQuestion.id, nextIsComment);
+      setCommentContent("");
+      setReplyParentId(null);
+      await openComments({ ...activeCommentQuestion, isComment: nextIsComment });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
+    }
   }
 
   async function deleteComment(commentId: string | number) {
-   if (!session?.access_token) return;
-   try {
-     await apiRequest<{ ok?: boolean }>(`/api/comments/${encodeURIComponent(String(commentId))}`, {
-       method: "DELETE",
-       headers: { Authorization: `Bearer ${session.access_token}` },
-     });
-     if (activeCommentQuestion) await openComments(activeCommentQuestion);
-   } catch (caught) {
-     setError(caught instanceof Error ? caught.message : "의견 삭제에 실패했습니다.");
-   }
+    if (!session?.access_token) return;
+    try {
+      const result = await apiRequest<{ ok?: boolean; questionId?: string; isComment?: boolean }>(
+        `/api/comments/${encodeURIComponent(String(commentId))}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        },
+      );
+      const targetQuestionId = result.questionId || activeCommentQuestion?.id;
+      if (targetQuestionId && typeof result.isComment === "boolean") {
+        syncQuestionCommentPresence(targetQuestionId, result.isComment);
+      }
+      if (activeCommentQuestion) {
+        const updatedQuestion =
+          typeof result.isComment === "boolean"
+            ? { ...activeCommentQuestion, isComment: result.isComment }
+            : activeCommentQuestion;
+        await openComments(updatedQuestion);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "의견 삭제에 실패했습니다.");
+    }
   }
 
   function clearWrongNotes() {
@@ -455,6 +573,7 @@ export default function App() {
     enabled: canAccessQuiz,
   });
   questionsCountRef.current = questions.length;
+  questionsRef.current = questions;
 
   useEffect(() => {
     if (!canAccessQuiz) return;
@@ -1032,8 +1151,9 @@ export default function App() {
               completedDayCount,
             }}
             onOpenDayPicker={refreshDayProgress}
-            onNextDayAd={() => {
-              ads.showInterstitial("next_day");
+            adBusy={ads.adPending}
+            onNextDayWithAd={(proceed) => {
+              ads.showInterstitialThen("next_day", proceed);
             }}
           />
         )}

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useGlossaryLookup } from "../hooks/useGlossaryLookup";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { detectTermAtPoint, type DetectedTermHit } from "../utils/glossaryHitTest";
 
 type GlossaryLoupeProps = {
@@ -100,6 +101,20 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [closeGlossary, inspectMode, isSheetOpen]);
+
+  useBackAction(100, isSheetOpen || inspectMode, () => {
+    if (isSheetOpen) {
+      closeGlossary();
+      setPinnedRects([]);
+      setPinnedRange(null);
+      return true;
+    }
+    if (inspectMode) {
+      setInspectMode(false);
+      return true;
+    }
+    return false;
+  });
 
   useEffect(() => {
     if (pinnedRects.length === 0 && !pinnedRange) return;

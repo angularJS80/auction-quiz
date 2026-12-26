@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { QuizQuestion } from "../types";
 import { apiRequest, type DayProgressItem } from "../api";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
 
 const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
@@ -60,7 +61,8 @@ type QuizViewProps = {
     completedDayCount: number;
   };
   onOpenDayPicker?: () => void;
-  onNextDayAd?: () => void;
+  adBusy?: boolean;
+  onNextDayWithAd?: (proceed: () => void) => void;
 };
 
 export function QuizView({
@@ -89,7 +91,8 @@ export function QuizView({
   focusQuestionSignal = 0,
   dayProgress,
   onOpenDayPicker,
-  onNextDayAd,
+  adBusy = false,
+  onNextDayWithAd,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -127,6 +130,16 @@ export function QuizView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dayPickerOpen]);
+
+  useBackAction(90, dayPickerOpen && category === "essential", () => {
+    setDayPickerOpen(false);
+    return true;
+  });
+
+  useBackAction(60, flipped && Boolean(questions.length), () => {
+    setFlipped(false);
+    return true;
+  });
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];
@@ -192,12 +205,19 @@ export function QuizView({
   }
 
   function goToNextDay() {
+    if (adBusy) return;
     blurActiveElement();
-    onNextDayAd?.();
-    setFlipped(false);
-    setCurrentIndex(0);
-    onDayChange(nextDay);
-    scrollToTop();
+    const proceed = () => {
+      setFlipped(false);
+      setCurrentIndex(0);
+      onDayChange(nextDay);
+      scrollToTop();
+    };
+    if (onNextDayWithAd) {
+      onNextDayWithAd(proceed);
+    } else {
+      proceed();
+    }
   }
 
   function openDayPicker() {
@@ -400,8 +420,9 @@ export function QuizView({
               <span>첫 누구나 문제 등록하기</span>
             </button>
           ) : (
-            <button type="button" className="btn-primary" onClick={goToNextDay}>
-              다음 일차 ({nextDay}일) →
+            <button type="button" className="btn-primary" onClick={goToNextDay} disabled={adBusy}>
+              {adBusy ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : null}
+              <span>{adBusy ? "광고 확인 중..." : `다음 일차 (${nextDay}일) →`}</span>
             </button>
           )}
         </section>
@@ -438,29 +459,23 @@ export function QuizView({
     question.level ? `난이도 ${question.level}` : "",
   ].filter(Boolean);
 
+  const submittedRate = submittedQuestions.length > 0
+    ? Math.round((correctCount / submittedQuestions.length) * 100)
+    : 0;
+
   return (
     <div className="quiz-stack">
       {hasSubmitted && (
         <section className="grade-summary-card" aria-label="채점 요약">
           <div className="grade-summary-top">
             <strong className="grade-summary-title">
-              채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>
+              채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>{" "}
+              <span className="grade-summary-rate">({submittedRate}%)</span>
             </strong>
-            <button type="button" className="wrong-summary-btn" onClick={onOpenWrongNotes}>
-              <FileText size={13} aria-hidden="true" />
-              <span>오답노트</span>
-              {wrongAddedCount > 0 && (
-                <span className="wrong-added-badge" aria-label={`오답 ${wrongAddedCount}개 추가`}>
-                  +{wrongAddedCount}
-                </span>
-              )}
-            </button>
+            <span className="grade-summary-hint">
+              {wrongSubmittedCount > 0 ? "번호 클릭 시 해설" : "모든 문항 정답"}
+            </span>
           </div>
-          <p className="grade-summary-sub">
-            {wrongSubmittedCount > 0
-              ? "번호를 눌러 해설을 확인해 보세요."
-              : "모든 문항을 정확히 맞혔습니다! 번호를 눌러 해설을 확인해 보세요."}
-          </p>
           <div className="grade-chip-row">
             {questions.map((q, idx) => {
               const isCurrent = idx === safeIndex;
@@ -532,12 +547,18 @@ export function QuizView({
               </button>
               <button
                 type="button"
-                className="meta-action-btn"
+                className={`meta-action-btn comment-btn${question.isComment ? " has-comments" : ""}`}
                 onClick={() => onOpenComments(question)}
-                title="의견 보기"
+                title={question.isComment ? "의견 있음 · 보기" : "의견 보기"}
+                aria-label={question.isComment ? "의견 있음, 의견 보기" : "의견 보기"}
               >
-                <MessageSquare size={13} aria-hidden="true" />
+                <MessageSquare
+                  size={13}
+                  fill={question.isComment ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
                 <span>의견</span>
+                {question.isComment && <span className="comment-presence-dot" aria-hidden="true" />}
               </button>
             </div>
 
@@ -611,12 +632,11 @@ export function QuizView({
                     <span>정답: {correctIndex + 1}번</span>
                   )}
                 </div>
-                {typeof correctIndex === "number" && (
-                  <p className="answer-review-text" data-glossary-text="true">{question.options[correctIndex]}</p>
-                )}
-                {question.explain && (
+                {question.explain ? (
                   <p className="answer-review-explain" data-glossary-text="true">{question.explain}</p>
-                )}
+                ) : typeof correctIndex === "number" ? (
+                  <p className="answer-review-text" data-glossary-text="true">{question.options[correctIndex]}</p>
+                ) : null}
               </div>
             )}
           </article>
@@ -786,9 +806,10 @@ export function QuizView({
             <span>{questions.length > 1 ? "처음으로" : "채점 완료"}</span>
           </button>
         ) : (
-          <button type="button" className="nav-next-btn" onClick={goToNextDay}>
-            <span>다음 일차 ({nextDay}일)</span>
-            <ChevronRight size={16} aria-hidden="true" />
+          <button type="button" className="nav-next-btn" onClick={goToNextDay} disabled={adBusy}>
+            {adBusy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
+            <span>{adBusy ? "광고 확인 중..." : `다음 일차 (${nextDay}일)`}</span>
+            {!adBusy && <ChevronRight size={16} aria-hidden="true" />}
           </button>
         )}
       </footer>

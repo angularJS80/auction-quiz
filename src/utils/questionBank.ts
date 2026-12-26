@@ -6,6 +6,8 @@ const IDB_VERSION = 1;
 const IDB_STORE = "questions";
 const META_STORAGE_KEY = "auction_quiz_bank_meta_v1";
 
+const CURRENT_SCHEMA_VERSION = 2;
+
 export type QuestionBankMeta = {
   lastSyncDate: string; // YYYY-MM-DD (KST)
   lastSyncedAt: string; // ISO string
@@ -16,6 +18,7 @@ export type QuestionBankMeta = {
   metaEtag?: string | null;
   total: number;
   dataSource?: string;
+  schemaVersion?: number;
 };
 
 export type QuestionBankSyncStatus = "unchanged" | "incremental" | "full";
@@ -105,6 +108,7 @@ export function getBankMeta(): QuestionBankMeta | null {
       metaEtag: typeof parsed.metaEtag === "string" ? parsed.metaEtag : null,
       total: Number(parsed.total) || 0,
       dataSource: typeof parsed.dataSource === "string" ? parsed.dataSource : undefined,
+      schemaVersion: typeof parsed.schemaVersion === "number" ? parsed.schemaVersion : 1,
     };
   } catch {
     return null;
@@ -113,7 +117,10 @@ export function getBankMeta(): QuestionBankMeta | null {
 
 function saveBankMeta(meta: QuestionBankMeta): void {
   try {
-    localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+    localStorage.setItem(META_STORAGE_KEY, JSON.stringify({
+      ...meta,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    }));
   } catch {
     // Ignore storage errors; IndexedDB remains usable.
   }
@@ -121,6 +128,7 @@ function saveBankMeta(meta: QuestionBankMeta): void {
 
 export function needsDailySync(meta: QuestionBankMeta | null): boolean {
   if (!meta) return true;
+  if (meta.schemaVersion !== CURRENT_SCHEMA_VERSION) return true;
   if (meta.total <= 0) return true;
   return meta.lastSyncDate !== getTodayKstDate();
 }
@@ -139,6 +147,8 @@ function stripUserSubmissionFields(question: QuizQuestion): QuizQuestion {
     answer: question.answer,
     explain: question.explain,
     studyInfo: question.studyInfo,
+    ...(typeof question.favoriteCount === "number" ? { favoriteCount: question.favoriteCount } : {}),
+    ...(typeof question.isComment === "boolean" ? { isComment: question.isComment } : {}),
   };
 }
 
@@ -378,17 +388,18 @@ export async function syncQuestionBank(options?: {
 
   const promise = (async (): Promise<QuestionBankSyncResult> => {
     const prevMeta = getBankMeta();
+    const needsSchemaMigration = prevMeta?.schemaVersion !== CURRENT_SCHEMA_VERSION;
     const localCount = await getLocalQuestionCount();
     const todayKst = getTodayKstDate();
     const nowIso = new Date().toISOString();
 
-    let nextMetaEtag = prevMeta?.metaEtag ?? null;
+    let nextMetaEtag = needsSchemaMigration ? null : (prevMeta?.metaEtag ?? null);
     let metaQuestionsUpdatedAt: string | null = null;
     let metaGlossaryUpdatedAt: string | null = prevMeta?.glossaryServerUpdatedAt ?? null;
     let metaVersion: string | null = null;
 
     // 1) Lightweight public meta check (avoids downloading full bundle when unchanged)
-    if (localCount > 0 && prevMeta?.serverUpdatedAt) {
+    if (!needsSchemaMigration && localCount > 0 && prevMeta?.serverUpdatedAt) {
       try {
         const metaRes = await fetchPublicCacheMeta(prevMeta.metaEtag);
         if (metaRes.notModified) {
@@ -458,7 +469,7 @@ export async function syncQuestionBank(options?: {
     }
 
     // 2) Incremental delta sync via /api/questions/bundle?sinceUpdatedAt=...
-    if (localCount > 0 && prevMeta?.serverUpdatedAt) {
+    if (!needsSchemaMigration && localCount > 0 && prevMeta?.serverUpdatedAt) {
       const params = new URLSearchParams({ sinceUpdatedAt: prevMeta.serverUpdatedAt });
       const response = await fetch(`${API_BASE}/api/questions/bundle?${params.toString()}`);
       if (response.status === 304) {
@@ -559,7 +570,7 @@ export async function syncQuestionBank(options?: {
 
     // 3) Full slim bundle sync via /api/questions/bundle with ETag / If-None-Match (304)
     const headers: HeadersInit = {};
-    if (localCount > 0 && prevMeta?.etag) {
+    if (!needsSchemaMigration && localCount > 0 && prevMeta?.etag) {
       headers["If-None-Match"] = prevMeta.etag;
     }
     const response = await fetch(`${API_BASE}/api/questions/bundle`, { headers });

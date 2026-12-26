@@ -11,6 +11,8 @@ export type QuizQuestion = {
   answer?: number;
   explain?: string;
   studyInfo?: string;
+  favoriteCount?: number;
+  isComment?: boolean;
   isSubmitted?: boolean;
   selectedOption?: string;
   selectedOptionIndex?: number | null;

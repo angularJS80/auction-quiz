@@ -112,13 +112,6 @@ export function useSubmitAnswers({
         throw new Error(data.error || "답안 제출에 실패했습니다.");
       }
 
-      const answeredCount = Number(data.answeredCount ?? answers.length);
-      const correctCount = Number(data.correctCount ?? answers.filter((answer) => {
-        const question = questions.find((item) => item.id === answer.questionId);
-        return question && answer.selectedIndex === question.answer;
-      }).length);
-      const scoreRate = Number(data.scoreRate ?? (answeredCount > 0 ? Math.round(correctCount / answeredCount * 100) : 0));
-      onNotice(`채점 결과 ${correctCount} / ${answeredCount} (${scoreRate}%)`);
       if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
 
@@ -186,6 +179,7 @@ export function useSubmitAnswers({
                   answer: resolvedAnswer,
                   explain: reloaded.explain ?? question.explain,
                   studyInfo: reloaded.studyInfo ?? question.studyInfo,
+                  isComment: typeof reloaded.isComment === "boolean" ? reloaded.isComment : question.isComment,
                 }
                 : question;
               if (!answer || typeof answer.selectedIndex !== "number") {

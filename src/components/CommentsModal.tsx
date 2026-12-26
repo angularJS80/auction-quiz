@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { QuizQuestion } from "../types";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 export type CommentItem = {
   id: string | number;
@@ -51,6 +52,7 @@ export function CommentsModal({
 }: CommentsModalProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | number | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  useBackAction(90, true, onClose);
 
   useEffect(() => {
     if (loading || !comments.length) return;
@@ -100,7 +102,10 @@ export function CommentsModal({
     >
       <section ref={panelRef} className="comments-panel modal-card-react" role="dialog" aria-modal="true" aria-label="의견">
         <div className="comments-heading">
-          <h2>의견 · #{question.no}</h2>
+          <h2>
+            의견 · #{question.no}
+            {!loading && comments.length > 0 ? ` (${comments.length})` : ""}
+          </h2>
           <button type="button" className="auth-button" onClick={onClose}>닫기</button>
         </div>
         {loading ? (

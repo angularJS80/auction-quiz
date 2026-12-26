@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, X } from "lucide-react";
+import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 export type WrongNoteItem = {
   day: number | string;
@@ -25,6 +26,7 @@ export function WrongNotesModal({
   onClose,
 }: WrongNotesModalProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  useBackAction(90, true, onClose);
 
   return createPortal(
     <div
@@ -91,11 +93,13 @@ export function WrongNotesModal({
                       <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
                       {note.q}
                     </p>
-                    {note.picked && (
+                    {note.picked && note.picked.trim() !== note.ans.trim() && (
                       <p className="wrong-item-picked">내 선택: {note.picked}</p>
                     )}
                     <p className="wrong-item-ans">정답: {note.ans}</p>
-                    {note.ex && <p className="wrong-note-explain">{note.ex}</p>}
+                    {note.ex && note.ex.trim() !== note.ans.trim() && (
+                      <p className="wrong-note-explain">{note.ex}</p>
+                    )}
                   </article>
                 );
               })

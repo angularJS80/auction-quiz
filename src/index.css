@@ -416,7 +416,7 @@ html.android-wv {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 14px;
+  padding: 11px 13px;
   box-shadow: var(--card-shadow);
 }
 
@@ -425,38 +425,29 @@ html.android-wv {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 8px;
 }
 
 .grade-summary-title {
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   color: var(--text-strong);
+}
+
+.grade-summary-rate {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.grade-summary-hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .accent-num {
   color: var(--primary);
   font-variant-numeric: tabular-nums;
-}
-
-.wrong-summary-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  background: var(--surface-elevated);
-  color: var(--text-strong);
-  font-size: 0.74rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.grade-summary-sub {
-  margin: 8px 0 12px;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--muted);
 }
 
 .grade-chip-row {
@@ -908,6 +899,20 @@ html.android-wv {
   background: var(--fav-active-bg);
   border-color: rgba(245, 158, 11, 0.45);
   color: var(--fav-active-text);
+}
+
+.meta-action-btn.comment-btn.has-comments {
+  background: var(--ok-bg);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--ok-text);
+}
+
+.comment-presence-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
 }
 
 /* Progress Bar & Meta Lines */

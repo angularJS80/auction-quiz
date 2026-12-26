@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdModeResponse, AdTypeKey } from "../api";
 
 export type AuctionQuizAdType = "interstitial" | "rewarded";
@@ -22,6 +22,43 @@ declare global {
 }
 
 export const AUCTION_QUIZ_AD_EVENT = "auction-quiz-ad-event";
+
+const TERMINAL_AD_STATUSES = new Set([
+  "closed",
+  "close",
+  "dismissed",
+  "dismiss",
+  "completed",
+  "complete",
+  "finished",
+  "finish",
+  "failed",
+  "fail",
+  "error",
+  "load_failed",
+  "show_failed",
+  "not_ready",
+  "unavailable",
+  "skipped",
+  "skip",
+  "disabled",
+  "timeout",
+  "cancelled",
+  "canceled",
+]);
+
+const ACTIVE_SHOWN_STATUSES = new Set([
+  "shown",
+  "show",
+  "opened",
+  "open",
+  "displayed",
+  "impression",
+  "clicked",
+]);
+
+const LOAD_TIMEOUT_MS = 10000;
+const SHOWN_TIMEOUT_MS = 60000;
 
 /**
  * Returns true only when both the admin global switch and the individual user switch are ON.
@@ -58,8 +95,8 @@ export function isAndroidAdsAvailable(): boolean {
 }
 
 export function showInterstitialAd(
-    placement: string,
-    adMode?: AdModeResponse | null,
+  placement: string,
+  adMode?: AdModeResponse | null,
 ): boolean {
   if (adMode !== undefined && !isAdTypeAllowed(adMode, "interstitial")) {
     return false;
@@ -86,10 +123,17 @@ export function showRewardedAd(
     return false;
   }
   if (typeof window === "undefined") return false;
-  const fn = window.AuctionQuizAds?.showRewarded;
-  if (typeof fn !== "function") return false;
-  fn(placement);
-  return true;
+  const bridge = window.AuctionQuizAds;
+  if (!bridge || typeof bridge.showRewarded !== "function") {
+    return false;
+  }
+  try {
+    bridge.showRewarded(placement);
+    return true;
+  } catch (error) {
+    console.warn("[AuctionQuizAds] showRewarded failed:", error);
+    return false;
+  }
 }
 
 function normalizeAdEventDetail(raw: unknown): AuctionQuizAdEventDetail | null {
@@ -105,31 +149,119 @@ function normalizeAdEventDetail(raw: unknown): AuctionQuizAdEventDetail | null {
   };
 }
 
+type PendingAdCallback = {
+  type: AuctionQuizAdType;
+  placement: string;
+  onComplete: () => void;
+  timerId: number;
+};
+
 export function useAuctionQuizAds(
   onEvent?: (detail: AuctionQuizAdEventDetail) => void,
   adMode?: AdModeResponse | null,
 ) {
+  const [adPending, setAdPending] = useState(false);
+  const pendingRef = useRef<PendingAdCallback | null>(null);
+  const onEventRef = useRef(onEvent);
+  onEventRef.current = onEvent;
+  const adModeRef = useRef(adMode);
+  adModeRef.current = adMode;
+
+  const completePendingAd = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timerId);
+    pendingRef.current = null;
+    setAdPending(false);
+    pending.onComplete();
+  }, []);
+
   useEffect(() => {
-    if (!onEvent || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
 
     const handleAdEvent = (event: Event) => {
       const detail = normalizeAdEventDetail((event as CustomEvent<unknown>).detail);
-      if (detail) onEvent(detail);
+      if (!detail) return;
+      onEventRef.current?.(detail);
+
+      const pending = pendingRef.current;
+      if (!pending) return;
+      if (detail.type !== pending.type) return;
+      if (detail.placement && pending.placement && detail.placement !== pending.placement) {
+        return;
+      }
+
+      const normalizedStatus = detail.status.trim().toLowerCase();
+      if (TERMINAL_AD_STATUSES.has(normalizedStatus) || Boolean(detail.error)) {
+        completePendingAd();
+        return;
+      }
+
+      if (ACTIVE_SHOWN_STATUSES.has(normalizedStatus)) {
+        window.clearTimeout(pending.timerId);
+        pending.timerId = window.setTimeout(() => {
+          completePendingAd();
+        }, SHOWN_TIMEOUT_MS);
+      }
     };
 
     window.addEventListener(AUCTION_QUIZ_AD_EVENT, handleAdEvent);
     return () => {
       window.removeEventListener(AUCTION_QUIZ_AD_EVENT, handleAdEvent);
+      if (pendingRef.current) {
+        window.clearTimeout(pendingRef.current.timerId);
+        pendingRef.current = null;
+      }
     };
-  }, [onEvent]);
+  }, [completePendingAd]);
+
+  const runAdThen = useCallback(
+    (type: AuctionQuizAdType, placement: string, onAfterAd: () => void): boolean => {
+      if (pendingRef.current) {
+        return true;
+      }
+
+      const timerId = window.setTimeout(() => {
+        completePendingAd();
+      }, LOAD_TIMEOUT_MS);
+
+      pendingRef.current = {
+        type,
+        placement,
+        onComplete: onAfterAd,
+        timerId,
+      };
+      setAdPending(true);
+
+      const triggered = type === "interstitial"
+        ? showInterstitialAd(placement, adModeRef.current)
+        : showRewardedAd(placement, adModeRef.current);
+
+      if (!triggered) {
+        window.clearTimeout(timerId);
+        pendingRef.current = null;
+        setAdPending(false);
+        onAfterAd();
+        return false;
+      }
+
+      return true;
+    },
+    [completePendingAd],
+  );
 
   return {
     available: isAndroidAdsAvailable(),
+    adPending,
     adminEnabled: Boolean(adMode?.globalEnabled ?? adMode?.enabled),
     userEnabled: Boolean(adMode?.userAdModeEnabled),
     effectiveEnabled: isUserAdEnabled(adMode),
     isTypeAllowed: (type: AdTypeKey) => isAdTypeAllowed(adMode, type),
     showInterstitial: (placement: string) => showInterstitialAd(placement, adMode),
     showRewarded: (placement: string) => showRewardedAd(placement, adMode),
+    showInterstitialThen: (placement: string, onAfterAd: () => void) =>
+      runAdThen("interstitial", placement, onAfterAd),
+    showRewardedThen: (placement: string, onAfterAd: () => void) =>
+      runAdThen("rewarded", placement, onAfterAd),
   };
 }
