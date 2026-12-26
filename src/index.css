@@ -1644,6 +1644,34 @@ html.android-wv {
   background: var(--surface);
   font-size: 0.84rem;
   line-height: 1.48;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wrong-notes-panel article.wrong-item.is-selected {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}
+
+.wrong-item-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.wrong-select-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.wrong-select-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
 }
 
 .wrong-delete-btn {

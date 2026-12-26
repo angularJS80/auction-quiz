@@ -1,91 +1,207 @@
 # auction-quiz
-일일 주택 경매 권리분석 퀴즈 프론트엔드
+
+일일 주택 경매 권리분석 퀴즈 프론트엔드 (React + Vite SPA)
 
 ## 프런트엔드 진입점
 
-- `/index.html`: 기존 바닐라 JavaScript 앱의 기본 진입점입니다.
-- `/react.html`: 점진 이전을 위한 별도 React 프리뷰 진입점입니다.
-- `npm run dev`: 바닐라 기본 앱 개발 서버를 실행합니다.
-- `npm run dev:react`: React 프리뷰를 별도 포트로 실행합니다.
-- `npm run build:pages`: 바닐라 기본 앱과 React 프리뷰를 모두 빌드합니다.
-
-기본 `/` 경로는 기존 바닐라 디자인을 유지하며, React 프리뷰는 `/react.html`로 직접 접근합니다.
-React 프리뷰는 바닐라 앱과 공용 테마 및 분할 CSS(`public/styles/theme.css`, `layout.css`, `components.css`)를 사용합니다.
-React 소스는 `src/App.tsx`, `src/components`, `src/api.ts`, `src/types.ts`로 나뉘어 점진 이전 중입니다.
+- `/index.html`: React + Vite SPA 진입점 (`/src/main.tsx` → `src/App.tsx`).
+- `npm run dev`: Vite 개발 서버를 실행합니다 (`http://localhost:3000`).
+- `npm run build` (`npm run build:pages`): 프로덕션 번들을 빌드합니다.
+- `npm run lint`: TypeScript 타입 검증(`tsc --noEmit`)을 실행합니다.
 
 ## 사용자 인증 (`Supabase Auth`)
 
-- **Project URL**: `https://glbthfxfitadxwimmdat.supabase.co`
-- 이메일·비밀번호 기반 **로그인 / 회원가입 / 비밀번호 재설정 / 로그아웃**을 지원하며, 로그인 상태에서는 `userKey`(`sb_<user_id>`)로 퀴즈 답안 제출 및 누구나 문제 등록이 연결됩니다.
-- Supabase 프로젝트에서 이메일 인증(`Confirm email`)이 켜져 있는 경우, 가입 후 메일함의 인증 링크를 클릭하면 로그인할 수 있습니다. (배포 도메인 및 미리보기 URL을 Supabase Dashboard → Authentication → URL Configuration의 Redirect URLs에 등록해 두면 인증 후 해당 페이지로 바로 돌아옵니다.)
+- **Project URL**: `https://wxrqseanitmsdgbcdwxj.supabase.co`
+- **카카오 · Google · GitHub OAuth**, **이메일·비밀번호**, **익명 게스트 + 닉네임 바로 시작**을 지원합니다.
+- 최초 진입 시 익명 게스트 세션이 자동 발급되며, 이후 정식 계정으로 로그인·전환할 경우 `POST /api/account/merge-guest`를 통해 풀이·관심·의견·랭킹·일차 진행도·닉네임이 병합됩니다.
 
-## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.49.0)
+---
 
-프론트엔드 작업 시 아래 공식 API 문서 및 명세서를 기준으로 연동 상태를 확인합니다.
+## Android WebView 앱 개발자 연동 가이드
+
+웹뷰가 사용자에게 노출되기 전까지 앱 네이티브 로딩(스플래시) 화면을 유지하고, 광고·뒤로가기·외부 브라우저·푸시 알림을 연동하기 위한 표준 인터페이스입니다.
+
+### 1. 웹뷰 로딩 완료 시그널 (`onWebAppReady` / `auction-quiz-web-ready`)
+
+웹 앱은 인증 세션 확인(`authReady && !anonIssuing`)과 초기 화면 렌더링(로그인 모달 또는 초기 퀴즈 문항 로드 완료 + 2프레임 페인트)이 끝난 시점에 **1회** 완료 신호를 전달합니다. (네트워크 지연 등으로 6초 이상 걸릴 경우 `stage: "timeout"` 안전 폴백이 자동 발송됩니다.)
+
+#### 권장 구현 방식 (`WebView`는 `INVISIBLE`로 시작)
+
+> **주의**: 초기 로딩 중 `WebView.visibility`는 `View.GONE`이 아니라 **`View.INVISIBLE`** 로 두어야 브라우저 레이아웃과 `requestAnimationFrame`이 정상 동작하여 `onWebAppReady`가 즉시 호출됩니다.
+
+1. **JavaScript Bridge 메서드 (권장)**: `window.AuctionQuizApp.onWebAppReady(payloadJson)`
+   - 호환 별칭: `onWebReady(payloadJson)`, `hideLoading()` (`onWebAppReady` 미구현 시 폴백 호출)
+2. **DOM CustomEvent**: `window`에 `"auction-quiz-web-ready"` 이벤트 발행 (`event.detail`에 동일 payload 포함)
+3. **상태 조회용 전역 객체/함수**:
+   - `window.__AUCTION_QUIZ_WEB_READY__` (완료 전 `undefined`, 완료 후 payload 객체)
+   - `window.isAuctionQuizWebReady(): boolean`
+
+#### 전달 Payload JSON 스펙
+
+```json
+{
+  "ready": true,
+  "stage": "quiz_ready",
+  "view": "quiz",
+  "authenticated": true,
+  "questionCount": 5,
+  "forced": false,
+  "timestamp": "2026-12-25T22:25:00.000Z"
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `ready` | `boolean` | 항상 `true` |
+| `stage` | `"quiz_ready" \| "auth_required" \| "timeout"` | `quiz_ready`: 퀴즈 화면 페인트 완료<br>`auth_required`: 로그인/닉네임 입력 화면 페인트 완료<br>`timeout`: 6초 안전 타임아웃 도달 |
+| `view` | `string` | 현재 활성 뷰 (`"quiz"`, `"login"` 등) |
+| `authenticated` | `boolean` | 퀴즈 접근 가능 세션 준비 여부 |
+| `questionCount` | `number` | 초기 로드된 문항 수 |
+| `forced` | `boolean` | 타임아웃 강제 완료 여부 (`false` 정상 / `true` 타임아웃) |
+| `timestamp` | `string` | ISO-8601 시각 |
+
+#### Android (Kotlin) 연동 예시
+
+```kotlin
+// 레이아웃: FrameLayout 안에 WebView(visibility = View.INVISIBLE)와 네이티브 LoadingOverlay(visibility = View.VISIBLE) 배치
+
+class AuctionQuizAppBridge(
+    private val onReadyOnMain: (payloadJson: String) -> Unit,
+    private val onExitApp: () -> Unit,
+    private val onOpenExternalUrl: (url: String) -> Unit,
+) {
+    @JavascriptInterface
+    fun onWebAppReady(payloadJson: String) {
+        Handler(Looper.getMainLooper()).post {
+            onReadyOnMain(payloadJson)
+        }
+    }
+
+    @JavascriptInterface
+    fun exitApp() {
+        Handler(Looper.getMainLooper()).post { onExitApp() }
+    }
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        Handler(Looper.getMainLooper()).post { onOpenExternalUrl(url) }
+    }
+}
+
+// Activity / Fragment 초기화 시 안전 타임아웃(예: 8~10초)도 함께 두는 것을 권장합니다.
+private fun revealWebView() {
+    if (webView.visibility == View.VISIBLE) return
+    webView.visibility = View.VISIBLE
+    nativeLoadingOverlay.animate()
+        .alpha(0f)
+        .setDuration(180)
+        .withEndAction { nativeLoadingOverlay.visibility = View.GONE }
+        .start()
+}
+```
+
+> WebView 설정 시 `webView.addJavascriptInterface(bridge, "AuctionQuizApp")`를 `loadUrl(...)` 호출 **전**에 등록해 주세요.
+
+---
+
+### 2. 광고 브리지 (`window.AuctionQuizAds` & `auction-quiz-ad-event`)
+
+관리자 전체 광고(`globalEnabled`)와 사용자 개인 광고(`userAdModeEnabled`)가 모두 `ON`이고 해당 광고 유형(`adTypes.interstitial`)이 허용된 경우, `다음 일차` 버튼 클릭 시 화면을 즉시 전환하지 않고 전면 광고 종료 이벤트를 기다린 뒤 일차를 전환합니다.
+
+- **앱 브리지 객체 (`window.AuctionQuizAds`)**:
+  - `showInterstitial(placement: String)` (현재 사용 placement: `"next_day"`)
+  - `showRewarded(placement: String)`
+- **네이티브 → 웹 결과 이벤트 (`auction-quiz-ad-event`)**:
+
+```kotlin
+val script = """
+  window.dispatchEvent(new CustomEvent('auction-quiz-ad-event', {
+    detail: {
+      type: 'interstitial', // 'interstitial' | 'rewarded'
+      placement: '$placement',
+      status: '$status',    // 아래 상태값 참고
+      error: ${if (error == null) "null" else "'$error'"}
+    }
+  }));
+""".trimIndent()
+webView.evaluateJavascript(script, null)
+```
+
+- **진행 상태(`status`)**: `"loading"`, `"loaded"`, `"shown"`, `"opened"`, `"impression"`, `"clicked"` (대기 유지, 전환 안 함)
+- **종료 상태(`status`)**: `"closed"`, `"dismissed"`, `"completed"`, `"finished"`, `"failed"`, `"error"`, `"load_failed"`, `"show_failed"`, `"not_ready"`, `"unavailable"`, `"skipped"`, `"disabled"`, `"timeout"` 또는 `error != null` → **이 시점에 다음 일차 화면으로 전환 실행**
+
+---
+
+### 3. 안드로이드 뒤로가기 이벤트 (`onAndroidBackPressed` / `auction-quiz-back`)
+
+웹 내부 모달·드로어·학습 카드 뒤집기·서브 화면 상태를 우선 닫고, 최상위 화면에서 2초 내 2회 연속 뒤로가기 시 앱 종료를 호출합니다.
+
+- **지원 호출 방식 (중 택 1)**:
+  1. JS 함수 직접 호출 (반환값 `true`: 웹에서 소비함 / `false`: 앱 기본 처리):
+     - `window.onAndroidBackPressed()`
+     - `window.AuctionQuizBackHandler.onBackPressed()`
+  2. Window CustomEvent: `"auction-quiz-back"` (또는 `"backbutton"`, `"android-back"`, `"hardwareBackPress"`)
+  3. Android WebView `goBack()` (`popstate` 히스토리 가드 내장)
+- **앱 종료 브리지**: `window.AuctionQuizApp.exitApp()` (2회 연속 뒤로가기 확인 시 호출)
+
+```kotlin
+// Activity onBackPressed / OnBackPressedCallback 예시
+webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackPressed()") { result ->
+    if (result != "true") {
+        // 웹에서 처리할 항목이 없고 exitApp도 호출되지 않은 경우 기본 종료 처리
+    }
+}
+```
+
+---
+
+### 4. 외부 브라우저 이동 (`openExternalUrl` / `target="_blank"`)
+
+- 개인정보처리방침·앱 다운로드 URL 등 모든 외부 링크는 `target="_blank" rel="noopener noreferrer"` 및 외부 브라우저 열기 헬퍼를 통해 호출됩니다.
+- `window.AuctionQuizApp.openExternalUrl(url: String)`(또는 `openExternalBrowser`, `openBrowser`)가 등록되어 있으면 네이티브 브리지를 우선 호출하며, 미등록 시 `window.open(url, "_blank", "noopener,noreferrer")`로 열립니다.
+- WebView `WebViewClient.shouldOverrideUrlLoading` 및 `WebChromeClient.onCreateWindow`에서도 외부 도메인은 `Intent(Intent.ACTION_VIEW, uri)`로 외부 브라우저를 열어주시기 바랍니다.
+
+---
+
+### 5. FCM 푸시 · 기기 브리지 (`window.AuctionQuizApp`)
+
+- **브리지 메서드**: `getDeviceId()`, `getDeviceInfo()`, `getFcmToken()`, `hasNotificationPermission()`, `requestNotificationPermission()`, `subscribeTopic(topic)`, `unsubscribeTopic(topic)`, `openNotificationSettings()`
+- **네이티브 → 웹 이벤트**:
+  - `"auction-quiz-device-ready"`: 기기 정보 준비 완료 (`detail`: `device` 객체 또는 `AndroidDeviceInfo`)
+  - `"auction-quiz-fcm-token"`: `{ fcmToken, device }`
+  - `"auction-quiz-permission-changed"`: `{ granted, device }`
+  - `"auction-quiz-topic-changed"`: `{ action: "subscribe" | "unsubscribe", topic, success, error }`
+  - `"auction-quiz-push-received"`: `{ id, title, body, data, targetUrl, source: "received" | "notification_tap" }`
+
+---
+
+## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.60.0)
+
+프론트엔드 및 Android 클라이언트 작업 시 아래 공식 API 문서 및 OpenAPI 명세서를 기준으로 연동합니다.
 
 - **API Base URL**: `https://auction-quiz-api.unbone80.workers.dev`
-- **OpenAPI 3.1 명세서 (최신 JSON)**: `https://auction-quiz-api.unbone80.workers.dev/api/openapi.json` (`/openapi.json`은 캐시될 수 있음)
-- **인터랙티브 API 문서**: `https://auction-quiz-api.unbone80.workers.dev/docs` (또는 `/`)
+- **OpenAPI 3.1 명세서 (최신 JSON)**: `https://auction-quiz-api.unbone80.workers.dev/api/openapi.json`
+- **인터랙티브 API 문서**: `https://auction-quiz-api.unbone80.workers.dev/docs`
 - **API 저장소**: `https://github.com/angularJS80/auction-quiz-api`
 
----
+### 주요 업데이트 이력 요약 (`v1.47.0` ~ `v1.60.0`)
 
-### 🚀 주요 변경사항: 경량 메타 · ETag/304 · 증분 번들 동기화 (v1.47.0)
-
-D1·KV 읽기를 최소화하기 위한 4가지 캐싱 구조가 반영되었으며 프론트엔드 IndexedDB 동기화(`src/utils/questionBank.ts`)에 연동 완료되었습니다.
-- **공개 경량 메타 (`GET /api/cache/meta`)**: D1 읽기 없이 `cache_meta`(인메모리 60초 TTL)의 `version`, `serverUpdatedAt`, `questionsServerUpdatedAt`, `glossaryServerUpdatedAt`, `lastDeletedAt`, `questionsCount`, `glossaryCount`, `etag` 반환 (`ETag`/`If-None-Match` → `304`).
-- **경량 공용 번들 (`GET /api/questions/bundle`)**: 사용자별 제출 필드(`isSubmitted`, `selectedOption*`, `submittedAt`, `submissionIsCorrect`)를 제외한 순수 문항 번들 제공. `If-None-Match` 일치 시 `304 Not Modified` 즉시 반환.
-- **증분 동기화 (`?sinceUpdatedAt=<ISO>`)**: 변경·추가된 문항과 `deletedIds`(`questions_deleted_log`)만 반환하며, 변경이 없으면 `noChanges: true`로 대용량 KV 읽기를 생략합니다.
-- **CORS 헤더**: `Access-Control-Allow-Headers`에 `If-None-Match`, `Access-Control-Expose-Headers: ETag` 지원.
-- **일관된 버전 갱신**: 문항 추가·수정·삭제·시드·리셋·보기 섞기·AI 출제·학습 정보 생성 및 `POST /api/admin/cache/sync-kv` 시 `questionsServerUpdatedAt`, `version`, `etag`, `questions_deleted_log` 자동 갱신.
-
-### 🚀 주요 변경사항: 익명 JWT · 읽기 전용 랭크 조회 · 미활동 필터 (v1.49.0)
-
-- **읽기 전용 `GET /api/rank/me`**: DB에 없는 `userKey` 조회 시 `user_ranks` 행을 생성하지 않고 기본값(0P, Lv1, `position: null`)만 반환.
-- **미활동 유령 행 필터 (`GET /api/rank/leaderboard`)**: 기본값에서 0점·미활동·무닉네임 행을 제외하며, 관리자 확인 시 `?includeInactive=true` 지원.
-- **비인증 `u_...` 게스트 구분**: 프로필이 없는 `u_...` 임시 키는 `provider: "guest"`, `isAnonymous: true`로 구분 반환.
-- **익명 사용자 지원 (`GET /api/me`, `GET /api/rank/leaderboard`)**: Supabase 익명 JWT(`is_anonymous: true`) 수용, `isAnonymous`·`provider` 응답 필드 추가(익명 유저는 항상 `isAdmin: false`).
-- **비인증 폴백 닉네임 (`POST /api/grade`, `POST /api/submit`)**: 선택 필드 `nickname` 지원 (`user_ranks.display_name`이 비어 있을 때만 저장).
-- **게스트 → 정식 계정 병합 (`POST /api/account/merge-guest`)**: 정식 로그인 JWT로 `fromUserKey` 전달 시 풀이·관심·반응·댓글·랭킹·일차 진행도·알림·닉네임 승계.
-- **관리자 사용자 완전 제거 (`POST /api/admin/users/delete`, `DELETE /api/admin/users/{userKey}`)**: 활동 초기화(`reset-activity`)와 달리 프로필·닉네임 점유·알림까지 D1 전체 삭제(Supabase Auth 계정은 대시보드에서 별도 삭제).
-
----
-
-### 주요 엔드포인트 상세 (v1.49.0 기준)
-
-1. **`GET /health`** — 서비스 상태 확인
-   - 응답 `200`: `{ "ok": true, "service": "auction-quiz-api" }`
-
-2. **`GET /api/cache/meta`** — 공개 경량 캐시 메타 조회 (`ETag`/`If-None-Match` → `304`)
-
-3. **`GET /api/questions/bundle`** — 경량 공용 문제 번들 및 증분 동기화 (`?sinceUpdatedAt=<ISO>`, `ETag`/`If-None-Match` → `304`)
-
-4. **`GET /api/db/questions`** — 퀴즈 문제은행 조회 (비인증 `?category=all` 응답 `ETag`/`Cache-Control` 지원)
-
-5. **`GET /api/questions/{id}`** — 단건 문제 조회 (푸시 알림 딥링크 최적화)
-
-6. **`POST /api/questions`** — 사용자 **누구나 문제** 등록 (별도 인증 불필요)
-
-7. **`POST /api/questions/{id}/study-info`** — 문항별 학습하기 정보(`studyInfo`) 즉시 AI 생성 및 조회
-
-8. **용어 사전 엔드포인트 (`/api/glossary*`)**
-   - `GET /api/glossary`, `POST /api/glossary/lookup`, `GET /api/glossary/{term}`
-
-9. **`POST /api/submit` / `POST /api/grade`** — 답안 제출 및 채점 (단일 진실 공급원)
-
-10. **랭킹 및 진행도 (`/api/rank/*`, `/api/quiz/days/progress`)**
-
-11. **관리자용 엔드포인트 (`/api/admin/*`, `Authorization: Bearer <Supabase JWT>` 필수)**
-    - **`GET /api/admin/cache/status`**: KV 바인딩 연결 여부 및 `cache_meta`(`version`, `etag`, `lastDeletedAt`, 적재 건수, 실행자) 조회
-    - **`POST /api/admin/cache/sync-kv`**: D1 전체 문제(제출 필드 제외)·용어 사전을 KV(`questions_bundle`, `glossary_bundle`, `cache_meta`)에 수동 적재 (`401`/`403`/`500`/`503`)
-    - `GET /api/admin/questions/stats`, `GET /api/admin/schema-status`, `POST /api/admin/init-questions`, `POST /api/admin/questions/ai-generate`, `POST /api/admin/questions/shuffle-answers`
-    - `GET/PUT/PATCH /api/admin/questions/ai-auto-config`, `.../run-now`
-    - `GET/PUT/PATCH /api/admin/questions/study-info-auto-config`, `.../run-now`
-    - `GET/PUT/PATCH /api/admin/glossary/auto-config`, `.../run-now`
-    - **`POST /api/admin/users/reset-activity` / `POST /api/admin/users/delete` / `DELETE /api/admin/users/{userKey}`**: 사용자 활동 초기화 및 D1 전체 제거
-    - `GET/POST /api/admin/glossary`, `POST /api/admin/glossary/extract-from-questions`
-
-12. **`GET /api/openapi.json`** — OpenAPI 3.1.0 JSON 명세서 조회
+- **v1.60.0 — 오답노트 개별·선택 삭제**:
+  - `DELETE /api/submissions`: 선택한 문항 ID 배열(`questionIds`, 비로그인 시 `userKey`)의 오답 기록 삭제
+  - `DELETE /api/submissions/{questionId}`: 단일 문항 오답 기록 삭제
+- **v1.58.0 — 문항별 의견 여부(`isComment`) 동기화**:
+  - `QuestionItem`(`/api/db/questions`, `/api/questions/bundle`, `/api/questions/{id}`)에 `isComment: boolean` 포함
+  - `POST /api/questions/{id}/comments` 및 `DELETE /api/comments/{id}` 응답에 최신 `isComment` 반환
+- **v1.56.0 ~ v1.57.0 — 전체·개인·유형별 광고 제어**:
+  - `GET /api/ad-mode`: 전체 `enabled`, `testMode`, `adTypes`, `effectiveAdTypes`, 사용자별 `userAdModeEnabled`, 최종 `effectiveEnabled` 조회
+  - `GET/PUT/PATCH/POST /api/admin/ad-mode`: 관리자 전체 광고·테스트 모드·광고 유형별(`banner`, `interstitial`, `rewarded`, `rewarded_interstitial`, `native`, `app_open`) 설정
+  - `GET/PUT/PATCH/POST /api/admin/users/{userKey}/ad-mode`: 특정 사용자 개인 광고 On/Off 제어
+- **v1.50.0+ — FCM 알림 · 앱 버전 관리 · 일차별 진행도**:
+  - `/api/fcm/topics`, `/api/fcm/settings`, `/api/fcm/tokens`, `/api/admin/fcm/status`, `/api/admin/fcm/run-reminders`
+  - `GET /api/app-version`, `GET/POST/PUT /api/admin/app-version`, `DELETE /api/admin/app-version/{id}`
+  - `GET /api/quiz/days/progress` (`/api/submissions/days`), `POST/DELETE /api/submissions/reset`
+- **v1.47.0 ~ v1.49.0 — 경량 캐싱 · 익명 JWT · 게스트 병합**:
+  - `GET /api/cache/meta` (`ETag`/`304`), `GET /api/questions/bundle` (`?sinceUpdatedAt=`, `deletedIds`, `304`), `POST /api/account/merge-guest`
 
 ---
 
@@ -95,9 +211,4 @@ D1·KV 읽기를 최소화하기 위한 4가지 캐싱 구조가 반영되었으
 2. **동기화 (일 1회 KST 자동 + 메뉴 `문제 업데이트` 수동)**:
    - 1단계: `GET /api/cache/meta` (`If-None-Match` → `304` 또는 `serverUpdatedAt` 동일 시 종료)
    - 2단계: `GET /api/questions/bundle?sinceUpdatedAt=<ISO>` (변경분 병합 + `deletedIds` 삭제, `noChanges: true` 시 생략)
-   - 3단계: 최초/전체 동기화 시 `GET /api/questions/bundle` (`If-None-Match` → `304`)
-
-
-
-
-
+   - 3단계: 최초/전체 동기화 또는 스키마 업그레이드 시 `GET /api/questions/bundle` (`If-None-Match` → `304`)

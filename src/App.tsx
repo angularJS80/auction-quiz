@@ -28,7 +28,14 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
-import { apiRequest, getAdMode, mergeGuestAccount, type AdModeResponse } from "./api";
+import {
+  apiRequest,
+  deleteWrongSubmission,
+  deleteWrongSubmissions,
+  getAdMode,
+  mergeGuestAccount,
+  type AdModeResponse,
+} from "./api";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -37,6 +44,7 @@ import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import { useDayProgress } from "./hooks/useDayProgress";
 import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
+import { useWebAppReady } from "./hooks/useWebAppReady";
 import {
   isAndroidWebViewContext,
   useAndroidBackListener,
@@ -113,6 +121,7 @@ export default function App() {
       return parsed
         .filter((note) => note && typeof note === "object")
         .map((note) => ({
+          questionId: typeof note.questionId === "string" && note.questionId ? note.questionId : undefined,
           day: Number(note.day) || 0,
           no: Number(note.no) || 0,
           q: String(note.q || ""),
@@ -542,18 +551,80 @@ export default function App() {
     }
   }
 
+  async function resolveWrongNoteQuestionIds(notesToDelete: WrongNoteItem[]): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const note of notesToDelete) {
+      if (note.questionId) {
+        ids.add(String(note.questionId));
+        continue;
+      }
+      const inState = questionsRef.current.find((item) => Number(item.no) === Number(note.no));
+      if (inState?.id) {
+        ids.add(String(inState.id));
+        continue;
+      }
+      const localMatch = await findLocalQuestion("", String(note.no));
+      if (localMatch?.id) {
+        ids.add(String(localMatch.id));
+      }
+    }
+    return Array.from(ids);
+  }
+
+  async function syncDeletedWrongNotesToBackend(removedNotes: WrongNoteItem[]) {
+    if (!removedNotes.length) return;
+    const questionIds = await resolveWrongNoteQuestionIds(removedNotes);
+    if (!questionIds.length) return;
+    try {
+      if (questionIds.length === 1) {
+        await deleteWrongSubmission({
+          questionId: questionIds[0],
+          accessToken: session?.access_token,
+          userKey,
+        });
+      } else {
+        await deleteWrongSubmissions({
+          questionIds,
+          accessToken: session?.access_token,
+          userKey,
+        });
+      }
+    } catch {
+      // Keep local wrong-note deletion responsive even if offline or guest key has no server row.
+    }
+  }
+
   function clearWrongNotes() {
-   setWrongNotes([]);
-   setWrongAddedDelta(0);
-   localStorage.removeItem("auction_365_wrong_daily5_v1");
+    const removed = wrongNotes;
+    setWrongNotes([]);
+    setWrongAddedDelta(0);
+    localStorage.removeItem("auction_365_wrong_daily5_v1");
+    void syncDeletedWrongNotesToBackend(removed);
   }
 
   function deleteWrongNote(index: number) {
-   setWrongNotes((current) => {
-     const next = current.filter((_, noteIndex) => noteIndex !== index);
-     localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
-     return next;
-   });
+    const target = wrongNotes[index];
+    setWrongNotes((current) => {
+      const next = current.filter((_, noteIndex) => noteIndex !== index);
+      localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
+      return next;
+    });
+    if (target) {
+      void syncDeletedWrongNotesToBackend([target]);
+    }
+  }
+
+  function deleteSelectedWrongNotes(indices: number[]) {
+    const indexSet = new Set(indices);
+    const removed = wrongNotes.filter((_, noteIndex) => indexSet.has(noteIndex));
+    setWrongNotes((current) => {
+      const next = current.filter((_, noteIndex) => !indexSet.has(noteIndex));
+      localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
+      return next;
+    });
+    if (removed.length > 0) {
+      void syncDeletedWrongNotesToBackend(removed);
+    }
   }
 
   const onQuizLoadStart = useCallback(() => {
@@ -574,6 +645,15 @@ export default function App() {
   });
   questionsCountRef.current = questions.length;
   questionsRef.current = questions;
+
+  useWebAppReady({
+    authReady,
+    anonIssuing,
+    canAccessQuiz,
+    quizLoading: loading,
+    view,
+    questionCount: questions.length,
+  });
 
   useEffect(() => {
     if (!canAccessQuiz) return;
@@ -1186,6 +1266,7 @@ export default function App() {
         <WrongNotesModal
           notes={wrongNotes}
           onDeleteNote={deleteWrongNote}
+          onDeleteSelected={deleteSelectedWrongNotes}
           onClearAll={clearWrongNotes}
           onClose={() => setWrongOpen(false)}
         />

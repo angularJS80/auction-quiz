@@ -16,7 +16,7 @@ type UseSubmitAnswersOptions = {
   setSelectedIndexes: (indexes: Record<string, number>) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
-  onWrongAnswers: (day: number, notes: Array<{ day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
+  onWrongAnswers: (day: number, notes: Array<{ questionId?: string; day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
   onRankUpdate?: (rank: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } }) => void;
   onSubmitted?: (day: number) => void;
 };
@@ -76,6 +76,7 @@ export function useSubmitAnswers({
         const selectedIndex = selectedIndexes[question.id];
         if (selectedIndex === undefined || selectedIndex === question.answer) return [];
         return [{
+          questionId: String(question.id),
           day,
           no: question.no,
           q: question.q,

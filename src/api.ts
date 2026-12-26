@@ -302,3 +302,49 @@ export function updateAdminUserAdMode(
     },
   );
 }
+
+export type DeleteWrongSubmissionsResponse = {
+  ok: boolean;
+  deletedCount?: number;
+  questionIds?: string[];
+  error?: string;
+  message?: string;
+};
+
+export function deleteWrongSubmission(options: {
+  questionId: string;
+  accessToken?: string;
+  userKey?: string;
+}): Promise<DeleteWrongSubmissionsResponse> {
+  const { questionId, accessToken, userKey } = options;
+  if (!accessToken) {
+    return deleteWrongSubmissions({ questionIds: [questionId], userKey });
+  }
+  return apiRequest<DeleteWrongSubmissionsResponse>(
+    `/api/submissions/${encodeURIComponent(questionId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function deleteWrongSubmissions(options: {
+  questionIds: string[];
+  accessToken?: string;
+  userKey?: string;
+}): Promise<DeleteWrongSubmissionsResponse> {
+  const { questionIds, accessToken, userKey } = options;
+  const headers: HeadersInit = { "Content-Type": "application/json" };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return apiRequest<DeleteWrongSubmissionsResponse>("/api/submissions", {
+    method: "DELETE",
+    headers,
+    body: JSON.stringify({
+      questionIds,
+      ...(!accessToken && userKey ? { userKey } : {}),
+    }),
+  });
+}

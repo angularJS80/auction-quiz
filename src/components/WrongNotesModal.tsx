@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, X } from "lucide-react";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 export type WrongNoteItem = {
+  questionId?: string;
   day: number | string;
   no: number;
   q: string;
@@ -15,6 +16,7 @@ export type WrongNoteItem = {
 type WrongNotesModalProps = {
   notes: WrongNoteItem[];
   onDeleteNote: (index: number) => void;
+  onDeleteSelected?: (indices: number[]) => void;
   onClearAll: () => void;
   onClose: () => void;
 };
@@ -22,11 +24,25 @@ type WrongNotesModalProps = {
 export function WrongNotesModal({
   notes,
   onDeleteNote,
+  onDeleteSelected,
   onClearAll,
   onClose,
 }: WrongNotesModalProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   useBackAction(90, true, onClose);
+
+  useEffect(() => {
+    setSelectedIndices((current) => current.filter((idx) => idx >= 0 && idx < notes.length));
+  }, [notes.length]);
+
+  function toggleSelection(sourceIndex: number) {
+    setSelectedIndices((current) =>
+      current.includes(sourceIndex)
+        ? current.filter((idx) => idx !== sourceIndex)
+        : [...current, sourceIndex],
+    );
+  }
 
   return createPortal(
     <div
@@ -42,6 +58,19 @@ export function WrongNotesModal({
             📝 오답 노트 (<span className="accent-num">{notes.length}</span>)
           </h2>
           <div className="wrong-notes-head-actions">
+            {selectedIndices.length > 0 && onDeleteSelected && (
+              <button
+                type="button"
+                className="danger-btn"
+                onClick={() => {
+                  const targets = selectedIndices.slice();
+                  setSelectedIndices([]);
+                  onDeleteSelected(targets);
+                }}
+              >
+                선택 삭제 ({selectedIndices.length})
+              </button>
+            )}
             {notes.length > 0 && (
               confirmClear ? (
                 <span className="inline-confirm">
@@ -50,6 +79,7 @@ export function WrongNotesModal({
                     className="danger-btn"
                     onClick={() => {
                       setConfirmClear(false);
+                      setSelectedIndices([]);
                       onClearAll();
                     }}
                   >
@@ -78,21 +108,37 @@ export function WrongNotesModal({
               .map((note, reverseIndex) => {
                 const sourceIndex = notes.length - 1 - reverseIndex;
                 const dayLabel = note.day === "관심" ? "관심" : `${note.day}일`;
+                const isChecked = selectedIndices.includes(sourceIndex);
                 return (
-                  <article className="wrong-item" key={`${note.day}-${note.no}-${sourceIndex}`}>
-                    <button
-                      type="button"
-                      className="wrong-delete-btn"
-                      onClick={() => onDeleteNote(sourceIndex)}
-                      title="이 오답 삭제"
-                      aria-label="이 오답 삭제"
-                    >
-                      <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                    <p className="wrong-item-q">
-                      <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
-                      {note.q}
-                    </p>
+                  <article
+                    className={`wrong-item${isChecked ? " is-selected" : ""}`}
+                    key={`${note.questionId || note.no}-${note.day}-${sourceIndex}`}
+                  >
+                    <div className="wrong-item-top-row">
+                      {onDeleteSelected ? (
+                        <label className="wrong-select-label">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelection(sourceIndex)}
+                            aria-label={`${dayLabel} #${note.no} 오답 선택`}
+                          />
+                          <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
+                        </label>
+                      ) : (
+                        <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
+                      )}
+                      <button
+                        type="button"
+                        className="wrong-delete-btn"
+                        onClick={() => onDeleteNote(sourceIndex)}
+                        title="이 오답 삭제"
+                        aria-label="이 오답 삭제"
+                      >
+                        <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="wrong-item-q">{note.q}</p>
                     {note.picked && note.picked.trim() !== note.ans.trim() && (
                       <p className="wrong-item-picked">내 선택: {note.picked}</p>
                     )}
