@@ -17,7 +17,7 @@ import {
   Star,
   X,
 } from "lucide-react";
-import type { QuizQuestion } from "../types";
+import type { QuizQuestion, QuizSolveMode } from "../types";
 import { apiRequest, type DayProgressItem } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
@@ -34,6 +34,7 @@ const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
 type QuizViewProps = {
   day: number;
   category: "essential" | "anyone" | "favorites";
+  solveMode?: QuizSolveMode;
   loading: boolean;
   submitting: boolean;
   questions: QuizQuestion[];
@@ -68,6 +69,7 @@ type QuizViewProps = {
 export function QuizView({
   day,
   category,
+  solveMode = "normal",
   loading,
   submitting,
   questions,
@@ -621,9 +623,27 @@ export function QuizView({
               </span>
             </div>
 
-            {question.topic && (
+            {(question.topic || solveMode !== "normal") && (
               <div className="q-meta-subline">
-                <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
+                {question.topic && (
+                  <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
+                )}
+                {solveMode === "review" && (
+                  <span
+                    className="solve-mode-badge is-review"
+                    title="이미 푼 문항을 복습하면 정답 1문항당 +2P가 적립됩니다 (문항당 일 1회 · 일 최대 20회)"
+                  >
+                    복습 모드 · 정답 +2P
+                  </span>
+                )}
+                {solveMode === "retry" && (
+                  <span
+                    className="solve-mode-badge is-retry"
+                    title="다시풀기 모드에서는 점수 중복 제한으로 0P가 적용됩니다"
+                  >
+                    다시풀기 · 0P
+                  </span>
+                )}
               </div>
             )}
 
@@ -838,7 +858,13 @@ export function QuizView({
             onClick={handleSubmitQuiz}
           >
             {submitting ? <LoaderCircle className="spin" size={16} /> : null}
-            <span>답안 제출 ({answeredTotal}/{questions.length})</span>
+            <span>
+              {solveMode === "review"
+                ? `복습 제출 (${answeredTotal}/${questions.length})`
+                : solveMode === "retry"
+                  ? `다시풀기 제출 (${answeredTotal}/${questions.length})`
+                  : `답안 제출 (${answeredTotal}/${questions.length})`}
+            </span>
           </button>
         ) : category === "favorites" ? (
           <button

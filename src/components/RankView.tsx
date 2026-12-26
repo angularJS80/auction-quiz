@@ -5,7 +5,8 @@ import {
   updateAdminUserAdMode,
   type UserAdModeResponse,
 } from "../api";
-import type { LeaderboardUser } from "../types";
+import type { LeaderboardUser, RankTodaySummary } from "../types";
+import { getTierToneIndex } from "../utils/rankTier";
 
 type RankViewProps = {
   loading: boolean;
@@ -24,6 +25,7 @@ type RankViewProps = {
   onAdModeChanged?: (userKey: string) => void;
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
+  todaySummary?: RankTodaySummary | null;
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -52,6 +54,7 @@ export function RankView({
   onAdModeChanged,
   rules,
   myRank,
+  todaySummary,
 }: RankViewProps) {
   const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete"; deleteAuthUser?: boolean } | null>(null);
   const [userAdModes, setUserAdModes] = useState<Record<string, UserAdModeResponse>>({});
@@ -157,7 +160,7 @@ export function RankView({
                       : `${min}+ P`;
                     return (
                       <div className={`rank-tier-row${isCurrent ? " is-current" : ""}`} key={tier.key || tier.label}>
-                        <span className={`rank-tier-emblem is-lv-${Math.min(Math.max(lvNum, 1), 6)}`} aria-hidden="true">
+                        <span className={`rank-tier-emblem is-lv-${getTierToneIndex(lvNum)}`} aria-hidden="true">
                           <Shield size={14} strokeWidth={2.2} />
                         </span>
                         <span className="rank-level-tag">Lv.{lvNum}</span>
@@ -173,8 +176,16 @@ export function RankView({
               )}
               <div className="rank-rules-box">
                 <div className="rank-rules-box-title">점수 적립 규칙</div>
-                <div className="rank-rule-item"><span>문제 정답</span><span className="rank-rule-pts">+{Number(pointRules.correctPoints ?? 20)}P</span></div>
-                <div className="rank-rule-item"><span>문제 오답 (참여)</span><span className="rank-rule-pts">+{Number(pointRules.wrongPoints ?? 5)}P</span></div>
+                <div className="rank-rule-item"><span>문제 정답 (첫 풀이)</span><span className="rank-rule-pts">+{Number(pointRules.correctPoints ?? 20)}P</span></div>
+                <div className="rank-rule-item"><span>문제 오답 (첫 풀이 참여)</span><span className="rank-rule-pts">+{Number(pointRules.wrongPoints ?? 5)}P</span></div>
+                <div className="rank-rule-item">
+                  <span>복습 정답 (문항당 일 1회 · 일 최대 {Number(pointRules.maxDailyReviewRewardCount ?? 20)}회)</span>
+                  <span className="rank-rule-pts">+{Number(pointRules.reviewCorrectPoints ?? 2)}P</span>
+                </div>
+                <div className="rank-rule-item">
+                  <span>다시풀기 · 중복 제출 (점수 중복 제한)</span>
+                  <span className="rank-rule-pts">+{Number(pointRules.retryPoints ?? 0)}P</span>
+                </div>
                 <div className="rank-rule-item"><span>일일 {Number(pointRules.dailyGoalCount ?? 5)}문제 완료 보너스</span><span className="rank-rule-pts">+{Number(pointRules.dailyGoalBonus ?? 30)}P</span></div>
                 <div className="rank-rule-item"><span>연속 학습 보너스 (하루당)</span><span className="rank-rule-pts">+{Number(pointRules.streakBonusPerDay ?? 10)}P (최대 +{Number(pointRules.maxStreakBonus ?? 100)}P)</span></div>
                 <div className="rank-rule-item"><span>의견·답글 작성 (일 {Number(pointRules.maxDailyCommentRewardCount ?? 5)}회)</span><span className="rank-rule-pts">+{Number(pointRules.commentPoints ?? 10)}P</span></div>
@@ -184,23 +195,37 @@ export function RankView({
         );
       })()}
 
-      {myRank && (
-        <section className="rank-my-summary" aria-label="내 순위 요약">
-          <div className="rank-my-left">
-            <span className="rank-my-emblem" aria-hidden="true">
-              <Shield size={18} strokeWidth={2.2} />
-            </span>
-            <div className="rank-my-info">
-              <strong>내 순위 {myRank.position ? `${myRank.position}위` : "-"}</strong>
-              <span>{myRank.displayName || "나"} · {myRank.tier?.label || myRank.tier?.key || "Lv1"}</span>
+      {myRank && (() => {
+        const effectiveToday = todaySummary ?? myRank.today;
+        const maxReview = Number(effectiveToday?.maxDailyReviewRewardCount ?? 20);
+        const reviewCount = Number(effectiveToday?.reviewCount ?? 0);
+        const reviewPoints = Number(effectiveToday?.reviewPoints ?? 0);
+        return (
+          <section className="rank-my-summary" aria-label="내 순위 요약">
+            <div className="rank-my-left">
+              <span className="rank-my-emblem" aria-hidden="true">
+                <Shield size={18} strokeWidth={2.2} />
+              </span>
+              <div className="rank-my-info">
+                <strong>내 순위 {myRank.position ? `${myRank.position}위` : "-"}</strong>
+                <span>{myRank.displayName || "나"} · {myRank.tier?.label || myRank.tier?.key || "Lv1"}</span>
+                {effectiveToday && (
+                  <span className="rank-my-today">
+                    오늘 {effectiveToday.answeredCount ?? 0}/{effectiveToday.goalCount ?? 5}문제
+                    {effectiveToday.goalCompleted ? " (목표 달성)" : ""}
+                    {` · 복습 ${reviewCount}/${maxReview}회`}
+                    {reviewPoints > 0 ? ` (+${reviewPoints}P)` : ""}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="rank-my-pts">
-            <strong>{(myRank.totalPoints ?? 0).toLocaleString("ko-KR")}P</strong>
-            <span>정답률 {myRank.accuracyRate ?? 0}%</span>
-          </div>
-        </section>
-      )}
+            <div className="rank-my-pts">
+              <strong>{(myRank.totalPoints ?? 0).toLocaleString("ko-KR")}P</strong>
+              <span>정답률 {myRank.accuracyRate ?? 0}%</span>
+            </div>
+          </section>
+        );
+      })()}
 
       {loading ? (
         <section className="q-card loading-card">

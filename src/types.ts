@@ -29,6 +29,37 @@ export type QuestionsResponse = {
   error?: string;
 };
 
+export type QuizSolveMode = "normal" | "retry" | "review";
+
+export type RankTierNextInfo = {
+  key?: string;
+  label?: string;
+  minPoints?: number;
+  pointsNeeded?: number;
+};
+
+export type RankTierInfo = {
+  key?: string;
+  label?: string;
+  minPoints?: number;
+  maxPoints?: number | null;
+  progressPercent?: number;
+  nextTier?: RankTierNextInfo | null;
+};
+
+export type RankTodaySummary = {
+  date?: string;
+  answeredCount?: number;
+  correctCount?: number;
+  goalCount?: number;
+  goalCompleted?: boolean;
+  basePoints?: number;
+  bonusPoints?: number;
+  reviewCount?: number;
+  reviewPoints?: number;
+  maxDailyReviewRewardCount?: number;
+};
+
 export type LeaderboardUser = {
   position: number;
   userKey: string;
@@ -36,15 +67,13 @@ export type LeaderboardUser = {
   provider?: string | null;
   isAnonymous?: boolean;
   totalPoints?: number;
-  tier?: {
-    key?: string;
-    label?: string;
-  };
+  tier?: RankTierInfo;
   currentStreak?: number;
   longestStreak?: number;
   totalAnswered?: number;
   totalCorrect?: number;
   accuracyRate?: number;
+  today?: RankTodaySummary;
   adModeEnabled?: boolean;
   effectiveAdModeEnabled?: boolean;
 };

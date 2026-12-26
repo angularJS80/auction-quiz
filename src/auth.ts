@@ -174,6 +174,7 @@ export const QUIZ_STORAGE_KEYS = {
   submitted: "auction_365_submitted_daily5_v1",
   graded: "auction_365_graded_daily5_v1",
   wrong: "auction_365_wrong_daily5_v1",
+  solveModes: "auction_365_solve_mode_v1",
 } as const;
 
 export function getUserScopedStorageKey(baseKey: string, userKey?: string): string {

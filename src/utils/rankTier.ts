@@ -1,3 +1,5 @@
+import type { RankTierInfo, RankTodaySummary } from "../types";
+
 export type RankTierRule = {
   key?: string;
   label?: string;
@@ -8,7 +10,8 @@ export type RankTierRule = {
 export type RankSnapshot = {
   totalPoints?: number;
   position?: number | null;
-  tier?: { label?: string; key?: string };
+  tier?: RankTierInfo;
+  today?: RankTodaySummary;
 };
 
 export type ResolvedRankTier = {
@@ -50,6 +53,15 @@ export function extractLevelNumber(key: string | undefined, fallbackIndex: numbe
   return match ? Math.max(1, Number(match[0])) : fallbackIndex + 1;
 }
 
+export function getTierToneIndex(levelNumber: number): number {
+  if (levelNumber <= 3) return 1;
+  if (levelNumber <= 6) return 2;
+  if (levelNumber <= 10) return 3;
+  if (levelNumber <= 15) return 4;
+  if (levelNumber <= 20) return 5;
+  return 6;
+}
+
 export function normalizeRankTiers(rankRules?: Record<string, unknown> | null): RankTierRule[] {
   const rawTiers = (rankRules as { tiers?: unknown[] } | null)?.tiers;
   if (!Array.isArray(rawTiers) || rawTiers.length === 0) return [];
@@ -64,9 +76,68 @@ export function resolveRankTierState(
   rankRules?: Record<string, unknown> | null,
 ): ResolvedRankTier | null {
   const tiers = normalizeRankTiers(rankRules);
-  if (tiers.length === 0) return null;
-
   const points = Math.max(0, Number(rankMe?.totalPoints ?? 0));
+  const formattedPoints = points.toLocaleString("ko-KR");
+
+  if (tiers.length === 0) {
+    const serverTier = rankMe?.tier;
+    if (!serverTier || (!serverTier.key && !serverTier.label)) return null;
+    const tierKey = String(serverTier.key || "lv1");
+    const levelNumber = extractLevelNumber(tierKey, 0);
+    const tierLabel = String(serverTier.label || tierKey);
+    const tierTitle = stripLevelPrefix(tierLabel);
+    const isMax = serverTier.nextTier === null && serverTier.maxPoints === null;
+    if (isMax) {
+      return {
+        tierIndex: levelNumber - 1,
+        levelNumber,
+        tierKey,
+        tierLabel,
+        tierTitle,
+        totalPoints: points,
+        pct: 100,
+        isMax: true,
+        label: "MAX",
+        title: `${tierLabel} · ${formattedPoints}P · 최고 레벨 달성`,
+        nextTierLabel: null,
+        nextTierTitle: null,
+        remainingPoints: 0,
+      };
+    }
+    const nextTierLabel = serverTier.nextTier?.label
+      ? String(serverTier.nextTier.label)
+      : serverTier.nextTier?.key
+        ? String(serverTier.nextTier.key)
+        : null;
+    const remainingPoints = Math.max(
+      0,
+      Number(
+        serverTier.nextTier?.pointsNeeded ??
+          (typeof serverTier.nextTier?.minPoints === "number" ? serverTier.nextTier.minPoints - points : 0),
+      ),
+    );
+    const rawPct = typeof serverTier.progressPercent === "number"
+      ? Math.max(0, Math.min(99, Math.floor(serverTier.progressPercent)))
+      : 0;
+    return {
+      tierIndex: levelNumber - 1,
+      levelNumber,
+      tierKey,
+      tierLabel,
+      tierTitle,
+      totalPoints: points,
+      pct: rawPct,
+      isMax: false,
+      label: `${rawPct}%`,
+      title: nextTierLabel
+        ? `${tierLabel} · ${formattedPoints}P · 다음 레벨까지 ${remainingPoints.toLocaleString("ko-KR")}P (${rawPct}%)`
+        : `${tierLabel} · ${formattedPoints}P`,
+      nextTierLabel,
+      nextTierTitle: nextTierLabel ? stripLevelPrefix(nextTierLabel) : null,
+      remainingPoints,
+    };
+  }
+
   const keyStr = String(rankMe?.tier?.key || "").toLowerCase();
   const keyIndex = keyStr
     ? tiers.findIndex((tier) => String(tier.key || "").toLowerCase() === keyStr)
@@ -93,7 +164,6 @@ export function resolveRankTierState(
       tierKey,
   );
   const tierTitle = stripLevelPrefix(tierLabel);
-  const formattedPoints = points.toLocaleString("ko-KR");
 
   if (!nextTier) {
     return {

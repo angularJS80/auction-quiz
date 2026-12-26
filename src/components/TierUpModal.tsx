@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Shield, Sparkles, Trophy, X } from "lucide-react";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
-import type { TierUpEventData } from "../utils/rankTier";
+import { getTierToneIndex, type TierUpEventData } from "../utils/rankTier";
 
 type TierUpModalProps = {
   event: TierUpEventData | null;
@@ -56,7 +56,7 @@ export function TierUpModal({ event, onClose, onOpenRank }: TierUpModalProps) {
 
   if (!event) return null;
 
-  const lvTone = Math.min(Math.max(event.newLevelNumber, 1), 6);
+  const lvTone = getTierToneIndex(event.newLevelNumber);
 
   return createPortal(
     <div

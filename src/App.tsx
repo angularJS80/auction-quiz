@@ -37,6 +37,7 @@ import {
   normalizeRankTiers,
   resolveRankTierState,
   stripLevelPrefix,
+  type RankSnapshot,
   type TierUpEventData,
 } from "./utils/rankTier";
 import {
@@ -59,6 +60,7 @@ import { useDayProgress } from "./hooks/useDayProgress";
 import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
 import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { useWebAppReady } from "./hooks/useWebAppReady";
+import { useAppVersionCheck } from "./hooks/useAppVersionCheck";
 import {
   isAndroidWebViewContext,
   useAndroidBackListener,
@@ -86,6 +88,7 @@ import {
 } from "./utils/questionBank";
 import type {
   QuizQuestion,
+  QuizSolveMode,
 } from "./types";
 
 export default function App() {
@@ -110,11 +113,7 @@ export default function App() {
   const [bankSyncError, setBankSyncError] = useState("");
   const questionsCountRef = useRef(0);
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
-  const [rankMe, setRankMe] = useState<{
-    totalPoints?: number;
-    position?: number | null;
-    tier?: { label?: string; key?: string };
-  } | null>(null);
+  const [rankMe, setRankMe] = useState<RankSnapshot | null>(null);
   const [tierUpEvent, setTierUpEvent] = useState<TierUpEventData | null>(null);
   const [headerExpOverride, setHeaderExpOverride] = useState<{
     tierLabel?: string;
@@ -173,6 +172,51 @@ export default function App() {
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
   const [syncedSubmissionsUserKey, setSyncedSubmissionsUserKey] = useState("");
+  const [solveModeMap, setSolveModeMap] = useState<Record<string, QuizSolveMode>>({});
+  const currentSetKey = category === "favorites" ? "favorites" : `${category}:${day}`;
+  const currentSolveMode: QuizSolveMode = solveModeMap[currentSetKey] ?? "normal";
+
+  useEffect(() => {
+    if (!userKey) {
+      setSolveModeMap({});
+      return;
+    }
+    try {
+      const storageKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.solveModes, userKey);
+      const parsed = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const sanitized: Record<string, QuizSolveMode> = {};
+        for (const [key, val] of Object.entries(parsed)) {
+          if (val === "retry" || val === "review") sanitized[key] = val;
+        }
+        setSolveModeMap(sanitized);
+      } else {
+        setSolveModeMap({});
+      }
+    } catch {
+      setSolveModeMap({});
+    }
+  }, [userKey]);
+
+  const updateSetSolveMode = useCallback((setKey: string, mode: QuizSolveMode | null) => {
+    setSolveModeMap((current) => {
+      const next = { ...current };
+      if (!mode || mode === "normal") {
+        delete next[setKey];
+      } else {
+        next[setKey] = mode;
+      }
+      if (userKey) {
+        try {
+          const storageKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.solveModes, userKey);
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors.
+        }
+      }
+      return next;
+    });
+  }, [userKey]);
   useEffect(() => {
     if (!activeUserKey) {
       setWrongNotes([]);
@@ -885,6 +929,10 @@ export default function App() {
   questionsCountRef.current = questions.length;
   questionsRef.current = questions;
 
+  useAppVersionCheck({
+    disabled: view === "version",
+  });
+
   useWebAppReady({
     authReady,
     anonIssuing,
@@ -993,6 +1041,8 @@ export default function App() {
     day,
     category,
     difficulty,
+    solveMode: currentSolveMode,
+    currentTotalPoints: rankMe?.totalPoints ?? null,
     userKey,
     nickname: effectiveGuestNickname,
     session,
@@ -1018,8 +1068,16 @@ export default function App() {
         return merged;
       });
     },
-    onRankUpdate: (rank) => setRankMe(rank),
-    onSubmitted: () => refreshDayProgress(),
+    onRankUpdate: (rank) => {
+      setRankMe(rank);
+      if (!rank.today) {
+        refreshRankMe();
+      }
+    },
+    onSubmitted: () => {
+      updateSetSolveMode(currentSetKey, null);
+      refreshDayProgress();
+    },
   });
   const { resettingUserKey, resetUserActivity, deletingUserKey, deleteUser } = useResetUserActivity({
     adminToken: effectiveAdminToken,
@@ -1031,6 +1089,7 @@ export default function App() {
       clearUserQuizStorage(targetUserKey);
       clearLegacyUnscopedQuizStorage();
       setSelectedIndexes({});
+      setSolveModeMap({});
       setWrongNotes([]);
       setWrongAddedDelta(0);
       setRankMe((current) => (current ? { ...current, totalPoints: 0 } : current));
@@ -1052,12 +1111,41 @@ export default function App() {
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
 
-  async function resetDay() {
+  async function resetDay(mode?: "retry" | "review") {
     setSelectedIndexes({});
     setWrongAddedDelta(0);
     setNotice("");
     setError("");
+    const hasSubmitted = questions.some((item) => item.isSubmitted);
     const questionIds = questions.map((item) => String(item.id)).filter(Boolean);
+
+    if (!mode && !hasSubmitted) {
+      try {
+        const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
+        const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
+        questions.forEach((question, index) => {
+          const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+          const legacyKey = `${day}_${index}`;
+          delete answers[storageKey];
+          if (category !== "favorites") delete answers[legacyKey];
+        });
+        Object.keys(answers).forEach((key) => {
+          if (category === "favorites" ? key.startsWith("fav_") : (key === String(day) || key.startsWith(`${day}_`))) {
+            delete answers[key];
+          }
+        });
+        localStorage.setItem(answersKey, JSON.stringify(answers));
+      } catch {
+        // Ignore storage errors when clearing unsubmitted picks.
+      }
+      setQuizResetSignal((current) => current + 1);
+      setNotice("선택한 보기를 초기화했습니다.");
+      return;
+    }
+
+    const nextMode: QuizSolveMode = mode === "review" ? "review" : "retry";
+    updateSetSolveMode(currentSetKey, nextMode);
+
     try {
       const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
       const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
@@ -1113,12 +1201,16 @@ export default function App() {
             category,
             ...(!session?.access_token && userKey ? { userKey } : {}),
           };
-      const res = await resetOwnSubmissions({
+      await resetOwnSubmissions({
         accessToken: session?.access_token,
         payload,
       });
       refreshDayProgress();
-      setNotice(res.message || "제출한 답안이 초기화되었습니다. 문제를 다시 풀 수 있습니다.");
+      setNotice(
+        nextMode === "review"
+          ? "복습 모드로 초기화되었습니다. 정답 1문항당 +2P가 적립됩니다. (문항당 일 1회 · 일 최대 20회)"
+          : "다시풀기 모드로 초기화되었습니다. (중복 점수 제한으로 0P)",
+      );
     } catch (caught) {
       refreshDayProgress();
       setError(
@@ -1353,7 +1445,8 @@ export default function App() {
           setWrongAddedDelta(0);
         }}
         onDifficultyChange={setDifficulty}
-        onResetDay={() => void resetDay()}
+        onResetDay={(mode) => void resetDay(mode)}
+        hasSubmittedInCurrentSet={questions.some((question) => question.isSubmitted)}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
@@ -1382,6 +1475,7 @@ export default function App() {
         onSignedOut={() => {
           clearLegacyUnscopedQuizStorage();
           setSyncedSubmissionsUserKey("");
+          setSolveModeMap({});
           setProfileNickname("");
           setNeedsNickname(false);
           setConfirmedNicknameUserId("");
@@ -1400,6 +1494,7 @@ export default function App() {
         onAdminAdModeChanged={() => setAdModeRefreshKey((current) => current + 1)}
         onAccountWithdrawn={(message) => {
           setSavedGuestNickname("");
+          setSolveModeMap({});
           setProfileNickname("");
           setNeedsNickname(false);
           setConfirmedNicknameUserId("");
@@ -1523,11 +1618,13 @@ export default function App() {
             }}
             rules={rankRules}
             myRank={myRank}
+            todaySummary={rankMe?.today ?? myRank?.today}
           />
         ) : (
           <QuizView
             day={day}
             category={category}
+            solveMode={currentSolveMode}
             loading={loading}
             submitting={submitting}
             questions={questions}

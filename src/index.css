@@ -1415,6 +1415,29 @@ html.android-wv {
   font-weight: 700;
 }
 
+.solve-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  border: 1px solid var(--border);
+}
+
+.solve-mode-badge.is-review {
+  background: var(--emerald-soft);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: var(--emerald);
+}
+
+.solve-mode-badge.is-retry {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
 .q-text {
   margin: 0 0 16px;
   font-size: 1.04rem;
@@ -1979,6 +2002,19 @@ html.android-wv {
   color: var(--bad-text);
   font-size: 0.74rem;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.review-mode-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 /* Modals & Drawer */
 .modal-backdrop-react {
@@ -4431,6 +4467,13 @@ html.android-wv {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rank-my-info .rank-my-today {
+  font-size: 0.71rem;
+  color: var(--text-soft);
+  font-weight: 600;
+  white-space: normal;
 }
 
 .rank-my-pts {

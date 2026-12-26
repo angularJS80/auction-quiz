@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Check, LogOut, Plus, RotateCcw, Shield, Star } from "lucide-react";
-import { resolveRankTierState } from "../utils/rankTier";
+import { resolveRankTierState, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
@@ -23,17 +23,14 @@ type AppHeaderProps = {
   onViewChange: (view: AppView) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
-  onResetDay: () => void;
+  onResetDay: (mode?: "retry" | "review") => void;
+  hasSubmittedInCurrentSet?: boolean;
   rankDifficulty?: {
     applied?: boolean;
     description?: string;
     actualMix?: { easy?: number; medium?: number; hard?: number };
   };
-  rankMe?: {
-    totalPoints?: number;
-    position?: number | null;
-    tier?: { label?: string; key?: string };
-  } | null;
+  rankMe?: RankSnapshot | null;
   rankRules?: Record<string, unknown> | null;
   rankExpOverride?: {
     tierLabel?: string;
@@ -71,6 +68,7 @@ export function AppHeader({
   onCategoryChange,
   onDifficultyChange,
   onResetDay,
+  hasSubmittedInCurrentSet = false,
   rankMe,
   rankRules,
   rankExpOverride,
@@ -247,17 +245,44 @@ export function AppHeader({
               </button>
             )}
             {confirmReset ? (
-              <span className="inline-confirm">
-                <button
-                  type="button"
-                  className="danger-btn"
-                  onClick={() => {
-                    setConfirmReset(false);
-                    onResetDay();
-                  }}
-                >
-                  확인
-                </button>
+              <span className="inline-confirm" role="group" aria-label="풀이 초기화 방식 선택">
+                {hasSubmittedInCurrentSet ? (
+                  <>
+                    <button
+                      type="button"
+                      className="review-mode-btn"
+                      onClick={() => {
+                        setConfirmReset(false);
+                        onResetDay("review");
+                      }}
+                      title="정답 1문항당 +2P 적립 (문항당 일 1회 · 일 최대 20회)"
+                    >
+                      복습 +2P
+                    </button>
+                    <button
+                      type="button"
+                      className="danger-btn"
+                      onClick={() => {
+                        setConfirmReset(false);
+                        onResetDay("retry");
+                      }}
+                      title="점수 중복 제한으로 0P 처리"
+                    >
+                      다시풀기 0P
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="danger-btn"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      onResetDay();
+                    }}
+                  >
+                    초기화
+                  </button>
+                )}
                 <button type="button" className="reset-day-btn" onClick={() => setConfirmReset(false)}>취소</button>
               </span>
             ) : (
@@ -265,7 +290,7 @@ export function AppHeader({
                 type="button"
                 className="reset-day-btn"
                 onClick={() => setConfirmReset(true)}
-                title="현재 일차 다시풀기"
+                title={hasSubmittedInCurrentSet ? "복습(+2P) 또는 다시풀기(0P)" : "현재 선택 초기화"}
               >
                 <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
                 <span>다시풀기</span>

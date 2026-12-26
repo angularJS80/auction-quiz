@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
-import type { QuizQuestion } from "../types";
+import type { QuizQuestion, QuizSolveMode } from "../types";
+import type { RankSnapshot } from "../utils/rankTier";
 
 type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
@@ -10,6 +11,8 @@ type UseSubmitAnswersOptions = {
   day: number;
   category: "essential" | "anyone" | "favorites";
   difficulty: "rank" | "all" | "하" | "중" | "상";
+  solveMode?: QuizSolveMode;
+  currentTotalPoints?: number | null;
   userKey: string;
   nickname?: string;
   session: Session | null;
@@ -18,8 +21,8 @@ type UseSubmitAnswersOptions = {
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   onWrongAnswers: (day: number, notes: Array<{ questionId?: string; day: number; no: number; q: string; picked: string; ans: string; ex?: string }>, correctNos: number[]) => void;
-  onRankUpdate?: (rank: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } }) => void;
-  onSubmitted?: (day: number) => void;
+  onRankUpdate?: (rank: RankSnapshot) => void;
+  onSubmitted?: (day: number, solveMode: QuizSolveMode) => void;
 };
 
 export function useSubmitAnswers({
@@ -28,6 +31,8 @@ export function useSubmitAnswers({
   day,
   category,
   difficulty,
+  solveMode = "normal",
+  currentTotalPoints,
   userKey,
   nickname,
   session,
@@ -94,10 +99,12 @@ export function useSubmitAnswers({
       const data = await apiRequest<{
         ok?: boolean;
         error?: string;
+        solveMode?: QuizSolveMode;
         answeredCount?: number;
         correctCount?: number;
+        wrongCount?: number;
         scoreRate?: number;
-        rank?: { totalPoints?: number; position?: number | null; tier?: { label?: string; key?: string } };
+        rank?: RankSnapshot;
       }>("/api/grade", {
         method: "POST",
         headers,
@@ -106,6 +113,9 @@ export function useSubmitAnswers({
           ...(!session?.access_token && nickname ? { nickname } : {}),
           day,
           category: category === "favorites" ? "all" : category,
+          mode: solveMode,
+          isRetry: solveMode === "retry",
+          isReview: solveMode === "review",
           source: "web",
           answers,
         }),
@@ -113,6 +123,15 @@ export function useSubmitAnswers({
       if (!data.ok) {
         throw new Error(data.error || "답안 제출에 실패했습니다.");
       }
+
+      const serverSolveMode: QuizSolveMode =
+        data.solveMode === "retry" || data.solveMode === "review" || data.solveMode === "normal"
+          ? data.solveMode
+          : solveMode;
+      const earnedPoints =
+        typeof currentTotalPoints === "number" && typeof data.rank?.totalPoints === "number"
+          ? data.rank.totalPoints - currentTotalPoints
+          : null;
 
       if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
@@ -134,7 +153,27 @@ export function useSubmitAnswers({
       } catch {
         // Server submission remains authoritative if legacy storage is unavailable.
       }
-      onSubmitted?.(day);
+      onSubmitted?.(day, serverSolveMode);
+
+      if (serverSolveMode === "retry") {
+        if (solveMode === "normal") {
+          onNotice("이미 푼 문항이 포함되어 다시풀기(0P)로 처리되었습니다. 복습 점수(+2P)를 받으려면 다시풀기에서 '복습'을 선택해 주세요.");
+        } else {
+          onNotice("다시풀기 채점이 완료되었습니다. (중복 점수 제한으로 0P 적립)");
+        }
+      } else if (serverSolveMode === "review") {
+        if (earnedPoints !== null && earnedPoints > 0) {
+          onNotice(`복습 채점 완료! 정답 복습으로 +${earnedPoints.toLocaleString("ko-KR")}P 적립되었습니다.`);
+        } else if (earnedPoints === 0) {
+          onNotice("복습 채점이 완료되었습니다. (문항당 일 1회·일 최대 20회 한도 또는 오답으로 추가 점수 없음)");
+        } else {
+          onNotice("복습 채점이 완료되었습니다.");
+        }
+      } else if (earnedPoints !== null && earnedPoints > 0) {
+        onNotice(`채점 완료! +${earnedPoints.toLocaleString("ko-KR")}P 적립되었습니다.`);
+      } else if (earnedPoints === 0 && (data.answeredCount ?? 0) > 0) {
+        onNotice("채점이 완료되었습니다. (이미 푼 문항은 중복 점수가 적립되지 않습니다.)");
+      }
 
       setQuestions(questions.map((question) => {
         const answer = answers.find((item) => item.questionId === question.id);
