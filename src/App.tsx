@@ -37,7 +37,9 @@ import {
   deleteWrongSubmission,
   deleteWrongSubmissions,
   getAdMode,
+  getUserSubmissions,
   mergeGuestAccount,
+  resetOwnSubmissions,
   type AdModeResponse,
 } from "./api";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
@@ -69,6 +71,7 @@ import {
   findLocalQuestion,
   getBankMeta,
   getLocalQuestionCount,
+  getLocalQuestions,
   needsDailySync,
   syncQuestionBank,
   upsertLocalQuestions,
@@ -152,10 +155,12 @@ export default function App() {
   const requireAuth = authReady && !anonIssuing && !canAccessQuiz;
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
+  const [syncedSubmissionsUserKey, setSyncedSubmissionsUserKey] = useState("");
   useEffect(() => {
     if (!activeUserKey) {
       setWrongNotes([]);
       setWrongAddedDelta(0);
+      setSyncedSubmissionsUserKey("");
       return;
     }
     try {
@@ -184,6 +189,87 @@ export default function App() {
     }
     setWrongAddedDelta(0);
   }, [activeUserKey]);
+  useEffect(() => {
+    if (!canAccessQuiz || !session?.access_token || !activeUserKey) return;
+    if (syncedSubmissionsUserKey === activeUserKey) return;
+
+    let active = true;
+    async function hydrateUserSubmissions() {
+      try {
+        const res = await getUserSubmissions({ accessToken: session!.access_token });
+        if (!active) return;
+        const rows = Array.isArray(res.submissions) ? res.submissions : [];
+        const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, activeUserKey);
+        const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, activeUserKey);
+        const wrongKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, activeUserKey);
+
+        const submitted: Record<string, number> = {};
+        const graded: Record<string, boolean> = {};
+        for (const item of rows) {
+          if (!item?.questionId || !Number.isInteger(item.day) || item.day < 1) continue;
+          const storageKey = `${item.day}_${item.questionId}`;
+          if (typeof item.selectedOptionIndex === "number") {
+            submitted[storageKey] = item.selectedOptionIndex;
+          }
+          graded[storageKey] = true;
+        }
+        try {
+          localStorage.setItem(submittedKey, JSON.stringify(submitted));
+          localStorage.setItem(gradedKey, JSON.stringify(graded));
+        } catch {
+          // Ignore storage quota errors.
+        }
+
+        // Restore wrong notes from server submissions when local wrong-note storage is absent (e.g. cleared localStorage / new device).
+        if (localStorage.getItem(wrongKey) === null && rows.some((item) => item.isCorrect === false)) {
+          try {
+            const localBank = await getLocalQuestions();
+            if (!active) return;
+            const byId = new Map(localBank.map((question) => [String(question.id), question]));
+            const restored: WrongNoteItem[] = [];
+            const seen = new Set<string>();
+            for (const item of rows) {
+              if (item.isCorrect !== false) continue;
+              const q = byId.get(String(item.questionId));
+              if (!q || !q.no) continue;
+              const dedupeKey = `${item.day}_${q.no}`;
+              if (seen.has(dedupeKey)) continue;
+              seen.add(dedupeKey);
+              const pickedIndex = typeof item.selectedOptionIndex === "number" ? item.selectedOptionIndex : -1;
+              restored.push({
+                questionId: String(q.id),
+                day: item.day,
+                no: q.no,
+                q: q.q,
+                picked: pickedIndex >= 0 ? (q.options[pickedIndex] ?? "") : "",
+                ans: typeof q.answer === "number" ? (q.options[q.answer] ?? "") : "",
+                ex: q.explain,
+              });
+            }
+            if (restored.length > 0) {
+              localStorage.setItem(wrongKey, JSON.stringify(restored));
+              setWrongNotes(restored);
+            }
+          } catch {
+            // Skip wrong-note hydration if local question bank is unavailable.
+          }
+        }
+      } catch {
+        // Keep existing local submission records when offline or endpoint fails.
+      } finally {
+        if (active) {
+          setSyncedSubmissionsUserKey(activeUserKey);
+          refreshDayProgressRef.current();
+          setQuizReloadKey((current) => current + 1);
+        }
+      }
+    }
+
+    void hydrateUserSubmissions();
+    return () => {
+      active = false;
+    };
+  }, [canAccessQuiz, session?.access_token, activeUserKey, syncedSubmissionsUserKey]);
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
   const anonInitAttemptedRef = useRef(false);
@@ -619,7 +705,7 @@ export default function App() {
     setWrongNotes([]);
     setWrongAddedDelta(0);
     if (userKey) {
-      localStorage.removeItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey));
+      localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), "[]");
     }
     void syncDeletedWrongNotesToBackend(removed);
   }
@@ -657,6 +743,10 @@ export default function App() {
     setNotice("");
     setSelectedIndexes({});
   }, []);
+  const refreshDayProgressRef = useRef<() => void>(() => {});
+  const onQuizHydrated = useCallback(() => {
+    refreshDayProgressRef.current();
+  }, []);
   const { questions, setQuestions, loading, rankDifficulty, serverMeta } = useQuizQuestions({
     day,
     category,
@@ -667,7 +757,8 @@ export default function App() {
     reloadKey: quizReloadKey,
     onError: setError,
     onStart: onQuizLoadStart,
-    enabled: canAccessQuiz,
+    onHydrated: onQuizHydrated,
+    enabled: canAccessQuiz && (!activeUserKey || syncedSubmissionsUserKey === activeUserKey),
   });
   questionsCountRef.current = questions.length;
   questionsRef.current = questions;
@@ -767,6 +858,7 @@ export default function App() {
     category: "essential",
     enabled: canAccessQuiz,
   });
+  refreshDayProgressRef.current = refreshDayProgress;
   const { leaderboard, setLeaderboard, myRank, setMyRank, loading: rankLoading } = useLeaderboard({
     enabled: canAccessQuiz && view === "rank",
     session,
@@ -839,11 +931,12 @@ export default function App() {
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
 
-  function resetDay() {
+  async function resetDay() {
     setSelectedIndexes({});
     setWrongAddedDelta(0);
     setNotice("");
     setError("");
+    const questionIds = questions.map((item) => String(item.id)).filter(Boolean);
     try {
       const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
       const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
@@ -882,6 +975,37 @@ export default function App() {
       })),
     );
     setQuizResetSignal((current) => current + 1);
+
+    try {
+      if (category === "favorites" && questionIds.length === 0) {
+        refreshDayProgress();
+        return;
+      }
+      const payload =
+        category === "favorites"
+          ? {
+            questionIds,
+            ...(!session?.access_token && userKey ? { userKey } : {}),
+          }
+          : {
+            day,
+            category,
+            ...(!session?.access_token && userKey ? { userKey } : {}),
+          };
+      const res = await resetOwnSubmissions({
+        accessToken: session?.access_token,
+        payload,
+      });
+      refreshDayProgress();
+      setNotice(res.message || "제출한 답안이 초기화되었습니다. 문제를 다시 풀 수 있습니다.");
+    } catch (caught) {
+      refreshDayProgress();
+      setError(
+        caught instanceof Error
+          ? `서버 답안 초기화에 실패했습니다: ${caught.message}`
+          : "서버 답안 초기화에 실패했습니다.",
+      );
+    }
   }
 
   useEffect(() => {
@@ -1108,7 +1232,7 @@ export default function App() {
           setWrongAddedDelta(0);
         }}
         onDifficultyChange={setDifficulty}
-        onResetDay={resetDay}
+        onResetDay={() => void resetDay()}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         fcm={fcm}
@@ -1134,6 +1258,7 @@ export default function App() {
         }}
         onSignedOut={() => {
           clearLegacyUnscopedQuizStorage();
+          setSyncedSubmissionsUserKey("");
           setProfileNickname("");
           setNeedsNickname(false);
           setConfirmedNicknameUserId("");

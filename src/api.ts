@@ -371,3 +371,69 @@ export function deleteWrongSubmissions(options: {
     }),
   });
 }
+
+export type ResetSubmissionsPayload = {
+  day?: number;
+  category?: "essential" | "anyone" | "all";
+  questionIds?: string[];
+  userKey?: string;
+};
+
+export type ResetSubmissionsResponse = {
+  ok: boolean;
+  reset?: boolean;
+  userKey?: string;
+  day?: number;
+  deletedCount?: number;
+  questionIds?: string[];
+  message?: string;
+  error?: string;
+};
+
+export function resetOwnSubmissions(options: {
+  accessToken?: string;
+  payload: ResetSubmissionsPayload;
+}): Promise<ResetSubmissionsResponse> {
+  const headers: HeadersInit = { "Content-Type": "application/json" };
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
+  return apiRequest<ResetSubmissionsResponse>("/api/submissions/reset", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(options.payload),
+  });
+}
+
+export type UserSubmissionItem = {
+  questionId: string;
+  day: number;
+  category?: string;
+  selectedOptionIndex?: number;
+  isCorrect?: boolean;
+  submittedAt?: string;
+};
+
+export type GetUserSubmissionsResponse = {
+  ok: boolean;
+  submissions?: UserSubmissionItem[];
+  error?: string;
+  message?: string;
+};
+
+export function getUserSubmissions(options: {
+  accessToken: string;
+  day?: number;
+  category?: "essential" | "anyone" | "all";
+  onlyWrong?: boolean;
+}): Promise<GetUserSubmissionsResponse> {
+  const params = new URLSearchParams();
+  if (typeof options.day === "number") params.set("day", String(options.day));
+  if (options.category) params.set("category", options.category);
+  if (typeof options.onlyWrong === "boolean") params.set("onlyWrong", String(options.onlyWrong));
+  const query = params.toString();
+  const path = query ? `/api/submissions?${query}` : "/api/submissions";
+  return apiRequest<GetUserSubmissionsResponse>(path, {
+    headers: { Authorization: `Bearer ${options.accessToken}` },
+  });
+}

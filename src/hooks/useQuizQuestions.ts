@@ -32,6 +32,7 @@ type UseQuizQuestionsOptions = {
   favoriteIds: string[];
   onError: (message: string) => void;
   onStart: () => void;
+  onHydrated?: (questions: QuizQuestion[]) => void;
   reloadKey: number;
   enabled?: boolean;
 };
@@ -92,6 +93,37 @@ function applyLocalSubmissionState(
   }
 }
 
+function syncServerSubmissionsToLocalStorage(
+  list: QuizQuestion[],
+  day: number,
+  isFav: boolean,
+  userKey: string,
+): boolean {
+  const safeUser = (userKey || "").trim();
+  if (!safeUser || !list.length) return false;
+  try {
+    const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, safeUser);
+    const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, safeUser);
+    const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
+    const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
+    let hydratedAny = false;
+    for (const question of list) {
+      if (!question.isSubmitted || typeof question.selectedOptionIndex !== "number") continue;
+      const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
+      submitted[storageKey] = question.selectedOptionIndex;
+      graded[storageKey] = true;
+      hydratedAny = true;
+    }
+    if (hydratedAny) {
+      localStorage.setItem(submittedKey, JSON.stringify(submitted));
+      localStorage.setItem(gradedKey, JSON.stringify(graded));
+    }
+    return hydratedAny;
+  } catch {
+    return false;
+  }
+}
+
 export function useQuizQuestions({
   day,
   category,
@@ -101,6 +133,7 @@ export function useQuizQuestions({
   favoriteIds,
   onError,
   onStart,
+  onHydrated,
   reloadKey,
   enabled = true,
 }: UseQuizQuestionsOptions) {
@@ -114,6 +147,8 @@ export function useQuizQuestions({
   const [dataSource, setDataSource] = useState<"local" | "backend" | null>(null);
   const favoriteIdsRef = useRef<string[]>(favoriteIds);
   favoriteIdsRef.current = favoriteIds;
+  const onHydratedRef = useRef(onHydrated);
+  onHydratedRef.current = onHydrated;
 
   useEffect(() => {
     if (!enabled) {
@@ -135,7 +170,7 @@ export function useQuizQuestions({
 
       const isFav = category === "favorites";
 
-      // 1) Local-first lookup from IndexedDB
+      // 1) Local-first lookup from IndexedDB (submission states are hydrated once on login via GET /api/submissions)
       const localBank = await getLocalQuestions();
       if (controller.signal.aborted) return;
 
@@ -209,7 +244,16 @@ export function useQuizQuestions({
         const compatibleQuestions = isFav
           ? loadedQuestions.filter((question) => favSet.has(String(question.id)))
           : loadedQuestions;
+        const hydratedAny = syncServerSubmissionsToLocalStorage(
+          compatibleQuestions,
+          day,
+          isFav,
+          userKey,
+        );
         setQuestions(applyLocalSubmissionState(compatibleQuestions, day, isFav, userKey));
+        if (hydratedAny) {
+          onHydratedRef.current?.(compatibleQuestions);
+        }
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         const message = caught instanceof Error ? caught.message : "문제를 불러오지 못했습니다.";
