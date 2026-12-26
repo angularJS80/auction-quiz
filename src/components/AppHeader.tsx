@@ -33,6 +33,7 @@ type AppHeaderProps = {
     position?: number | null;
     tier?: { label?: string; key?: string };
   } | null;
+  rankRules?: Record<string, unknown> | null;
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
@@ -46,6 +47,73 @@ type AppHeaderProps = {
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
 };
+
+type RankTierRule = {
+  key?: string;
+  label?: string;
+  minPoints?: number;
+  maxPoints?: number | null;
+};
+
+function computeRankExp(
+  rankMe: AppHeaderProps["rankMe"],
+  rankRules: AppHeaderProps["rankRules"],
+): { pct: number; isMax: boolean; label: string; title: string } | null {
+  const rawTiers = (rankRules as { tiers?: unknown[] } | null)?.tiers;
+  if (!Array.isArray(rawTiers) || rawTiers.length === 0) return null;
+
+  const tiers = (rawTiers as RankTierRule[])
+    .filter((item) => item && typeof item === "object")
+    .slice()
+    .sort((a, b) => Number(a.minPoints ?? 0) - Number(b.minPoints ?? 0));
+  if (tiers.length === 0) return null;
+
+  const points = Math.max(0, Number(rankMe?.totalPoints ?? 0));
+  const currentKey = String(rankMe?.tier?.key || "").toLowerCase();
+  let currentIndex = currentKey
+    ? tiers.findIndex((tier) => String(tier.key || "").toLowerCase() === currentKey)
+    : -1;
+  if (currentIndex < 0) {
+    currentIndex = 0;
+    for (let i = 0; i < tiers.length; i += 1) {
+      if (points >= Number(tiers[i].minPoints ?? 0)) {
+        currentIndex = i;
+      }
+    }
+  }
+
+  const currentTier = tiers[currentIndex];
+  const nextTier = tiers[currentIndex + 1];
+  const currentLabel = String(
+    rankMe?.tier?.label || currentTier?.label || currentTier?.key || "Lv1",
+  );
+  const formattedPoints = points.toLocaleString("ko-KR");
+
+  if (!nextTier) {
+    return {
+      pct: 100,
+      isMax: true,
+      label: "MAX",
+      title: `${currentLabel} · ${formattedPoints}P · 최고 레벨 달성`,
+    };
+  }
+
+  const floor = Number(currentTier.minPoints ?? 0);
+  const target = Number(
+    nextTier.minPoints ?? (currentTier.maxPoints != null ? Number(currentTier.maxPoints) + 1 : points),
+  );
+  const span = Math.max(1, target - floor);
+  const earned = Math.max(0, Math.min(span, points - floor));
+  const pct = Math.max(0, Math.min(100, Math.round((earned / span) * 100)));
+  const remaining = Math.max(0, target - points).toLocaleString("ko-KR");
+
+  return {
+    pct,
+    isMax: false,
+    label: `${pct}%`,
+    title: `${currentLabel} · ${formattedPoints}P · 다음 레벨까지 ${remaining}P (${pct}%)`,
+  };
+}
 
 export function AppHeader({
   view,
@@ -63,6 +131,7 @@ export function AppHeader({
   onDifficultyChange,
   onResetDay,
   rankMe,
+  rankRules,
   fcm,
   questionBank,
   authSyncing,
@@ -78,6 +147,7 @@ export function AppHeader({
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
+  const rankExp = computeRankExp(rankMe, rankRules);
   const canExitApp = typeof window !== "undefined" && typeof window.AuctionQuizApp?.exitApp === "function";
 
   function confirmExitApp() {
@@ -109,13 +179,26 @@ export function AppHeader({
           {isAuthenticated && (
             <button
               type="button"
-              className="header-rank-btn"
+              className={`header-rank-btn${rankExp ? " has-exp" : ""}`}
               onClick={() => onViewChange(view === "rank" ? "quiz" : "rank")}
-              title="내 랭크 및 레벨 보기"
-              aria-label="내 랭크 보기"
+              title={rankExp?.title || "내 랭크 및 레벨 보기"}
+              aria-label={rankExp?.title || "내 랭크 보기"}
             >
               <Shield size={14} className="header-rank-icon" aria-hidden="true" />
-              <span className="header-rank-label">{tierLabel}</span>
+              <span className="header-rank-content">
+                <span className="header-rank-label">{tierLabel}</span>
+                {rankExp && (
+                  <span className="header-rank-exp-row" aria-hidden="true">
+                    <span className="header-rank-exp-track">
+                      <span
+                        className={`header-rank-exp-fill${rankExp.isMax ? " is-max" : ""}`}
+                        style={{ width: `${rankExp.pct}%` }}
+                      />
+                    </span>
+                    <span className="header-rank-exp-pct">{rankExp.label}</span>
+                  </span>
+                )}
+              </span>
             </button>
           )}
           <AuthControls

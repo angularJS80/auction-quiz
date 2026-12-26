@@ -133,19 +133,26 @@ html.android-wv {
 .header-rank-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 9px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 9px;
   border-radius: 10px;
   border: 1px solid rgba(245, 158, 11, 0.55);
   background: rgba(245, 158, 11, 0.08);
   color: var(--text-strong);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   white-space: nowrap;
   min-width: 0;
   flex-shrink: 1;
-  max-width: min(165px, 40vw);
+  max-width: min(176px, 44vw);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.header-rank-btn:hover {
+  border-color: var(--primary);
+  background: rgba(245, 158, 11, 0.13);
 }
 
 .header-rank-icon {
@@ -153,10 +160,69 @@ html.android-wv {
   flex-shrink: 0;
 }
 
+.header-rank-content {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .header-rank-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.15;
+}
+
+.header-rank-exp-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.header-rank-exp-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 18%, var(--border));
+  overflow: hidden;
+}
+
+.header-rank-exp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), #fbbf24);
+  transition: width 0.35s ease;
+}
+
+.header-rank-exp-fill.is-max {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.header-rank-exp-pct {
+  font-size: 0.61rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+@media (max-width: 390px) {
+  .header-rank-btn {
+    padding: 3px 7px;
+    gap: 5px;
+    max-width: min(158px, 43vw);
+    font-size: 0.71rem;
+  }
+
+  .header-rank-exp-track {
+    min-width: 36px;
+  }
 }
 
 .header-icon-btn {

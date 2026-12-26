@@ -14,7 +14,6 @@ import {
   KeyRound,
   LoaderCircle,
   Megaphone,
-  Menu,
   RefreshCw,
   Settings,
   Settings2,
@@ -362,10 +361,10 @@ export function MenuDrawer({
         type="button"
         className={`header-menu-btn${session && needsNickname ? " needs-nick" : ""}`}
         onClick={() => setOpen(true)}
-        aria-label="메뉴 열기"
-        title="메뉴"
+        aria-label="설정 열기"
+        title="설정"
       >
-        <Menu size={17} strokeWidth={2.5} />
+        <Settings size={17} strokeWidth={2.2} />
       </button>
       {open && createPortal(
         <div
@@ -375,9 +374,9 @@ export function MenuDrawer({
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <aside className="drawer" role="dialog" aria-modal="true" aria-label="메뉴 및 설정">
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label="설정">
             <div className="drawer-heading">
-              <strong>메뉴 및 설정</strong>
+              <strong>설정</strong>
               <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
                 <X size={16} strokeWidth={2.2} />
               </button>

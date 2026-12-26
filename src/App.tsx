@@ -1248,6 +1248,7 @@ export default function App() {
         onResetDay={() => void resetDay()}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
+        rankRules={rankRules}
         fcm={fcm}
         questionBank={{
           meta: bankMeta,
