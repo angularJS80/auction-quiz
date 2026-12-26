@@ -31,7 +31,14 @@ import { AdminAutomationView } from "./components/AdminAutomationView";
 import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
+import { TierUpModal } from "./components/TierUpModal";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
+import {
+  normalizeRankTiers,
+  resolveRankTierState,
+  stripLevelPrefix,
+  type TierUpEventData,
+} from "./utils/rankTier";
 import {
   apiRequest,
   deleteWrongSubmission,
@@ -108,6 +115,16 @@ export default function App() {
     position?: number | null;
     tier?: { label?: string; key?: string };
   } | null>(null);
+  const [tierUpEvent, setTierUpEvent] = useState<TierUpEventData | null>(null);
+  const [headerExpOverride, setHeaderExpOverride] = useState<{
+    tierLabel?: string;
+    pct: number;
+    label: string;
+    isMax?: boolean;
+    isCelebrating100?: boolean;
+  } | null>(null);
+  const baselineTierRef = useRef<{ userKey: string; tierIndex: number } | null>(null);
+  const levelUpTimersRef = useRef<number[]>([]);
   const [profileNickname, setProfileNickname] = useState("");
   const [needsNickname, setNeedsNickname] = useState(false);
   const [wrongOpen, setWrongOpen] = useState(false);
@@ -443,6 +460,14 @@ export default function App() {
     void apiRequest<Record<string, unknown>>("/api/rank/tiers").then(setRankRules).catch(() => {});
   }, [canAccessQuiz]);
 
+  const refreshRankMe = useCallback(() => {
+    if (!canAccessQuiz || !session?.access_token) return;
+    void apiRequest<{ rank?: typeof rankMe }>(
+      "/api/rank/me",
+      { headers: { Authorization: `Bearer ${session.access_token}` } },
+    ).then((data) => setRankMe(data.rank ?? null)).catch(() => {});
+  }, [canAccessQuiz, session?.access_token]);
+
   useEffect(() => {
     if (!canAccessQuiz || !session?.access_token) {
       setRankMe(null);
@@ -453,6 +478,88 @@ export default function App() {
       { headers: { Authorization: `Bearer ${session.access_token}` } },
     ).then((data) => setRankMe(data.rank ?? null)).catch(() => setRankMe(null));
   }, [canAccessQuiz, session?.access_token]);
+
+  useEffect(() => {
+    return () => {
+      levelUpTimersRef.current.forEach((id) => window.clearTimeout(id));
+      levelUpTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeUserKey || !rankMe || !rankRules) {
+      if (!activeUserKey || !rankMe) {
+        baselineTierRef.current = null;
+        setHeaderExpOverride(null);
+        setTierUpEvent(null);
+      }
+      return;
+    }
+    const resolved = resolveRankTierState(rankMe, rankRules);
+    if (!resolved) return;
+
+    const prev = baselineTierRef.current;
+    if (!prev || prev.userKey !== activeUserKey) {
+      baselineTierRef.current = { userKey: activeUserKey, tierIndex: resolved.tierIndex };
+      return;
+    }
+
+    if (resolved.tierIndex < prev.tierIndex) {
+      baselineTierRef.current = { userKey: activeUserKey, tierIndex: resolved.tierIndex };
+      setHeaderExpOverride(null);
+      setTierUpEvent(null);
+      return;
+    }
+
+    if (resolved.tierIndex > prev.tierIndex) {
+      const tiers = normalizeRankTiers(rankRules);
+      const prevTierRule = tiers[prev.tierIndex];
+      const prevLabel = String(prevTierRule?.label || prevTierRule?.key || `Lv${prev.tierIndex + 1}`);
+      baselineTierRef.current = { userKey: activeUserKey, tierIndex: resolved.tierIndex };
+
+      levelUpTimersRef.current.forEach((id) => window.clearTimeout(id));
+      levelUpTimersRef.current = [];
+
+      // Phase 1: Keep previous tier badge while filling EXP bar smoothly to 100%.
+      setHeaderExpOverride({
+        tierLabel: prevLabel,
+        pct: 100,
+        label: "100%",
+        isCelebrating100: true,
+      });
+
+      const celebrationData: TierUpEventData = {
+        previousTierLabel: prevLabel,
+        previousTierTitle: stripLevelPrefix(prevLabel),
+        newLevelNumber: resolved.levelNumber,
+        newTierKey: resolved.tierKey,
+        newTierLabel: resolved.tierLabel,
+        newTierTitle: resolved.tierTitle,
+        totalPoints: resolved.totalPoints,
+        nextTierLabel: resolved.nextTierLabel,
+        nextTierPct: resolved.pct,
+        nextTierRemaining: resolved.remainingPoints,
+        isMax: resolved.isMax,
+      };
+
+      // Phase 2: Pop the Tier-Up celebration modal, switch to the new tier, and reset gauge to 0% -> new pct%.
+      const phase2Timer = window.setTimeout(() => {
+        setTierUpEvent(celebrationData);
+        setHeaderExpOverride({
+          tierLabel: resolved.tierLabel,
+          pct: 0,
+          label: resolved.isMax ? "MAX" : "0%",
+          isMax: resolved.isMax,
+        });
+        const resetTimer = window.setTimeout(() => {
+          setHeaderExpOverride(null);
+        }, 120);
+        levelUpTimersRef.current.push(resetTimer);
+      }, 520);
+
+      levelUpTimersRef.current.push(phase2Timer);
+    }
+  }, [activeUserKey, rankMe, rankRules]);
 
   useEffect(() => {
     if (!canAccessQuiz || !session?.access_token) {
@@ -640,6 +747,7 @@ export default function App() {
       setCommentContent("");
       setReplyParentId(null);
       await openComments({ ...activeCommentQuestion, isComment: nextIsComment });
+      refreshRankMe();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
     }
@@ -1249,6 +1357,7 @@ export default function App() {
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
+        rankExpOverride={headerExpOverride}
         fcm={fcm}
         questionBank={{
           meta: bankMeta,
@@ -1490,6 +1599,14 @@ export default function App() {
           onDeleteSelected={deleteSelectedWrongNotes}
           onClearAll={clearWrongNotes}
           onClose={() => setWrongOpen(false)}
+        />
+      )}
+
+      {canAccessQuiz && (
+        <TierUpModal
+          event={tierUpEvent}
+          onClose={() => setTierUpEvent(null)}
+          onOpenRank={() => setView("rank")}
         />
       )}
     </div>

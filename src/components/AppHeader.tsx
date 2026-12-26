@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Check, LogOut, Plus, RotateCcw, Shield, Star } from "lucide-react";
+import { resolveRankTierState } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
@@ -34,6 +35,13 @@ type AppHeaderProps = {
     tier?: { label?: string; key?: string };
   } | null;
   rankRules?: Record<string, unknown> | null;
+  rankExpOverride?: {
+    tierLabel?: string;
+    pct: number;
+    label: string;
+    isMax?: boolean;
+    isCelebrating100?: boolean;
+  } | null;
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
@@ -47,73 +55,6 @@ type AppHeaderProps = {
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
 };
-
-type RankTierRule = {
-  key?: string;
-  label?: string;
-  minPoints?: number;
-  maxPoints?: number | null;
-};
-
-function computeRankExp(
-  rankMe: AppHeaderProps["rankMe"],
-  rankRules: AppHeaderProps["rankRules"],
-): { pct: number; isMax: boolean; label: string; title: string } | null {
-  const rawTiers = (rankRules as { tiers?: unknown[] } | null)?.tiers;
-  if (!Array.isArray(rawTiers) || rawTiers.length === 0) return null;
-
-  const tiers = (rawTiers as RankTierRule[])
-    .filter((item) => item && typeof item === "object")
-    .slice()
-    .sort((a, b) => Number(a.minPoints ?? 0) - Number(b.minPoints ?? 0));
-  if (tiers.length === 0) return null;
-
-  const points = Math.max(0, Number(rankMe?.totalPoints ?? 0));
-  const currentKey = String(rankMe?.tier?.key || "").toLowerCase();
-  let currentIndex = currentKey
-    ? tiers.findIndex((tier) => String(tier.key || "").toLowerCase() === currentKey)
-    : -1;
-  if (currentIndex < 0) {
-    currentIndex = 0;
-    for (let i = 0; i < tiers.length; i += 1) {
-      if (points >= Number(tiers[i].minPoints ?? 0)) {
-        currentIndex = i;
-      }
-    }
-  }
-
-  const currentTier = tiers[currentIndex];
-  const nextTier = tiers[currentIndex + 1];
-  const currentLabel = String(
-    rankMe?.tier?.label || currentTier?.label || currentTier?.key || "Lv1",
-  );
-  const formattedPoints = points.toLocaleString("ko-KR");
-
-  if (!nextTier) {
-    return {
-      pct: 100,
-      isMax: true,
-      label: "MAX",
-      title: `${currentLabel} · ${formattedPoints}P · 최고 레벨 달성`,
-    };
-  }
-
-  const floor = Number(currentTier.minPoints ?? 0);
-  const target = Number(
-    nextTier.minPoints ?? (currentTier.maxPoints != null ? Number(currentTier.maxPoints) + 1 : points),
-  );
-  const span = Math.max(1, target - floor);
-  const earned = Math.max(0, Math.min(span, points - floor));
-  const pct = Math.max(0, Math.min(100, Math.round((earned / span) * 100)));
-  const remaining = Math.max(0, target - points).toLocaleString("ko-KR");
-
-  return {
-    pct,
-    isMax: false,
-    label: `${pct}%`,
-    title: `${currentLabel} · ${formattedPoints}P · 다음 레벨까지 ${remaining}P (${pct}%)`,
-  };
-}
 
 export function AppHeader({
   view,
@@ -132,6 +73,7 @@ export function AppHeader({
   onResetDay,
   rankMe,
   rankRules,
+  rankExpOverride,
   fcm,
   questionBank,
   authSyncing,
@@ -146,8 +88,22 @@ export function AppHeader({
   isAuthenticated = true,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const tierLabel = rankMe?.tier?.label || rankMe?.tier?.key || "Lv1 임차인 (후순위)";
-  const rankExp = computeRankExp(rankMe, rankRules);
+  const resolvedRank = resolveRankTierState(rankMe, rankRules);
+  const tierLabel =
+    rankExpOverride?.tierLabel ||
+    resolvedRank?.tierLabel ||
+    rankMe?.tier?.label ||
+    rankMe?.tier?.key ||
+    "Lv1 임차인 (후순위)";
+  const rankExp = rankExpOverride
+    ? {
+      pct: rankExpOverride.pct,
+      isMax: Boolean(rankExpOverride.isMax),
+      label: rankExpOverride.label,
+      title: resolvedRank?.title || tierLabel,
+    }
+    : resolvedRank;
+  const isLevelingUp = Boolean(rankExpOverride?.isCelebrating100);
   const canExitApp = typeof window !== "undefined" && typeof window.AuctionQuizApp?.exitApp === "function";
 
   function confirmExitApp() {
@@ -179,7 +135,7 @@ export function AppHeader({
           {isAuthenticated && (
             <button
               type="button"
-              className={`header-rank-btn${rankExp ? " has-exp" : ""}`}
+              className={`header-rank-btn${rankExp ? " has-exp" : ""}${isLevelingUp ? " is-leveling-up" : ""}`}
               onClick={() => onViewChange(view === "rank" ? "quiz" : "rank")}
               title={rankExp?.title || "내 랭크 및 레벨 보기"}
               aria-label={rankExp?.title || "내 랭크 보기"}
