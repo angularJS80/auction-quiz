@@ -108,50 +108,63 @@ export function CommentsModal({
           </h2>
           <button type="button" className="auth-button" onClick={onClose}>닫기</button>
         </div>
-        {loading ? (
-          <p>불러오는 중...</p>
-        ) : comments.length ? (
+        {!loading && comments.length ? (
           comments.map((comment) => {
             const isHighlightedComment =
               highlightCommentId !== null &&
               highlightCommentId !== undefined &&
               String(comment.id) === String(highlightCommentId);
+
+            const renderNode = (
+              node: {
+                id: string | number;
+                content: string;
+                authorName?: string;
+                userKey?: string;
+                replies?: Array<any>;
+              },
+              isReplyNode = false,
+            ) => {
+              const targetId = isReplyNode ? highlightReplyId : highlightCommentId;
+              const isNodeHighlighted =
+                targetId !== null &&
+                targetId !== undefined &&
+                String(node.id) === String(targetId);
+
+              return (
+                <article
+                  key={node.id}
+                  data-comment-id={String(node.id)}
+                  className={[
+                    isReplyNode ? "comment-reply" : "",
+                    isNodeHighlighted ? "is-push-highlighted" : "",
+                  ].filter(Boolean).join(" ")}
+                >
+                  <div className="comment-author-row">
+                    <strong>{node.authorName || "익명"}</strong>
+                    {isNodeHighlighted && isReplyNode && <span className="comment-new-badge">새 답변</span>}
+                  </div>
+                  <p>{node.content}</p>
+                  <div className="comment-actions-row">
+                    {session && (
+                      <button type="button" onClick={() => onSetReplyParent(node.id)}>
+                        답글
+                      </button>
+                    )}
+                    {session && (String(node.userKey || "") === session.user.id || isAdmin) && renderDeleteAction(node.id)}
+                  </div>
+                  {Array.isArray(node.replies) && node.replies.map((child) => renderNode(child, true))}
+                </article>
+              );
+            };
+
             return (
               <article
                 key={comment.id}
                 data-comment-id={String(comment.id)}
                 className={isHighlightedComment ? "is-push-highlighted" : undefined}
               >
-                <strong>{comment.authorName || "익명"}</strong>
-                <p>{comment.content}</p>
-                <div className="comment-actions-row">
-                  {session && (
-                    <button type="button" onClick={() => onSetReplyParent(comment.id)}>답글</button>
-                  )}
-                  {session && (String(comment.userKey || "") === session.user.id || isAdmin) && renderDeleteAction(comment.id)}
-                </div>
-                {comment.replies?.map((reply) => {
-                  const isHighlightedReply =
-                    highlightReplyId !== null &&
-                    highlightReplyId !== undefined &&
-                    String(reply.id) === String(highlightReplyId);
-                  return (
-                    <article
-                      className={`comment-reply${isHighlightedReply ? " is-push-highlighted" : ""}`}
-                      key={reply.id}
-                      data-comment-id={String(reply.id)}
-                    >
-                      <div className="comment-author-row">
-                        <strong>{reply.authorName || "익명"}</strong>
-                        {isHighlightedReply && <span className="comment-new-badge">새 답변</span>}
-                      </div>
-                      <p>{reply.content}</p>
-                      {session && (String(reply.userKey || "") === session.user.id || isAdmin) && (
-                        <div className="comment-actions-row">{renderDeleteAction(reply.id)}</div>
-                      )}
-                    </article>
-                  );
-                })}
+                {renderNode(comment, false)}
               </article>
             );
           })

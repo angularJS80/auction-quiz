@@ -183,6 +183,12 @@ export function useAuctionQuizPush(
       coldStartHandledRef.current = true;
       const coldStartMessage = readColdStartPushMessage();
       if (coldStartMessage) {
+        try {
+          const consumed = JSON.parse(localStorage.getItem("auction_quiz_consumed_pushes_v1") || "[]") as string[];
+          if (Array.isArray(consumed) && consumed.includes(coldStartMessage.id)) {
+            return;
+          }
+        } catch {}
         onPushRef.current(coldStartMessage);
       }
     }
@@ -190,8 +196,16 @@ export function useAuctionQuizPush(
     const handlePush = (event: Event) => {
       const detail = (event as CustomEvent<AuctionQuizPushMessage | undefined>).detail;
       if (!detail || typeof detail !== "object") return;
+      const pushId = typeof detail.id === "string" && detail.id ? detail.id : `push-${Date.now()}`;
+      try {
+        const consumed = JSON.parse(localStorage.getItem("auction_quiz_consumed_pushes_v1") || "[]") as string[];
+        if (Array.isArray(consumed) && consumed.includes(pushId)) {
+          return;
+        }
+      } catch {}
+
       onPushRef.current({
-        id: typeof detail.id === "string" && detail.id ? detail.id : `push-${Date.now()}`,
+        id: pushId,
         title: typeof detail.title === "string" ? detail.title : null,
         body: typeof detail.body === "string" ? detail.body : null,
         data: detail.data && typeof detail.data === "object" ? detail.data : {},

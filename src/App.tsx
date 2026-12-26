@@ -927,7 +927,19 @@ export default function App() {
     );
   }
 
-  async function executePushIntent(intent: NormalizedPushIntent) {
+  async function executePushIntent(intent: NormalizedPushIntent, pushId?: string) {
+    if (pushId) {
+      try {
+        const raw = JSON.parse(localStorage.getItem("auction_quiz_consumed_pushes_v1") || "[]");
+        const list = Array.isArray(raw) ? raw.map(String) : [];
+        if (!list.includes(pushId)) {
+          list.push(pushId);
+          if (list.length > 50) list.shift();
+          localStorage.setItem("auction_quiz_consumed_pushes_v1", JSON.stringify(list));
+        }
+      } catch {}
+    }
+
     if (!canAccessQuizRef.current) {
       pendingPushIntentRef.current = intent;
       setPushBanner(null);
@@ -989,6 +1001,13 @@ export default function App() {
     const intent = normalizePushIntent(message);
     if (!intent) return;
 
+    try {
+      const raw = JSON.parse(localStorage.getItem("auction_quiz_consumed_pushes_v1") || "[]");
+      if (Array.isArray(raw) && raw.map(String).includes(message.id)) {
+        return;
+      }
+    } catch {}
+
     const now = Date.now();
     for (const [key, timestamp] of recentPushRef.current.entries()) {
       if (now - timestamp > 4000) recentPushRef.current.delete(key);
@@ -1010,7 +1029,7 @@ export default function App() {
     }
 
     if (message.source === "notification_tap") {
-      void executePushIntent(intent);
+      void executePushIntent(intent, message.id);
       return;
     }
 
@@ -1102,7 +1121,11 @@ export default function App() {
               <button
                 type="button"
                 className="push-alert-open-btn"
-                onClick={() => void executePushIntent(pushBanner.intent)}
+                onClick={() => {
+                  const pid = pushBanner.id;
+                  setPushBanner(null);
+                  void executePushIntent(pushBanner.intent, pid);
+                }}
               >
                 {pushBanner.intent.kind === "comment_reply" ? "답변 보기" : "풀기"}
               </button>
