@@ -4765,3 +4765,72 @@ html.android-wv {
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 6px 12px;
 }
+
+/* Offline Alert Banner */
+.offline-alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.offline-alert-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+  flex-shrink: 0;
+  animation: offlinePulse 1.8s infinite ease-in-out;
+}
+
+@keyframes offlinePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+.offline-alert-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.offline-alert-copy strong {
+  font-weight: 700;
+  color: var(--bad-text);
+}
+
+.offline-alert-copy span {
+  font-size: 0.78rem;
+  color: var(--text-soft);
+}
+
+.offline-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: var(--surface-elevated);
+  color: var(--bad-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.offline-retry-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+}

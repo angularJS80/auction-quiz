@@ -15,6 +15,14 @@ export type AndroidDeviceInfo = {
   notificationPermission?: string | boolean | null;
 };
 
+export type AuctionQuizNetworkStatus = {
+  online: boolean;
+  type?: string;
+  source?: string;
+  error?: string | null;
+  timestamp?: string;
+};
+
 export type FcmTopicSpec = {
   code: string;
   fcmTopic: string;
@@ -37,12 +45,18 @@ type AuctionQuizBridge = {
   subscribeTopic?: (topic: string) => void;
   unsubscribeTopic?: (topic: string) => void;
   openNotificationSettings?: () => void;
+  openExternalUrl?: (url: string) => void;
+  openExternalBrowser?: (url: string) => void;
+  openBrowser?: (url: string) => void;
+  isNetworkAvailable?: () => boolean;
+  getNetworkStatus?: () => string | AuctionQuizNetworkStatus;
 };
 
 declare global {
   interface Window {
     AuctionQuizApp?: AuctionQuizBridge;
     __AUCTION_QUIZ_DEVICE__?: AndroidDeviceInfo;
+    __AUCTION_QUIZ_NETWORK__?: AuctionQuizNetworkStatus;
   }
 }
 

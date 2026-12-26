@@ -44,6 +44,7 @@ import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
 import { useDayProgress } from "./hooks/useDayProgress";
 import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
+import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { useWebAppReady } from "./hooks/useWebAppReady";
 import {
   isAndroidWebViewContext,
@@ -145,6 +146,7 @@ export default function App() {
   const [includeInactiveUsers, setIncludeInactiveUsers] = useState(false);
   const [adMode, setAdMode] = useState<AdModeResponse | null>(null);
   const [adModeRefreshKey, setAdModeRefreshKey] = useState(0);
+  const network = useNetworkStatus();
   const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
   const prevViewRef = useRef(view);
   const ads = useAuctionQuizAds(undefined, adMode);
@@ -1110,6 +1112,26 @@ export default function App() {
       />
 
       <main className="app-content">
+        {!network.online && (
+          <div className="offline-alert-banner" role="alert">
+            <span className="offline-alert-dot" aria-hidden="true" />
+            <div className="offline-alert-copy">
+              <strong>네트워크 연결이 끊겼습니다</strong>
+              <span>
+                {network.error || "인터넷 연결 상태를 확인하고 있습니다. 로컬 저장된 데이터로 계속 이용할 수 있습니다."}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="offline-retry-btn"
+              onClick={() => {
+                window.location.reload();
+              }}
+            >
+              새로고침
+            </button>
+          </div>
+        )}
         {canAccessQuiz && pushBanner && (
           <div className="push-alert-banner" role="status">
             <Bell size={16} className="push-alert-icon" aria-hidden="true" />
