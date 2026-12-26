@@ -34,6 +34,7 @@ import { isAnonymousSession } from "../auth";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { openExternalUrl } from "../utils/externalLink";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
+import { WithdrawAccountModal } from "./WithdrawAccountModal";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -137,6 +138,7 @@ type MenuDrawerProps = {
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
   onAdminAdModeChanged?: () => void;
+  onAccountWithdrawn?: (message: string) => void;
 };
 
 export function MenuDrawer({
@@ -153,8 +155,10 @@ export function MenuDrawer({
   onViewChange,
   onDifficultyChange,
   onAdminAdModeChanged,
+  onAccountWithdrawn,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
@@ -752,10 +756,37 @@ export function MenuDrawer({
               >
                 개인정보처리방침
               </a>
+              {session && (
+                <button
+                  type="button"
+                  className="drawer-legal-link drawer-withdraw-link"
+                  onClick={() => setWithdrawOpen(true)}
+                >
+                  회원탈퇴
+                </button>
+              )}
             </footer>
           </aside>
         </div>,
         document.body,
+      )}
+      {session && (
+        <WithdrawAccountModal
+          open={withdrawOpen}
+          session={session}
+          isAdmin={isAdmin}
+          expectedNickname={
+            profileNickname ||
+            (session.user.user_metadata?.nickname as string | undefined) ||
+            guestNickname
+          }
+          onClose={() => setWithdrawOpen(false)}
+          onWithdrawn={(message) => {
+            setWithdrawOpen(false);
+            setOpen(false);
+            onAccountWithdrawn?.(message);
+          }}
+        />
       )}
     </div>
   );

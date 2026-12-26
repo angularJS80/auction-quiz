@@ -169,3 +169,37 @@ export function clearPendingGuestUserKey() {
   }
 }
 
+export function clearWithdrawnAccountStorage(userId?: string) {
+  const localKeys = [
+    "auction_quiz_auth_session_v1",
+    "auction_quiz_auth_remember_v1",
+    GUEST_NICKNAME_KEY,
+    GUEST_NICK_CONFIRMED_KEY,
+    PENDING_GUEST_KEY,
+    ANON_SESSION_ISSUED_KEY,
+    CONFIRMED_ANON_USERS_KEY,
+    "auction_365_wrong_daily5_v1",
+    "auction_365_ans_daily5_v1",
+    "auction_365_submitted_daily5_v1",
+    "auction_365_graded_daily5_v1",
+    ...(userId ? [`auction_365_favs_${userId}`] : []),
+  ];
+  for (const key of localKeys) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+  const sessionKeys = [
+    "auction_quiz_auth_session_v1",
+    "auction_quiz_auth_oauth_remember_pending_v1",
+  ];
+  for (const key of sessionKeys) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+}

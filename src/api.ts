@@ -152,6 +152,28 @@ export function deleteUserByAdmin(
   });
 }
 
+export type DeleteCurrentUserResponse = {
+  ok: boolean;
+  deleted?: boolean;
+  withdrawn?: boolean;
+  userKey?: string;
+  sub?: string;
+  deletedCount?: number;
+  deletedByTable?: Record<string, number>;
+  supabaseAccountDeleted?: boolean;
+  message?: string;
+  error?: string;
+};
+
+export function deleteCurrentUser(accessToken: string): Promise<DeleteCurrentUserResponse> {
+  return apiRequest<DeleteCurrentUserResponse>("/api/me", {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+}
+
 export type MergeGuestResponse = {
   ok: boolean;
   fromUserKey?: string;

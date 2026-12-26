@@ -41,6 +41,7 @@ type AppHeaderProps = {
   initialNickname?: string;
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
   onAdminAdModeChanged?: () => void;
+  onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
 };
 
@@ -68,6 +69,7 @@ export function AppHeader({
   initialNickname,
   onNicknameConfirmed,
   onAdminAdModeChanged,
+  onAccountWithdrawn,
   isAuthenticated = true,
 }: AppHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -135,6 +137,7 @@ export function AppHeader({
               onViewChange={onViewChange}
               onDifficultyChange={onDifficultyChange}
               onAdminAdModeChanged={onAdminAdModeChanged}
+              onAccountWithdrawn={onAccountWithdrawn}
             />
           )}
         </div>

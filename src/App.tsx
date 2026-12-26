@@ -1108,6 +1108,23 @@ export default function App() {
           setError("");
         }}
         onAdminAdModeChanged={() => setAdModeRefreshKey((current) => current + 1)}
+        onAccountWithdrawn={(message) => {
+          setSavedGuestNickname("");
+          setProfileNickname("");
+          setNeedsNickname(false);
+          setConfirmedNicknameUserId("");
+          setFavoriteIds([]);
+          setSelectedIndexes({});
+          setWrongNotes([]);
+          setWrongAddedDelta(0);
+          setRankMe(null);
+          setActiveCommentQuestion(null);
+          setWrongOpen(false);
+          setPushBanner(null);
+          setView("quiz");
+          setError("");
+          setNotice(message);
+        }}
         isAuthenticated={canAccessQuiz}
       />
 
