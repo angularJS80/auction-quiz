@@ -185,9 +185,13 @@ export function MenuDrawer({
   const [open, setOpen] = useState(false);
   const [devInfoOpen, setDevInfoOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
+  const activeDifficultyLabel = DIFFICULTIES.find((item) => item.value === difficulty)?.label ?? "자동";
+  const activeTheme = THEMES.find((item) => item.id === theme) ?? THEMES[0];
   const [kvRefreshing, setKvRefreshing] = useState(false);
   const [kvStatus, setKvStatus] = useState<KvCacheStatusResponse | null>(null);
   const [kvMessage, setKvMessage] = useState("");
@@ -377,25 +381,37 @@ export function MenuDrawer({
             />
 
             <section>
-              <div className="drawer-section-head">
+              <button
+                type="button"
+                className={`drawer-collapse-trigger${diffOpen ? " is-open" : ""}`}
+                aria-expanded={diffOpen}
+                onClick={() => setDiffOpen((current) => !current)}
+              >
                 <h3>출제 난이도</h3>
-                <span className="drawer-section-hint">기본값: 자동</span>
-              </div>
-              <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
-                {DIFFICULTIES.map((item) => (
-                  <button
-                    type="button"
-                    key={item.value}
-                    className={`seg-btn${difficulty === item.value ? " active" : ""}`}
-                    onClick={() => onDifficultyChange(item.value)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <p className="drawer-diff-help">
-                자동: 내 랭크 맞춤 · 랜덤: 전체 난이도 무작위
-              </p>
+                <span className="drawer-collapse-right">
+                  <span className="drawer-collapse-value">{activeDifficultyLabel}</span>
+                  <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              {diffOpen && (
+                <div className="drawer-collapse-body">
+                  <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
+                    {DIFFICULTIES.map((item) => (
+                      <button
+                        type="button"
+                        key={item.value}
+                        className={`seg-btn${difficulty === item.value ? " active" : ""}`}
+                        onClick={() => onDifficultyChange(item.value)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="drawer-diff-help">
+                    자동: 내 랭크 맞춤 · 랜덤: 전체 난이도 무작위
+                  </p>
+                </div>
+              )}
             </section>
 
             {fcm && (
@@ -567,36 +583,63 @@ export function MenuDrawer({
             )}
 
             <section>
-              <h3>테마</h3>
-              <div className="drawer-theme-grid" role="group" aria-label="테마 선택">
-                {THEMES.map((item) => {
-                  const isActive = theme === item.id;
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      className={`theme-option-btn${isActive ? " active" : ""}`}
-                      aria-pressed={isActive}
-                      onClick={() => chooseTheme(item.id)}
+              <button
+                type="button"
+                className={`drawer-collapse-trigger${themeOpen ? " is-open" : ""}`}
+                aria-expanded={themeOpen}
+                onClick={() => setThemeOpen((current) => !current)}
+              >
+                <h3>테마</h3>
+                <span className="drawer-collapse-right">
+                  <span className="drawer-collapse-value is-theme">
+                    <span
+                      className="theme-swatch is-compact"
+                      style={{ background: activeTheme.bg }}
+                      aria-hidden="true"
                     >
                       <span
-                        className="theme-swatch"
-                        style={{ background: item.bg }}
-                        aria-hidden="true"
-                      >
-                        <span
-                          className="theme-swatch-accent"
-                          style={{ background: item.accent }}
-                        />
-                      </span>
-                      <span className="theme-option-label">{item.label}</span>
-                      <span className="theme-option-check" aria-hidden="true">
-                        {isActive ? <Check size={14} strokeWidth={2.6} /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        className="theme-swatch-accent"
+                        style={{ background: activeTheme.accent }}
+                      />
+                    </span>
+                    <span>{activeTheme.label}</span>
+                  </span>
+                  <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              {themeOpen && (
+                <div className="drawer-collapse-body">
+                  <div className="drawer-theme-grid" role="group" aria-label="테마 선택">
+                    {THEMES.map((item) => {
+                      const isActive = theme === item.id;
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={`theme-option-btn${isActive ? " active" : ""}`}
+                          aria-pressed={isActive}
+                          onClick={() => chooseTheme(item.id)}
+                        >
+                          <span
+                            className="theme-swatch"
+                            style={{ background: item.bg }}
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="theme-swatch-accent"
+                              style={{ background: item.accent }}
+                            />
+                          </span>
+                          <span className="theme-option-label">{item.label}</span>
+                          <span className="theme-option-check" aria-hidden="true">
+                            {isActive ? <Check size={14} strokeWidth={2.6} /> : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
 
             <section>

@@ -131,14 +131,6 @@ export function NicknameSection({
 
   return (
     <section>
-      <div className="drawer-section-head">
-        <h3>닉네임</h3>
-        {isGuest ? (
-          <span className="drawer-section-hint">게스트</span>
-        ) : (
-          needsNickname && <span className="drawer-section-hint is-warn">설정 필요</span>
-        )}
-      </div>
       <form
         className="auth-form-stack nickname-drawer-form"
         onSubmit={(event) => {
@@ -146,22 +138,32 @@ export function NicknameSection({
           void saveNicknameProfile();
         }}
       >
-        <input
-          className="nickname-full-input"
-          aria-label="닉네임"
-          value={nickname}
-          onChange={(event) => {
-            const nextValue = event.target.value;
-            setNickname(nextValue);
-            if (nicknameMessage && nextValue.trim() !== checkedNickname) {
-              setNicknameMessage("");
-              setNicknameMessageKind("");
-            }
-          }}
-          placeholder="닉네임 (2~20자)"
-          minLength={2}
-          maxLength={20}
-        />
+        <div className="nickname-label-row">
+          <div className="nickname-label-group">
+            <h3>닉네임</h3>
+            {isGuest ? (
+              <span className="drawer-section-hint">게스트</span>
+            ) : (
+              needsNickname && <span className="drawer-section-hint is-warn">필수</span>
+            )}
+          </div>
+          <input
+            className="nickname-full-input"
+            aria-label="닉네임"
+            value={nickname}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              setNickname(nextValue);
+              if (nicknameMessage && nextValue.trim() !== checkedNickname) {
+                setNicknameMessage("");
+                setNicknameMessageKind("");
+              }
+            }}
+            placeholder="닉네임 (2~20자)"
+            minLength={2}
+            maxLength={20}
+          />
+        </div>
         <div className="nickname-action-row">
           <button
             type="button"

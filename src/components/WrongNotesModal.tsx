@@ -55,7 +55,10 @@ export function WrongNotesModal({
       <section className="wrong-notes-panel modal-card-react" role="dialog" aria-modal="true" aria-label="오답 노트">
         <div className="wrong-notes-heading">
           <h2>
-            📝 오답 노트 (<span className="accent-num">{notes.length}</span>)
+            📝 오답 노트{" "}
+            <span className="wrong-notes-total-label">
+              전체 <span className="accent-num">{notes.length}</span>건
+            </span>
           </h2>
           <div className="wrong-notes-head-actions">
             {selectedIndices.length > 0 && onDeleteSelected && (

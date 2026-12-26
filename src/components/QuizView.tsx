@@ -556,16 +556,24 @@ export function QuizView({
                 type="button"
                 className={`wrong-note-trigger-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}`}
                 onClick={onOpenWrongNotes}
-                title="오답노트 보기"
+                title={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건 (방금 +${wrongAddedCount}건 추가)`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
+                aria-label={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건, 방금 ${wrongAddedCount}건 추가됨`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
               >
                 <FileText size={13} aria-hidden="true" />
                 <span>오답</span>
-                {wrongAddedCount > 0 ? (
-                  <span className="wrong-added-badge" aria-label={`오답 ${wrongAddedCount}개 추가`}>
+                <span className="wrong-note-count-badge">{wrongCount}</span>
+                {wrongAddedCount > 0 && (
+                  <span className="wrong-added-badge" aria-hidden="true">
                     +{wrongAddedCount}
                   </span>
-                ) : (
-                  <span className="wrong-note-count-badge">{wrongCount}</span>
                 )}
               </button>
               <button

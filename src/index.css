@@ -308,7 +308,7 @@ html.android-wv {
 /* Main Content */
 .app-content {
   flex: 1 1 auto;
-  padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 12px calc(132px + max(var(--app-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)));
 }
 
 .quiz-stack {
@@ -621,6 +621,8 @@ html.android-wv {
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
+  padding-bottom: calc(20px + max(var(--app-safe-bottom, 0px), 16px));
+  margin-bottom: calc(16px + var(--app-safe-bottom, 0px));
 }
 
 .day-picker-header {
@@ -758,7 +760,7 @@ html.android-wv {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
-  padding: 2px 2px 4px;
+  padding: 2px 2px 16px;
 }
 
 .day-grid-btn {
@@ -770,9 +772,9 @@ html.android-wv {
   min-height: 38px;
   padding: 0 4px;
   border-radius: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--text-strong) 22%, var(--border));
   background: var(--surface-elevated);
-  color: var(--text-soft);
+  color: var(--text);
   font-size: 0.77rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -864,14 +866,14 @@ html.android-wv {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
+  min-width: 16px;
   padding: 1px 4px;
   border-radius: 999px;
   background: #ef4444;
   color: #ffffff;
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
@@ -884,8 +886,13 @@ html.android-wv {
   .wrong-note-trigger-btn,
   .meta-action-btn {
     padding: 0 5px;
-    font-size: 0.69rem;
-    gap: 3px;
+    font-size: 0.68rem;
+    gap: 2.5px;
+  }
+
+  .wrong-added-badge {
+    padding: 1px 3px;
+    font-size: 0.6rem;
   }
 }
 
@@ -1608,6 +1615,13 @@ html.android-wv {
   color: var(--text-strong);
 }
 
+.wrong-notes-total-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .wrong-notes-heading > div,
 .wrong-note-item-heading {
   display: flex;
@@ -2045,16 +2059,41 @@ html.android-wv {
   gap: 7px;
 }
 
+.nickname-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nickname-label-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.drawer .nickname-label-group h3 {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.nickname-label-group .drawer-section-hint {
+  font-size: 0.64rem;
+  line-height: 1.1;
+}
+
 .nickname-full-input {
+  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 38px;
-  padding: 7px 11px;
+  min-height: 36px;
+  padding: 6px 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-strong);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .nickname-action-row {
@@ -2634,6 +2673,24 @@ html.android-wv {
   gap: 6px;
 }
 
+.drawer-collapse-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.drawer-collapse-value.is-theme {
+  padding-left: 5px;
+}
+
 .drawer-collapse-chevron {
   color: var(--muted);
   transition: transform 0.2s ease;
@@ -3095,6 +3152,11 @@ html.android-wv {
   flex-shrink: 0;
 }
 
+.theme-swatch.is-compact {
+  width: 14px;
+  height: 14px;
+}
+
 .theme-swatch-accent {
   position: absolute;
   right: 0;
@@ -3102,6 +3164,12 @@ html.android-wv {
   width: 10px;
   height: 10px;
   border-top-left-radius: 6px;
+}
+
+.theme-swatch.is-compact .theme-swatch-accent {
+  width: 7px;
+  height: 7px;
+  border-top-left-radius: 4px;
 }
 
 .theme-option-label {
@@ -4942,12 +5010,18 @@ html.android-wv {
 
 .glossary-loupe-dock {
   position: fixed;
-  right: max(16px, calc(50% - 340px));
-  bottom: calc(82px + env(safe-area-inset-bottom));
+  right: max(12px, calc(50% - 250px));
+  bottom: calc(74px + max(var(--app-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)));
   z-index: 120;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+@media (min-width: 680px) {
+  .glossary-loupe-dock {
+    right: max(16px, calc(50% - 340px));
+  }
 }
 
 .glossary-inspect-hint {
@@ -4980,15 +5054,15 @@ html.android-wv {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 48px;
-  min-height: 46px;
-  padding: 0 14px;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid rgba(245, 158, 11, 0.45);
   background: var(--card);
   color: var(--text-strong);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 8px 24px rgba(2, 6, 23, 0.28);
