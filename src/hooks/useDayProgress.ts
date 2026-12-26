@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getQuizDaysProgress, type DayProgressItem } from "../api";
+import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
 
 export type DayProgressSummary = {
   days: Record<number, DayProgressItem>;
@@ -9,10 +10,12 @@ export type DayProgressSummary = {
   loading: boolean;
 };
 
-function readLocalSolvedDays(): Record<number, DayProgressItem> {
+function readLocalSolvedDays(userKey?: string): Record<number, DayProgressItem> {
   const result: Record<number, DayProgressItem> = {};
+  const safeUser = (userKey || "").trim();
+  if (!safeUser) return result;
   try {
-    const raw = localStorage.getItem("auction_365_graded_daily5_v1");
+    const raw = localStorage.getItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, safeUser));
     if (!raw) return result;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return result;
@@ -61,26 +64,28 @@ export function useDayProgress({
 }): DayProgressSummary & { refreshProgress: () => void } {
   const [serverDays, setServerDays] = useState<Record<number, DayProgressItem>>({});
   const [localDays, setLocalDays] = useState<Record<number, DayProgressItem>>(() =>
-    readLocalSolvedDays(),
+    readLocalSolvedDays(userKey),
   );
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refreshProgress = useCallback(() => {
-    setLocalDays(readLocalSolvedDays());
+    setLocalDays(readLocalSolvedDays(userKey));
     setRefreshKey((current) => current + 1);
-  }, []);
+  }, [userKey]);
 
   useEffect(() => {
     if (!enabled) {
       setServerDays({});
+      setLocalDays({});
       setLoading(false);
       return;
     }
     let active = true;
     const hasAuth = Boolean(session?.access_token);
     const hasUserKey = Boolean(userKey && userKey.trim());
-    setLocalDays(readLocalSolvedDays());
+    setServerDays({});
+    setLocalDays(readLocalSolvedDays(userKey));
     if (!hasAuth && !hasUserKey) {
       setServerDays({});
       setLoading(false);

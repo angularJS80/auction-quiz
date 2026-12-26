@@ -169,6 +169,40 @@ export function clearPendingGuestUserKey() {
   }
 }
 
+export const QUIZ_STORAGE_KEYS = {
+  answers: "auction_365_ans_daily5_v1",
+  submitted: "auction_365_submitted_daily5_v1",
+  graded: "auction_365_graded_daily5_v1",
+  wrong: "auction_365_wrong_daily5_v1",
+} as const;
+
+export function getUserScopedStorageKey(baseKey: string, userKey?: string): string {
+  const safeUser = (userKey || "").trim();
+  return safeUser ? `${baseKey}__${safeUser}` : baseKey;
+}
+
+export function clearLegacyUnscopedQuizStorage() {
+  for (const key of Object.values(QUIZ_STORAGE_KEYS)) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+}
+
+export function clearUserQuizStorage(userKey?: string) {
+  const safeUser = (userKey || "").trim();
+  if (!safeUser) return;
+  for (const baseKey of Object.values(QUIZ_STORAGE_KEYS)) {
+    try {
+      localStorage.removeItem(getUserScopedStorageKey(baseKey, safeUser));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+}
+
 export function clearWithdrawnAccountStorage(userId?: string) {
   const localKeys = [
     "auction_quiz_auth_session_v1",
@@ -178,10 +212,6 @@ export function clearWithdrawnAccountStorage(userId?: string) {
     PENDING_GUEST_KEY,
     ANON_SESSION_ISSUED_KEY,
     CONFIRMED_ANON_USERS_KEY,
-    "auction_365_wrong_daily5_v1",
-    "auction_365_ans_daily5_v1",
-    "auction_365_submitted_daily5_v1",
-    "auction_365_graded_daily5_v1",
     ...(userId ? [`auction_365_favs_${userId}`] : []),
   ];
   for (const key of localKeys) {
@@ -191,6 +221,8 @@ export function clearWithdrawnAccountStorage(userId?: string) {
       // Ignore storage errors.
     }
   }
+  clearUserQuizStorage(userId);
+  clearLegacyUnscopedQuizStorage();
   const sessionKeys = [
     "auction_quiz_auth_session_v1",
     "auction_quiz_auth_oauth_remember_pending_v1",

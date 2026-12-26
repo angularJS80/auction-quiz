@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
+import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
 import type { QuizQuestion } from "../types";
 import {
   getLocalQuestions,
@@ -39,10 +40,29 @@ function applyLocalSubmissionState(
   list: QuizQuestion[],
   day: number,
   isFav: boolean,
+  userKey: string,
 ): QuizQuestion[] {
+  const safeUser = (userKey || "").trim();
+  if (!safeUser) {
+    return list.map((question) => (
+      question.isSubmitted && typeof question.selectedOptionIndex === "number"
+        ? question
+        : {
+          ...question,
+          isSubmitted: false,
+          selectedOptionIndex: undefined,
+          selectedOption: undefined,
+          submissionIsCorrect: undefined,
+        }
+    ));
+  }
   try {
-    const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
-    const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+    const submitted = JSON.parse(
+      localStorage.getItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, safeUser)) || "{}",
+    );
+    const graded = JSON.parse(
+      localStorage.getItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, safeUser)) || "{}",
+    );
     return list.map((question) => {
       const storageKey = isFav ? `fav_${question.id}` : `${day}_${question.id}`;
       const selected = submitted?.[storageKey];
@@ -136,7 +156,7 @@ export function useQuizQuestions({
           setRankDifficulty(undefined);
           setServerMeta({ message: "", allSolved: false });
           setDataSource("local");
-          setQuestions(applyLocalSubmissionState(localSelection.questions, day, isFav));
+          setQuestions(applyLocalSubmissionState(localSelection.questions, day, isFav, userKey));
           setLoading(false);
           return;
         }
@@ -189,7 +209,7 @@ export function useQuizQuestions({
         const compatibleQuestions = isFav
           ? loadedQuestions.filter((question) => favSet.has(String(question.id)))
           : loadedQuestions;
-        setQuestions(applyLocalSubmissionState(compatibleQuestions, day, isFav));
+        setQuestions(applyLocalSubmissionState(compatibleQuestions, day, isFav, userKey));
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         const message = caught instanceof Error ? caught.message : "문제를 불러오지 못했습니다.";

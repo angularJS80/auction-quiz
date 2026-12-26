@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
+import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
 import type { QuizQuestion } from "../types";
 
 type UseSubmitAnswersOptions = {
@@ -117,8 +118,10 @@ export function useSubmitAnswers({
       setSelectedIndexes({});
 
       try {
-        const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
-        const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+        const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
+        const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, userKey);
+        const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
+        const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
         answers.forEach((answer) => {
           const question = questions.find((item) => item.id === answer.questionId);
           if (!question) return;
@@ -126,8 +129,8 @@ export function useSubmitAnswers({
           if (typeof answer.selectedIndex === "number") submitted[storageKey] = answer.selectedIndex;
           graded[storageKey] = true;
         });
-        localStorage.setItem("auction_365_submitted_daily5_v1", JSON.stringify(submitted));
-        localStorage.setItem("auction_365_graded_daily5_v1", JSON.stringify(graded));
+        localStorage.setItem(submittedKey, JSON.stringify(submitted));
+        localStorage.setItem(gradedKey, JSON.stringify(graded));
       } catch {
         // Server submission remains authoritative if legacy storage is unavailable.
       }

@@ -6,16 +6,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import {
+  clearLegacyUnscopedQuizStorage,
   clearPendingGuestUserKey,
+  clearUserQuizStorage,
   getAnonymousUserKey,
   getGuestNickname,
   getPendingGuestUserKey,
   getSavedGuestNickname,
+  getUserScopedStorageKey,
   hasIssuedAnonymousSession,
   isAdminSession,
   isAnonymousNicknameConfirmed,
   isAnonymousSession,
   markAnonymousSessionIssued,
+  QUIZ_STORAGE_KEYS,
   setPendingGuestUserKey,
 } from "./auth";
 import { AppHeader } from "./components/AppHeader";
@@ -115,26 +119,7 @@ export default function App() {
   const [focusQuestionSignal, setFocusQuestionSignal] = useState(0);
   const [pushBanner, setPushBanner] = useState<{ id: string; intent: NormalizedPushIntent } | null>(null);
   const recentPushRef = useRef<Map<string, number>>(new Map());
-  const [wrongNotes, setWrongNotes] = useState<WrongNoteItem[]>(() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem("auction_365_wrong_daily5_v1") || "[]");
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((note) => note && typeof note === "object")
-        .map((note) => ({
-          questionId: typeof note.questionId === "string" && note.questionId ? note.questionId : undefined,
-          day: Number(note.day) || 0,
-          no: Number(note.no) || 0,
-          q: String(note.q || ""),
-          picked: String(note.picked || ""),
-          ans: String(note.ans || ""),
-          ex: typeof note.ex === "string" ? note.ex : undefined,
-        }))
-        .filter((note) => note.no > 0);
-    } catch {
-      return [];
-    }
-  });
+  const [wrongNotes, setWrongNotes] = useState<WrongNoteItem[]>([]);
   const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
   const { session, authSyncing, authReady } = useSupabaseAuth();
   const fcm = useAndroidFcm(session);
@@ -167,6 +152,38 @@ export default function App() {
   const requireAuth = authReady && !anonIssuing && !canAccessQuiz;
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
+  useEffect(() => {
+    if (!activeUserKey) {
+      setWrongNotes([]);
+      setWrongAddedDelta(0);
+      return;
+    }
+    try {
+      const storageKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, activeUserKey);
+      const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      if (!Array.isArray(parsed)) {
+        setWrongNotes([]);
+        return;
+      }
+      setWrongNotes(
+        parsed
+          .filter((note) => note && typeof note === "object")
+          .map((note) => ({
+            questionId: typeof note.questionId === "string" && note.questionId ? note.questionId : undefined,
+            day: Number(note.day) || 0,
+            no: Number(note.no) || 0,
+            q: String(note.q || ""),
+            picked: String(note.picked || ""),
+            ans: String(note.ans || ""),
+            ex: typeof note.ex === "string" ? note.ex : undefined,
+          }))
+          .filter((note) => note.no > 0),
+      );
+    } catch {
+      setWrongNotes([]);
+    }
+    setWrongAddedDelta(0);
+  }, [activeUserKey]);
   const isAdmin = isAdminSession(session);
   const effectiveAdminToken = isAdmin ? session?.access_token : "";
   const anonInitAttemptedRef = useRef(false);
@@ -601,7 +618,9 @@ export default function App() {
     const removed = wrongNotes;
     setWrongNotes([]);
     setWrongAddedDelta(0);
-    localStorage.removeItem("auction_365_wrong_daily5_v1");
+    if (userKey) {
+      localStorage.removeItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey));
+    }
     void syncDeletedWrongNotesToBackend(removed);
   }
 
@@ -609,7 +628,9 @@ export default function App() {
     const target = wrongNotes[index];
     setWrongNotes((current) => {
       const next = current.filter((_, noteIndex) => noteIndex !== index);
-      localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
+      if (userKey) {
+        localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), JSON.stringify(next));
+      }
       return next;
     });
     if (target) {
@@ -622,7 +643,9 @@ export default function App() {
     const removed = wrongNotes.filter((_, noteIndex) => indexSet.has(noteIndex));
     setWrongNotes((current) => {
       const next = current.filter((_, noteIndex) => !indexSet.has(noteIndex));
-      localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(next));
+      if (userKey) {
+        localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), JSON.stringify(next));
+      }
       return next;
     });
     if (removed.length > 0) {
@@ -776,7 +799,9 @@ export default function App() {
           if (index >= 0) merged[index] = item;
           else merged.push(item);
         }
-        localStorage.setItem("auction_365_wrong_daily5_v1", JSON.stringify(merged));
+        if (userKey) {
+          localStorage.setItem(getUserScopedStorageKey(QUIZ_STORAGE_KEYS.wrong, userKey), JSON.stringify(merged));
+        }
         return merged;
       });
     },
@@ -790,14 +815,8 @@ export default function App() {
     onNotice: setNotice,
     onResetSuccess: (targetUserKey) => {
       if (targetUserKey !== userKey) return;
-      try {
-        localStorage.removeItem("auction_365_ans_daily5_v1");
-        localStorage.removeItem("auction_365_submitted_daily5_v1");
-        localStorage.removeItem("auction_365_graded_daily5_v1");
-        localStorage.removeItem("auction_365_wrong_daily5_v1");
-      } catch {
-        // Ignore storage errors.
-      }
+      clearUserQuizStorage(targetUserKey);
+      clearLegacyUnscopedQuizStorage();
       setSelectedIndexes({});
       setWrongNotes([]);
       setWrongAddedDelta(0);
@@ -826,9 +845,12 @@ export default function App() {
     setNotice("");
     setError("");
     try {
-      const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
-      const submitted = JSON.parse(localStorage.getItem("auction_365_submitted_daily5_v1") || "{}");
-      const graded = JSON.parse(localStorage.getItem("auction_365_graded_daily5_v1") || "{}");
+      const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
+      const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, userKey);
+      const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, userKey);
+      const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
+      const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
+      const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
       questions.forEach((question, index) => {
         const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
         const legacyKey = `${day}_${index}`;
@@ -844,9 +866,9 @@ export default function App() {
           }
         });
       });
-      localStorage.setItem("auction_365_ans_daily5_v1", JSON.stringify(answers));
-      localStorage.setItem("auction_365_submitted_daily5_v1", JSON.stringify(submitted));
-      localStorage.setItem("auction_365_graded_daily5_v1", JSON.stringify(graded));
+      localStorage.setItem(answersKey, JSON.stringify(answers));
+      localStorage.setItem(submittedKey, JSON.stringify(submitted));
+      localStorage.setItem(gradedKey, JSON.stringify(graded));
     } catch {
       // Proceed with resetting UI state even if storage records are malformed.
     }
@@ -870,10 +892,11 @@ export default function App() {
     if (question.isSubmitted) return;
     setSelectedIndexes((current) => ({ ...current, [question.id]: index }));
     try {
+      const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
       const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
-      const answers = JSON.parse(localStorage.getItem("auction_365_ans_daily5_v1") || "{}");
+      const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
       answers[storageKey] = index;
-      localStorage.setItem("auction_365_ans_daily5_v1", JSON.stringify(answers));
+      localStorage.setItem(answersKey, JSON.stringify(answers));
     } catch {
       // Selection state remains available in React even if legacy storage is unavailable.
     }
@@ -1110,11 +1133,14 @@ export default function App() {
           setError("");
         }}
         onSignedOut={() => {
+          clearLegacyUnscopedQuizStorage();
           setProfileNickname("");
           setNeedsNickname(false);
           setConfirmedNicknameUserId("");
           setFavoriteIds([]);
           setSelectedIndexes({});
+          setWrongNotes([]);
+          setWrongAddedDelta(0);
           setRankMe(null);
           setActiveCommentQuestion(null);
           setWrongOpen(false);
