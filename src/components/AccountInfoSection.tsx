@@ -3,7 +3,12 @@ import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
 import { apiRequest } from "../api";
-import { isAnonymousSession, saveGuestNickname } from "../auth";
+import {
+  clearLegacyUnscopedQuizStorage,
+  clearUserQuizStorage,
+  isAnonymousSession,
+  saveGuestNickname,
+} from "../auth";
 
 type NicknameSectionProps = {
   session: Session | null;
@@ -154,6 +159,7 @@ export function LogoutSection({ session, fcmToken, onSignedOut }: LogoutSectionP
 
   async function signOut() {
     if (!supabase) return;
+    const signingOutUserId = session.user.id;
     setBusy(true);
     if (session.access_token && fcmToken) {
       try {
@@ -169,6 +175,8 @@ export function LogoutSection({ session, fcmToken, onSignedOut }: LogoutSectionP
       }
     }
     await supabase.auth.signOut();
+    clearUserQuizStorage(signingOutUserId);
+    clearLegacyUnscopedQuizStorage();
     try {
       localStorage.removeItem("auction_quiz_auth_session_v1");
       sessionStorage.removeItem("auction_quiz_auth_session_v1");

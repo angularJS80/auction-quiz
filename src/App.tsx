@@ -193,6 +193,20 @@ export default function App() {
     if (!canAccessQuiz || !session?.access_token || !activeUserKey) return;
     if (syncedSubmissionsUserKey === activeUserKey) return;
 
+    let hasLocalSubmissionCache = false;
+    try {
+      const submittedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.submitted, activeUserKey);
+      const gradedKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.graded, activeUserKey);
+      hasLocalSubmissionCache =
+        localStorage.getItem(submittedKey) !== null && localStorage.getItem(gradedKey) !== null;
+    } catch {
+      hasLocalSubmissionCache = false;
+    }
+    if (hasLocalSubmissionCache) {
+      setSyncedSubmissionsUserKey(activeUserKey);
+      return;
+    }
+
     let active = true;
     async function hydrateUserSubmissions() {
       try {
