@@ -12,7 +12,6 @@ type UseSubmitAnswersOptions = {
   category: "essential" | "anyone" | "wrong" | "favorites";
   difficulty: "rank" | "all" | "하" | "중" | "상";
   solveMode?: QuizSolveMode;
-  currentTotalPoints?: number | null;
   userKey: string;
   nickname?: string;
   session: Session | null;
@@ -37,7 +36,6 @@ export function useSubmitAnswers({
   category,
   difficulty,
   solveMode = "normal",
-  currentTotalPoints,
   userKey,
   nickname,
   session,
@@ -133,10 +131,6 @@ export function useSubmitAnswers({
         data.solveMode === "retry" || data.solveMode === "review" || data.solveMode === "normal"
           ? data.solveMode
           : solveMode;
-      const earnedPoints =
-        typeof currentTotalPoints === "number" && typeof data.rank?.totalPoints === "number"
-          ? data.rank.totalPoints - currentTotalPoints
-          : null;
 
       if (data.rank) onRankUpdate?.(data.rank);
       setSelectedIndexes({});
@@ -161,26 +155,6 @@ export function useSubmitAnswers({
         }
       }
       onSubmitted?.(day, serverSolveMode);
-
-      if (serverSolveMode === "retry") {
-        if (solveMode === "normal") {
-          onNotice("이미 푼 문항이 포함되어 다시풀기(0P)로 처리되었습니다. 복습 점수(+2P)를 받으려면 다시풀기에서 '복습'을 선택해 주세요.");
-        } else {
-          onNotice("다시풀기 채점이 완료되었습니다. (중복 점수 제한으로 0P 적립)");
-        }
-      } else if (serverSolveMode === "review") {
-        if (earnedPoints !== null && earnedPoints > 0) {
-          onNotice(`복습 채점 완료! 정답 복습으로 +${earnedPoints.toLocaleString("ko-KR")}P 적립되었습니다.`);
-        } else if (earnedPoints === 0) {
-          onNotice("복습 채점이 완료되었습니다. (문항당 일 1회·일 최대 20회 한도 또는 오답으로 추가 점수 없음)");
-        } else {
-          onNotice("복습 채점이 완료되었습니다.");
-        }
-      } else if (earnedPoints !== null && earnedPoints > 0) {
-        onNotice(`채점 완료! +${earnedPoints.toLocaleString("ko-KR")}P 적립되었습니다.`);
-      } else if (earnedPoints === 0 && (data.answeredCount ?? 0) > 0) {
-        onNotice("채점이 완료되었습니다. (이미 푼 문항은 중복 점수가 적립되지 않습니다.)");
-      }
 
       setQuestions(questions.map((question) => {
         const answer = answers.find((item) => item.questionId === question.id);

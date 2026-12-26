@@ -24,8 +24,7 @@ type AppHeaderProps = {
   onViewChange: (view: AppView) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
-  onResetDay: (mode?: "retry" | "review") => void;
-  hasSubmittedInCurrentSet?: boolean;
+  onResetDay: () => void;
   rankDifficulty?: {
     applied?: boolean;
     description?: string;
@@ -70,7 +69,6 @@ export function AppHeader({
   onCategoryChange,
   onDifficultyChange,
   onResetDay,
-  hasSubmittedInCurrentSet = false,
   rankMe,
   rankRules,
   rankExpOverride,
@@ -258,44 +256,17 @@ export function AppHeader({
               </button>
             )}
             {confirmReset ? (
-              <span className="inline-confirm" role="group" aria-label="풀이 초기화 방식 선택">
-                {hasSubmittedInCurrentSet && category !== "wrong" ? (
-                  <>
-                    <button
-                      type="button"
-                      className="review-mode-btn"
-                      onClick={() => {
-                        setConfirmReset(false);
-                        onResetDay("review");
-                      }}
-                      title="정답 1문항당 +2P 적립 (문항당 일 1회 · 일 최대 20회)"
-                    >
-                      복습 +2P
-                    </button>
-                    <button
-                      type="button"
-                      className="danger-btn"
-                      onClick={() => {
-                        setConfirmReset(false);
-                        onResetDay("retry");
-                      }}
-                      title="점수 중복 제한으로 0P 처리"
-                    >
-                      다시풀기 0P
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => {
-                      setConfirmReset(false);
-                      onResetDay();
-                    }}
-                  >
-                    초기화
-                  </button>
-                )}
+              <span className="inline-confirm">
+                <button
+                  type="button"
+                  className="danger-btn"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetDay();
+                  }}
+                >
+                  확인
+                </button>
                 <button type="button" className="reset-day-btn" onClick={() => setConfirmReset(false)}>취소</button>
               </span>
             ) : (
@@ -303,7 +274,7 @@ export function AppHeader({
                 type="button"
                 className="reset-day-btn"
                 onClick={() => setConfirmReset(true)}
-                title={hasSubmittedInCurrentSet ? "복습(+2P) 또는 다시풀기(0P)" : "현재 선택 초기화"}
+                title="현재 일차 다시풀기"
               >
                 <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
                 <span>다시풀기</span>

@@ -1053,7 +1053,6 @@ export default function App() {
     category,
     difficulty,
     solveMode: effectiveSolveMode,
-    currentTotalPoints: rankMe?.totalPoints ?? null,
     userKey,
     nickname: effectiveGuestNickname,
     session,
@@ -1149,7 +1148,7 @@ export default function App() {
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
   }
 
-  async function resetDay(mode?: "retry" | "review") {
+  async function resetDay() {
     setSelectedIndexes({});
     setWrongAddedDelta(0);
     setNotice("");
@@ -1161,13 +1160,13 @@ export default function App() {
       setQuizReloadKey((current) => current + 1);
       setNotice(
         hasSubmitted
-          ? "남은 오답노트 문항을 다시 불러왔습니다. (정답 시 복습 +2P)"
+          ? "남은 오답노트 문항을 다시 불러왔습니다."
           : "선택한 보기를 초기화했습니다.",
       );
       return;
     }
 
-    if (!mode && !hasSubmitted) {
+    if (!hasSubmitted) {
       try {
         const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
         const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
@@ -1191,8 +1190,7 @@ export default function App() {
       return;
     }
 
-    const nextMode: QuizSolveMode = mode === "review" ? "review" : "retry";
-    updateSetSolveMode(currentSetKey, nextMode);
+    updateSetSolveMode(currentSetKey, "retry");
 
     try {
       const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
@@ -1249,16 +1247,12 @@ export default function App() {
             category,
             ...(!session?.access_token && userKey ? { userKey } : {}),
           };
-      await resetOwnSubmissions({
+      const res = await resetOwnSubmissions({
         accessToken: session?.access_token,
         payload,
       });
       refreshDayProgress();
-      setNotice(
-        nextMode === "review"
-          ? "복습 모드로 초기화되었습니다. 정답 1문항당 +2P가 적립됩니다. (문항당 일 1회 · 일 최대 20회)"
-          : "다시풀기 모드로 초기화되었습니다. (중복 점수 제한으로 0P)",
-      );
+      setNotice(res.message || "제출한 답안이 초기화되었습니다. 문제를 다시 풀 수 있습니다.");
     } catch (caught) {
       refreshDayProgress();
       setError(
@@ -1495,8 +1489,7 @@ export default function App() {
           setWrongAddedDelta(0);
         }}
         onDifficultyChange={setDifficulty}
-        onResetDay={(mode) => void resetDay(mode)}
-        hasSubmittedInCurrentSet={questions.some((question) => question.isSubmitted)}
+        onResetDay={() => void resetDay()}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
@@ -1674,7 +1667,6 @@ export default function App() {
           <QuizView
             day={day}
             category={category}
-            solveMode={effectiveSolveMode}
             loading={loading}
             submitting={submitting}
             questions={questions}
