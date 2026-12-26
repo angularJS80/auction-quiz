@@ -53,6 +53,7 @@ type AuthControlsProps = {
   session: Session | null;
   authSyncing?: boolean;
   openSignal?: number;
+  requireAuth?: boolean;
   requireNicknameEdit?: boolean;
   initialNickname?: string;
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
@@ -62,6 +63,7 @@ export function AuthControls({
   session,
   authSyncing,
   openSignal = 0,
+  requireAuth = false,
   requireNicknameEdit = false,
   initialNickname = "",
   onNicknameConfirmed,
@@ -126,6 +128,28 @@ export function AuthControls({
     setInitialTempNickname((current) => current || seed);
     setNickname((current) => current || seed);
   }, [requireNicknameEdit, initialNickname]);
+
+  const isAuthRequired = requireAuth || requireNicknameEdit;
+  const prevAuthRequiredRef = useRef(false);
+  useEffect(() => {
+    if (isAuthRequired && !prevAuthRequiredRef.current) {
+      setMode("login");
+      setEmailExpanded(false);
+      setMessage("");
+      setNicknameMessage("");
+      setNicknameMessageKind("");
+      setPassword("");
+      setPasswordConfirm("");
+      setBusy(false);
+      setConnectingProvider(null);
+      if (!session) {
+        autoCheckedSeedRef.current = "";
+        setNickname("");
+        setInitialTempNickname("");
+      }
+    }
+    prevAuthRequiredRef.current = isAuthRequired;
+  }, [isAuthRequired, session]);
 
   async function requestNicknameAvailability(value: string, accessToken?: string): Promise<{ ok: boolean; checked: boolean; message: string }> {
     try {
@@ -397,9 +421,9 @@ export function AuthControls({
   const hasFullSession = Boolean(session && !isAnonymousSession(session));
   const showNicknameOption = !recoverySet && mode === "login" && (!session || requireNicknameEdit);
   const showOverlay = Boolean(connectingProvider || authSyncing);
-  const showModal = open && (!hasFullSession || recoverySet);
+  const showModal = (open || isAuthRequired) && (!hasFullSession || recoverySet);
 
-  useBackAction(100, showModal, () => {
+  useBackAction(100, showModal && !isAuthRequired, () => {
     setOpen(false);
     return true;
   });
@@ -410,7 +434,7 @@ export function AuthControls({
 
   return (
     <div className="auth-controls">
-      {!hasFullSession && !requireNicknameEdit && (
+      {!hasFullSession && !isAuthRequired && (
         <button
           type="button"
           className="header-icon-btn"
@@ -427,7 +451,7 @@ export function AuthControls({
           className="modal-backdrop-react"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
+            if (!isAuthRequired && event.target === event.currentTarget) setOpen(false);
           }}
         >
           <div
@@ -452,7 +476,7 @@ export function AuthControls({
                       ? "회원가입"
                       : "비밀번호 찾기"}
               </h2>
-              {!requireNicknameEdit && (
+              {!isAuthRequired && (
                 <button type="button" className="icon-close-btn" onClick={() => setOpen(false)} aria-label="닫기">
                   <X size={16} />
                 </button>

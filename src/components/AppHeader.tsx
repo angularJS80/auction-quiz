@@ -37,9 +37,11 @@ type AppHeaderProps = {
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
   loginOpenSignal?: number;
+  requireAuth?: boolean;
   requireNicknameEdit?: boolean;
   initialNickname?: string;
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
+  onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
@@ -65,9 +67,11 @@ export function AppHeader({
   questionBank,
   authSyncing,
   loginOpenSignal,
+  requireAuth,
   requireNicknameEdit,
   initialNickname,
   onNicknameConfirmed,
+  onSignedOut,
   onAdminAdModeChanged,
   onAccountWithdrawn,
   isAuthenticated = true,
@@ -118,6 +122,7 @@ export function AppHeader({
             session={session}
             authSyncing={authSyncing}
             openSignal={loginOpenSignal}
+            requireAuth={requireAuth}
             requireNicknameEdit={requireNicknameEdit}
             initialNickname={initialNickname}
             onNicknameConfirmed={onNicknameConfirmed}
@@ -136,6 +141,7 @@ export function AppHeader({
               questionBank={questionBank}
               onViewChange={onViewChange}
               onDifficultyChange={onDifficultyChange}
+              onSignedOut={onSignedOut}
               onAdminAdModeChanged={onAdminAdModeChanged}
               onAccountWithdrawn={onAccountWithdrawn}
             />

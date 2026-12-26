@@ -137,6 +137,7 @@ type MenuDrawerProps = {
   questionBank?: MenuQuestionBankState;
   onViewChange: (view: AppView) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
+  onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
   onAccountWithdrawn?: (message: string) => void;
 };
@@ -154,6 +155,7 @@ export function MenuDrawer({
   questionBank,
   onViewChange,
   onDifficultyChange,
+  onSignedOut,
   onAdminAdModeChanged,
   onAccountWithdrawn,
 }: MenuDrawerProps) {
@@ -739,7 +741,10 @@ export function MenuDrawer({
               <LogoutSection
                 session={session}
                 fcmToken={fcm?.fcmToken}
-                onSignedOut={() => setOpen(false)}
+                onSignedOut={() => {
+                  setOpen(false);
+                  onSignedOut?.();
+                }}
               />
             )}
 

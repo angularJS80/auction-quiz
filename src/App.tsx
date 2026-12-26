@@ -163,7 +163,8 @@ export default function App() {
       confirmedNicknameUserId !== session?.user.id &&
       !isAnonymousNicknameConfirmed(session),
   );
-  const canAccessQuiz = authReady;
+  const canAccessQuiz = authReady && hasAccessToken && !needsOnboardingNickname;
+  const requireAuth = authReady && !anonIssuing && !canAccessQuiz;
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
   const isAdmin = isAdminSession(session);
@@ -1097,6 +1098,7 @@ export default function App() {
         }}
         authSyncing={authSyncing}
         loginOpenSignal={loginOpenSignal}
+        requireAuth={requireAuth}
         requireNicknameEdit={needsOnboardingNickname}
         initialNickname={onboardingTempNickname}
         onNicknameConfirmed={(confirmedNick, confirmedUserId) => {
@@ -1106,6 +1108,20 @@ export default function App() {
           setProfileNickname(confirmedNick);
           setNeedsNickname(false);
           setError("");
+        }}
+        onSignedOut={() => {
+          setProfileNickname("");
+          setNeedsNickname(false);
+          setConfirmedNicknameUserId("");
+          setFavoriteIds([]);
+          setSelectedIndexes({});
+          setRankMe(null);
+          setActiveCommentQuestion(null);
+          setWrongOpen(false);
+          setPushBanner(null);
+          setView("quiz");
+          setError("");
+          setNotice("");
         }}
         onAdminAdModeChanged={() => setAdModeRefreshKey((current) => current + 1)}
         onAccountWithdrawn={(message) => {
@@ -1192,7 +1208,7 @@ export default function App() {
             <h2 className="auth-gate-title">세션 확인 중...</h2>
             <p className="auth-gate-desc">로그인 상태를 확인한 뒤 다음 단계로 이동합니다.</p>
           </section>
-        ) : view === "create" ? (
+        ) : !canAccessQuiz ? null : view === "create" ? (
           <CreateQuestionView
             userKey={userKey}
             accessToken={session?.access_token}
