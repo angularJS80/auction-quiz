@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { LogOut, Plus, Shield } from "lucide-react";
+import { Check, LogOut, Plus, RotateCcw, Shield, Star } from "lucide-react";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
@@ -151,28 +151,46 @@ export function AppHeader({
 
       {isAuthenticated && view === "quiz" && (
         <div className="quiz-top-controls">
-          <div className="seg-group" role="group" aria-label="문제 분류">
+          <div className="category-seg-group" role="group" aria-label="문제 분류">
             <button
               type="button"
-              className={`seg-btn${category === "essential" ? " active" : ""}`}
+              className={`category-seg-btn${category === "essential" ? " active" : ""}`}
+              aria-pressed={category === "essential"}
               onClick={() => onCategoryChange("essential")}
             >
-              필수 문제
+              {category === "essential" && (
+                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+              )}
+              <span>필수 문제</span>
             </button>
             <button
               type="button"
-              className={`seg-btn${category === "anyone" ? " active" : ""}`}
+              className={`category-seg-btn${category === "anyone" ? " active" : ""}`}
+              aria-pressed={category === "anyone"}
               onClick={() => onCategoryChange("anyone")}
             >
-              누구나 문제
+              {category === "anyone" && (
+                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+              )}
+              <span>누구나 문제</span>
             </button>
             {(favoriteCount > 0 || category === "favorites") && (
               <button
                 type="button"
-                className={`seg-btn${category === "favorites" ? " active" : ""}`}
+                className={`category-seg-btn${category === "favorites" ? " active" : ""}`}
+                aria-pressed={category === "favorites"}
                 onClick={() => onCategoryChange("favorites")}
               >
-                ★ 관심 {favoriteCount}
+                <Star
+                  size={12}
+                  fill={category === "favorites" ? "currentColor" : "none"}
+                  className={category === "favorites" ? "category-seg-star" : undefined}
+                  aria-hidden="true"
+                />
+                <span>관심 {favoriteCount}</span>
+                {category === "favorites" && (
+                  <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+                )}
               </button>
             )}
           </div>
@@ -204,7 +222,15 @@ export function AppHeader({
                 <button type="button" className="reset-day-btn" onClick={() => setConfirmReset(false)}>취소</button>
               </span>
             ) : (
-              <button type="button" className="reset-day-btn" onClick={() => setConfirmReset(true)}>다시풀기</button>
+              <button
+                type="button"
+                className="reset-day-btn"
+                onClick={() => setConfirmReset(true)}
+                title="현재 일차 다시풀기"
+              >
+                <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
+                <span>다시풀기</span>
+              </button>
             )}
           </div>
         </div>

@@ -250,6 +250,59 @@ html.android-wv {
   color: var(--on-primary);
 }
 
+.category-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.category-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.category-seg-btn:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  color: var(--text-strong);
+}
+
+.category-seg-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+}
+
+.category-seg-check,
+.category-seg-star {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+@media (max-width: 390px) {
+  .category-seg-group {
+    gap: 4px;
+  }
+
+  .category-seg-btn {
+    padding: 0 7px;
+    font-size: 0.73rem;
+  }
+}
+
 .quiz-top-right {
   display: inline-flex;
   align-items: center;
@@ -258,15 +311,20 @@ html.android-wv {
 }
 
 .reset-day-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
+  padding: 0 9px;
+  border-radius: 10px;
   border: 1px solid var(--border);
-  background: transparent;
+  background: var(--surface-elevated);
   color: var(--muted);
   font-size: 0.76rem;
   font-weight: 700;
   white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .reset-day-btn:hover {
@@ -3111,6 +3169,74 @@ html.android-wv {
   line-height: 1.4;
   color: var(--muted);
   word-break: keep-all;
+}
+
+.drawer-diff-grid {
+  display: grid;
+  gap: 7px;
+}
+
+.drawer-diff-row.is-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.drawer-diff-row.is-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.diff-option-btn.is-level {
+  grid-template-columns: 18px 1fr 13px;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 7px;
+}
+
+.diff-badge-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.diff-option-btn.is-level .diff-badge-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.diff-badge-icon.is-compact {
+  width: 15px;
+  height: 15px;
+}
+
+.diff-badge-icon.is-auto {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.diff-badge-icon.is-random {
+  background: rgba(56, 189, 248, 0.16);
+  color: #0ea5e9;
+}
+
+.diff-badge-icon.is-easy {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.diff-badge-icon.is-medium {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.diff-badge-icon.is-hard {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
 }
 
 .drawer-theme-grid {

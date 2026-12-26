@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Flame,
+  Gauge,
   HeartHandshake,
   KeyRound,
   LoaderCircle,
@@ -16,6 +18,9 @@ import {
   RefreshCw,
   Settings,
   Settings2,
+  Shuffle,
+  Sparkles,
+  Sprout,
   Tag,
   X,
 } from "lucide-react";
@@ -93,12 +98,17 @@ const THEMES = [
   { id: "forest", label: "딥 포레스트", bg: "#0a1813", accent: "#34d399" },
 ] as const;
 
-const DIFFICULTIES: Array<{ value: QuizDifficulty; label: string }> = [
-  { value: "rank", label: "자동" },
-  { value: "all", label: "랜덤" },
-  { value: "하", label: "하" },
-  { value: "중", label: "중" },
-  { value: "상", label: "상" },
+const DIFFICULTIES: Array<{
+  value: QuizDifficulty;
+  label: string;
+  tone: string;
+  Icon: typeof Sparkles;
+}> = [
+  { value: "rank", label: "자동", tone: "auto", Icon: Sparkles },
+  { value: "all", label: "랜덤", tone: "random", Icon: Shuffle },
+  { value: "하", label: "하", tone: "easy", Icon: Sprout },
+  { value: "중", label: "중", tone: "medium", Icon: Gauge },
+  { value: "상", label: "상", tone: "hard", Icon: Flame },
 ];
 
 function formatTopicDescription(topic: FcmTopicSpec): string {
@@ -190,7 +200,8 @@ export function MenuDrawer({
   const [notifOpen, setNotifOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
-  const activeDifficultyLabel = DIFFICULTIES.find((item) => item.value === difficulty)?.label ?? "자동";
+  const activeDifficulty = DIFFICULTIES.find((item) => item.value === difficulty) ?? DIFFICULTIES[0];
+  const ActiveDifficultyIcon = activeDifficulty.Icon;
   const activeTheme = THEMES.find((item) => item.id === theme) ?? THEMES[0];
   const [kvRefreshing, setKvRefreshing] = useState(false);
   const [kvStatus, setKvStatus] = useState<KvCacheStatusResponse | null>(null);
@@ -389,23 +400,73 @@ export function MenuDrawer({
               >
                 <h3>출제 난이도</h3>
                 <span className="drawer-collapse-right">
-                  <span className="drawer-collapse-value">{activeDifficultyLabel}</span>
+                  <span className="drawer-collapse-value is-theme">
+                    <span
+                      className={`diff-badge-icon is-compact is-${activeDifficulty.tone}`}
+                      aria-hidden="true"
+                    >
+                      <ActiveDifficultyIcon size={10} strokeWidth={2.5} />
+                    </span>
+                    <span>{activeDifficulty.label}</span>
+                  </span>
                   <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
                 </span>
               </button>
               {diffOpen && (
                 <div className="drawer-collapse-body">
-                  <div className="seg-group drawer-diff-seg" role="group" aria-label="출제 난이도 모드">
-                    {DIFFICULTIES.map((item) => (
-                      <button
-                        type="button"
-                        key={item.value}
-                        className={`seg-btn${difficulty === item.value ? " active" : ""}`}
-                        onClick={() => onDifficultyChange(item.value)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
+                  <div className="drawer-diff-grid" role="group" aria-label="출제 난이도 모드">
+                    <div className="drawer-diff-row is-modes">
+                      {DIFFICULTIES.slice(0, 2).map((item) => {
+                        const isActive = difficulty === item.value;
+                        const ItemIcon = item.Icon;
+                        return (
+                          <button
+                            type="button"
+                            key={item.value}
+                            className={`theme-option-btn diff-option-btn${isActive ? " active" : ""}`}
+                            aria-pressed={isActive}
+                            onClick={() => onDifficultyChange(item.value)}
+                          >
+                            <span
+                              className={`diff-badge-icon is-${item.tone}`}
+                              aria-hidden="true"
+                            >
+                              <ItemIcon size={12} strokeWidth={2.4} />
+                            </span>
+                            <span className="theme-option-label">{item.label}</span>
+                            <span className="theme-option-check" aria-hidden="true">
+                              {isActive ? <Check size={14} strokeWidth={2.6} /> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="drawer-diff-row is-levels">
+                      {DIFFICULTIES.slice(2).map((item) => {
+                        const isActive = difficulty === item.value;
+                        const ItemIcon = item.Icon;
+                        return (
+                          <button
+                            type="button"
+                            key={item.value}
+                            className={`theme-option-btn diff-option-btn is-level${isActive ? " active" : ""}`}
+                            aria-pressed={isActive}
+                            onClick={() => onDifficultyChange(item.value)}
+                          >
+                            <span
+                              className={`diff-badge-icon is-${item.tone}`}
+                              aria-hidden="true"
+                            >
+                              <ItemIcon size={11} strokeWidth={2.4} />
+                            </span>
+                            <span className="theme-option-label">{item.label}</span>
+                            <span className="theme-option-check" aria-hidden="true">
+                              {isActive ? <Check size={13} strokeWidth={2.6} /> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <p className="drawer-diff-help">
                     자동: 내 랭크 맞춤 · 랜덤: 전체 난이도 무작위
