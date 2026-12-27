@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  ArrowUp,
   Calendar,
   Check,
   CheckCircle2,
@@ -115,6 +117,14 @@ export function QuizView({
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
   const handledFocusSignalRef = useRef(0);
+  const questionTextRef = useRef<HTMLHeadingElement | null>(null);
+  const [pinnedBarRect, setPinnedBarRect] = useState<{
+    visible: boolean;
+    top: number;
+    left: number;
+    width: number;
+  }>({ visible: false, top: 0, left: 0, width: 0 });
+  const [pinnedExpanded, setPinnedExpanded] = useState(false);
 
   useEffect(() => {
     setCurrentIndex(0);
@@ -156,6 +166,73 @@ export function QuizView({
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];
+  const isQuestionUnsolved = Boolean(question && !question.isSubmitted);
+
+  useEffect(() => {
+    setPinnedExpanded(false);
+  }, [question?.id, flipped, isQuestionUnsolved, dayPickerOpen]);
+
+  useEffect(() => {
+    if (!isQuestionUnsolved || loading || flipped || dayPickerOpen) {
+      setPinnedBarRect((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
+      const qEl = questionTextRef.current;
+      if (!qEl) {
+        setPinnedBarRect((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      const header = document.querySelector(".app-header") as HTMLElement | null;
+      const headerRect = header?.getBoundingClientRect();
+      const top = headerRect ? Math.max(0, Math.round(headerRect.bottom)) : 0;
+      const left = headerRect ? Math.round(headerRect.left) : 0;
+      const width = headerRect ? Math.round(headerRect.width) : window.innerWidth;
+      const qRect = qEl.getBoundingClientRect();
+      const visible = window.scrollY > 8 && qRect.bottom <= top + 4;
+      setPinnedBarRect((prev) => {
+        if (
+          prev.visible === visible &&
+          prev.top === top &&
+          prev.left === left &&
+          prev.width === width
+        ) {
+          return prev;
+        }
+        return { visible, top, left, width };
+      });
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener("scroll", scheduleMeasure, { passive: true });
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleMeasure);
+      window.removeEventListener("resize", scheduleMeasure);
+    };
+  }, [isQuestionUnsolved, loading, flipped, dayPickerOpen, question?.id]);
+
+  function scrollBackToQuestion() {
+    setPinnedExpanded(false);
+    const qEl = questionTextRef.current;
+    if (!qEl) {
+      scrollToTop();
+      return;
+    }
+    const header = document.querySelector(".app-header") as HTMLElement | null;
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    const targetTop = Math.max(0, window.scrollY + qEl.getBoundingClientRect().top - headerBottom - 16);
+    window.scrollTo({ top: targetTop, behavior: "smooth" });
+  }
 
   const submittedQuestions = questions.filter((q) => q.isSubmitted);
   const hasSubmitted = submittedQuestions.length > 0;
@@ -607,7 +684,7 @@ export function QuizView({
               </div>
             )}
 
-            <h2 className="q-text" data-glossary-text="true">{question.q}</h2>
+            <h2 ref={questionTextRef} className="q-text" data-glossary-text="true">{question.q}</h2>
 
             <div className="options-list">
               {question.options.map((option, optionIndex) => {
@@ -854,6 +931,52 @@ export function QuizView({
         )}
       </footer>
       {dayPickerModal}
+      {pinnedBarRect.visible &&
+        isQuestionUnsolved &&
+        !loading &&
+        !flipped &&
+        !dayPickerOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className={`pinned-q-bar${pinnedExpanded ? " is-expanded" : ""}`}
+            style={{
+              top: `${pinnedBarRect.top}px`,
+              left: `${pinnedBarRect.left}px`,
+              width: `${pinnedBarRect.width}px`,
+            }}
+            role="region"
+            aria-label="현재 풀이 중인 문제 지문"
+          >
+            <button
+              type="button"
+              className="pinned-q-toggle"
+              aria-expanded={pinnedExpanded}
+              onClick={() => setPinnedExpanded((current) => !current)}
+            >
+              <span className="pinned-q-badge">
+                {question.no ? `#${question.no}` : `Q${safeIndex + 1}`}
+              </span>
+              <span className="pinned-q-text">{question.q}</span>
+              <ChevronDown
+                size={15}
+                strokeWidth={2.4}
+                className="pinned-q-chevron"
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              className="pinned-q-top-btn"
+              onClick={scrollBackToQuestion}
+              title="문제로 이동"
+              aria-label="문제로 이동"
+            >
+              <ArrowUp size={14} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </div>,
+          document.body,
+        )}
       <GlossaryLoupe
         context={`${question.topic ? `[${question.topic}] ` : ""}${question.q}`}
         enabled={!loading && !dayPickerOpen && Boolean(question)}
