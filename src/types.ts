@@ -55,6 +55,30 @@ export type HitMissStats = {
   byCategory?: Record<string, CategoryHitMissItem>;
 };
 
+export type TopicDiagnosisItem = {
+  topic: string;
+  hitCount: number;
+  missCount: number;
+  totalCount: number;
+};
+
+export type DiagnosisApiResponse = {
+  ok: boolean;
+  userKey?: string;
+  eligibleCategories?: string[];
+  excludedCategories?: string[];
+  totalHit?: number;
+  totalMiss?: number;
+  totalAttempts?: number;
+  totalCount?: number;
+  topics?: Array<Record<string, unknown>> | Record<string, Record<string, unknown>>;
+  byTopic?: Array<Record<string, unknown>> | Record<string, Record<string, unknown>>;
+  items?: Array<Record<string, unknown>>;
+  stats?: Array<Record<string, unknown>> | Record<string, Record<string, unknown>>;
+  error?: string;
+  message?: string;
+};
+
 export type RankTierNextInfo = {
   key?: string;
   label?: string;

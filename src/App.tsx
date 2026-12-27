@@ -29,6 +29,7 @@ import { StatusAlerts } from "./components/StatusAlerts";
 import { AdminView } from "./components/AdminView";
 import { AdminAutomationView } from "./components/AdminAutomationView";
 import { AdminVersionView } from "./components/AdminVersionView";
+import { DiagnosisView } from "./components/DiagnosisView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { TierUpModal } from "./components/TierUpModal";
@@ -283,7 +284,7 @@ export default function App() {
   const [adMode, setAdMode] = useState<AdModeResponse | null>(null);
   const [adModeRefreshKey, setAdModeRefreshKey] = useState(0);
   const network = useNetworkStatus();
-  const [view, setView] = useState<"quiz" | "rank" | "admin" | "automation" | "version" | "create">("quiz");
+  const [view, setView] = useState<"quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create">("quiz");
   const prevViewRef = useRef(view);
   const ads = useAuctionQuizAds(undefined, adMode);
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
@@ -1953,6 +1954,15 @@ export default function App() {
           />
         ) : view === "version" ? (
           <AdminVersionView accessToken={session?.access_token} />
+        ) : view === "diagnosis" ? (
+          <DiagnosisView
+            accessToken={session?.access_token}
+            userKey={activeUserKey || userKey}
+            onStartDailyQuiz={() => {
+              setCategory("essential");
+              setView("quiz");
+            }}
+          />
         ) : view === "rank" ? (
           <RankView
             loading={rankLoading}

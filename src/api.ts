@@ -1,4 +1,4 @@
-import type { HitMissStats } from "./types";
+import type { DiagnosisApiResponse, HitMissStats } from "./types";
 
 export const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
 
@@ -546,3 +546,20 @@ export function getHitMissStats(options: {
   const path = query ? `/api/stats/hit-miss?${query}` : "/api/stats/hit-miss";
   return apiRequest<HitMissStatsResponse>(path, { headers });
 }
+
+export function getDiagnosisStats(options: {
+  accessToken?: string;
+  userKey?: string;
+}): Promise<DiagnosisApiResponse> {
+  const params = new URLSearchParams();
+  const headers: HeadersInit = {};
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  } else if (options.userKey) {
+    params.set("userKey", options.userKey);
+  }
+  const query = params.toString();
+  const path = query ? `/api/stats/diagnosis?${query}` : "/api/stats/diagnosis";
+  return apiRequest<DiagnosisApiResponse>(path, { headers });
+}
+

@@ -7221,3 +7221,344 @@ html.android-wv {
   color: var(--primary);
 }
 
+/* Diagnosis Trigger & Dedicated Screen */
+.diagnosis-trigger-btn {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  color: var(--text-strong);
+}
+
+.diagnosis-trigger-btn svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.diagnosis-page {
+  display: grid;
+  gap: 12px;
+}
+
+.diag-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.diag-heading-row h2 {
+  margin: 2px 0 0;
+  font-size: 1.08rem;
+  color: var(--text-strong);
+}
+
+.diag-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+  flex-shrink: 0;
+}
+
+.diag-state-card {
+  padding: 28px 16px;
+}
+
+.diag-state-icon {
+  color: var(--primary);
+}
+
+.diag-state-icon.is-muted {
+  color: var(--muted);
+}
+
+.diag-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.diag-kpi-card {
+  display: grid;
+  gap: 2px;
+  padding: 11px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  text-align: center;
+}
+
+.diag-kpi-card .stat-metric-val.is-bad {
+  color: #ef4444;
+}
+
+.diag-kpi-card .stat-metric-val.is-good {
+  color: #10b981;
+}
+
+.diag-kpi-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-highlight-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.diag-highlight-card {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.diag-highlight-card.is-weak {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.diag-highlight-card.is-strong {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.diag-highlight-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--text-strong);
+}
+
+.diag-highlight-card.is-weak .diag-highlight-head svg {
+  color: #ef4444;
+}
+
+.diag-highlight-card.is-strong .diag-highlight-head svg {
+  color: #10b981;
+}
+
+.diag-highlight-list {
+  display: grid;
+  gap: 5px;
+}
+
+.diag-highlight-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.diag-highlight-topic {
+  color: var(--text-soft);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-highlight-rate {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.diag-highlight-card.is-weak .diag-highlight-rate {
+  color: #ef4444;
+}
+
+.diag-highlight-card.is-strong .diag-highlight-rate {
+  color: #10b981;
+}
+
+.diag-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.diag-filter-btn {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diag-filter-btn.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+}
+
+.diag-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-soft);
+  font-size: 0.73rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diag-topic-list {
+  display: grid;
+  gap: 8px;
+}
+
+.diag-topic-card {
+  display: grid;
+  gap: 7px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.diag-topic-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diag-topic-name {
+  min-width: 0;
+  font-size: 0.86rem;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-topic-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.diag-level-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--muted);
+}
+
+.diag-level-tag.is-weak {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.diag-level-tag.is-average {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  background: var(--primary-soft);
+}
+
+.diag-level-tag.is-strong {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.diag-topic-rate {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  min-width: 34px;
+  text-align: right;
+}
+
+.diag-topic-rate.is-weak {
+  color: #ef4444;
+}
+
+.diag-topic-rate.is-average {
+  color: var(--primary);
+}
+
+.diag-topic-rate.is-strong {
+  color: #10b981;
+}
+
+.diag-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.diag-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--muted);
+  transition: width 0.25s ease;
+}
+
+.diag-progress-fill.is-weak {
+  background: #ef4444;
+}
+
+.diag-progress-fill.is-average {
+  background: var(--primary);
+}
+
+.diag-progress-fill.is-strong {
+  background: #10b981;
+}
+
+.diag-topic-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-footnote {
+  margin: 2px 2px 0;
+  font-size: 0.71rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+

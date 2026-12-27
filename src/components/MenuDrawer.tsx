@@ -43,7 +43,7 @@ import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 import { DeveloperInfoModal } from "./DeveloperInfoModal";
 import { WithdrawAccountModal } from "./WithdrawAccountModal";
 
-type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
+type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 const DEFAULT_AD_TYPE_LABELS: Array<{ code: string; label: string }> = [

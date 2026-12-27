@@ -1,11 +1,11 @@
 import type { Session } from "@supabase/supabase-js";
-import { Check, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
+import { Activity, Check, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
 import type { QuizCategory } from "../types";
 import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
-type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
+type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 type AppHeaderProps = {
@@ -289,6 +289,16 @@ export function AppHeader({
             )}
             <button
               type="button"
+              className="category-seg-btn diagnosis-trigger-btn"
+              onClick={() => onViewChange("diagnosis")}
+              title="권리별 학습진단 보기"
+              aria-label="학습진단"
+            >
+              <Activity size={12} strokeWidth={2.5} aria-hidden="true" />
+              <span>학습진단</span>
+            </button>
+            <button
+              type="button"
               className={`category-seg-btn${category === "wrong" ? " active" : ""}`}
               aria-pressed={category === "wrong"}
               onClick={() => onCategoryChange("wrong")}
@@ -307,13 +317,15 @@ export function AppHeader({
           <strong>
             {view === "rank"
               ? "랭킹"
-              : view === "create"
-                ? "누구나 문제 등록"
-                : view === "automation"
-                  ? "자동화 설정"
-                  : view === "version"
-                    ? "웹앱 버전 관리"
-                    : "문제 관리"}
+              : view === "diagnosis"
+                ? "학습진단"
+                : view === "create"
+                  ? "누구나 문제 등록"
+                  : view === "automation"
+                    ? "자동화 설정"
+                    : view === "version"
+                      ? "웹앱 버전 관리"
+                      : "문제 관리"}
           </strong>
           <button type="button" className="reset-day-btn" onClick={() => onViewChange("quiz")}>← 돌아가기</button>
         </div>
