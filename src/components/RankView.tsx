@@ -263,7 +263,6 @@ export function RankView({
               <div className="rank-hit-miss-bar" aria-label="일일 문제 최초 제출 정오답 통계">
                 <div className="rank-hit-miss-label">
                   <strong>일일 문제 첫 풀이</strong>
-                  <span>연습 · 누구나 · 복습 · 다시풀기 제외</span>
                 </div>
                 <div className="rank-hit-miss-values">
                   <span className="is-hit">HIT {hitCount.toLocaleString("ko-KR")}</span>

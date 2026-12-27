@@ -361,7 +361,6 @@ export function QuizView({
       <>
         <section className="q-card empty-card">
           <div className="q-card-meta-row">
-            {daySelectControl}
             <button
               type="button"
               className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
@@ -371,6 +370,7 @@ export function QuizView({
               <span>오답</span>
               <span className="wrong-note-count-badge">{wrongCount}</span>
             </button>
+            {daySelectControl}
           </div>
           <p className="empty-card-msg">
             {emptyMessage ||
@@ -522,7 +522,6 @@ export function QuizView({
         <div className="study-flip-inner">
           <article className="q-card study-face study-face-front" aria-hidden={flipped}>
             <div className="q-card-meta-row">
-              {daySelectControl}
               <button
                 type="button"
                 className={`meta-action-btn study-btn${flipped ? " active" : ""}`}
@@ -581,6 +580,7 @@ export function QuizView({
                 <span>의견</span>
                 {question.isComment && <span className="comment-presence-dot" aria-hidden="true" />}
               </button>
+              {daySelectControl}
             </div>
 
             <div className="q-progress-track" aria-hidden="true">

@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Check, LogOut, Plus, RotateCcw, Shield, Sparkles, Star } from "lucide-react";
+import { Check, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
 import type { QuizCategory } from "../types";
 import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
@@ -24,8 +23,6 @@ type AppHeaderProps = {
   onViewChange: (view: AppView) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
-  onResetDay: () => void;
-  hasSubmitted?: boolean;
   rankDifficulty?: {
     applied?: boolean;
     description?: string;
@@ -70,8 +67,6 @@ export function AppHeader({
   onViewChange,
   onCategoryChange,
   onDifficultyChange,
-  onResetDay,
-  hasSubmitted = false,
   rankMe,
   rankRules,
   rankExpOverride,
@@ -89,13 +84,6 @@ export function AppHeader({
   onAccountWithdrawn,
   isAuthenticated = true,
 }: AppHeaderProps) {
-  const [confirmReset, setConfirmReset] = useState(false);
-
-  useEffect(() => {
-    if (hasSubmitted) {
-      setConfirmReset(false);
-    }
-  }, [hasSubmitted]);
   const resolvedRank = resolveRankTierState(rankMe, rankRules);
   const tierLabel =
     rankExpOverride?.tierLabel ||
@@ -297,47 +285,18 @@ export function AppHeader({
               </button>
             )}
           </div>
-          {(category === "anyone" || !hasSubmitted) && (
+          {category === "anyone" && (
             <div className="quiz-top-right">
-              {category === "anyone" && (
-                <button
-                  type="button"
-                  className="anyone-create-trigger-btn"
-                  onClick={() => onViewChange("create")}
-                  title="누구나 문제 등록"
-                  aria-label="누구나 문제 등록"
-                >
-                  <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
-                  <span>문제 등록</span>
-                </button>
-              )}
-              {!hasSubmitted && (
-                confirmReset ? (
-                  <span className="inline-confirm">
-                    <button
-                      type="button"
-                      className="danger-btn"
-                      onClick={() => {
-                        setConfirmReset(false);
-                        onResetDay();
-                      }}
-                    >
-                      확인
-                    </button>
-                    <button type="button" className="reset-day-btn" onClick={() => setConfirmReset(false)}>취소</button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="reset-day-btn"
-                    onClick={() => setConfirmReset(true)}
-                    title="현재 일차 다시풀기"
-                  >
-                    <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
-                    <span>다시풀기</span>
-                  </button>
-                )
-              )}
+              <button
+                type="button"
+                className="anyone-create-trigger-btn"
+                onClick={() => onViewChange("create")}
+                title="누구나 문제 등록"
+                aria-label="누구나 문제 등록"
+              >
+                <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                <span>문제 등록</span>
+              </button>
             </div>
           )}
         </div>

@@ -197,6 +197,7 @@ export function MenuDrawer({
   const [diffOpen, setDiffOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [devSectionOpen, setDevSectionOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState("default");
   const activeDifficulty = DIFFICULTIES.find((item) => item.value === difficulty) ?? DIFFICULTIES[0];
@@ -610,14 +611,19 @@ export function MenuDrawer({
                   <div className="drawer-bank-info">
                     <strong>
                       {questionBank.meta && questionBank.meta.total > 0
-                        ? `저장됨 ${questionBank.meta.total.toLocaleString("ko-KR")}문항`
-                        : "저장된 문제 없음"}
+                        ? `${questionBank.meta.total.toLocaleString("ko-KR")}문항`
+                        : "문제 없음"}
                     </strong>
-                    <span>
-                      {questionBank.meta?.lastSyncedAt
-                        ? `최근: ${formatBankSyncTimestamp(questionBank.meta.lastSyncedAt)}${questionBank.meta.lastSyncDate === getTodayKstDate() ? " (오늘 완료)" : ""}`
-                        : "첫 업데이트 시 기기에 저장됩니다."}
-                    </span>
+                    {questionBank.meta?.lastSyncedAt ? (
+                      <span
+                        className="drawer-bank-date"
+                        title={questionBank.meta.lastSyncDate === getTodayKstDate() ? "오늘 동기화 완료" : undefined}
+                      >
+                        {formatBankSyncTimestamp(questionBank.meta.lastSyncedAt)}
+                      </span>
+                    ) : (
+                      <span>업데이트 필요</span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -703,21 +709,35 @@ export function MenuDrawer({
             </section>
 
             <section>
-              <h3>제휴 및 개발자 정보</h3>
               <button
                 type="button"
-                className="drawer-dev-info-btn"
-                onClick={() => setDevInfoOpen(true)}
+                className={`drawer-collapse-trigger${devSectionOpen ? " is-open" : ""}`}
+                aria-expanded={devSectionOpen}
+                onClick={() => setDevSectionOpen((current) => !current)}
               >
-                <span className="drawer-dev-info-icon" aria-hidden="true">
-                  <HeartHandshake size={16} strokeWidth={2.2} />
+                <h3>제휴 및 개발자 정보</h3>
+                <span className="drawer-collapse-right">
+                  <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
                 </span>
-                <span className="drawer-dev-info-copy">
-                  <strong>개발 이야기 · 제휴 · 후원</strong>
-                  <span>무료 앱 운영 · bigcen@naver.com</span>
-                </span>
-                <ChevronRight size={15} className="drawer-dev-info-chevron" aria-hidden="true" />
               </button>
+              {devSectionOpen && (
+                <div className="drawer-collapse-body">
+                  <button
+                    type="button"
+                    className="drawer-dev-info-btn"
+                    onClick={() => setDevInfoOpen(true)}
+                  >
+                    <span className="drawer-dev-info-icon" aria-hidden="true">
+                      <HeartHandshake size={16} strokeWidth={2.2} />
+                    </span>
+                    <span className="drawer-dev-info-copy">
+                      <strong>개발 이야기 · 제휴 · 후원</strong>
+                      <span>무료 앱 운영 · bigcen@naver.com</span>
+                    </span>
+                    <ChevronRight size={15} className="drawer-dev-info-chevron" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </section>
 
             {isAdmin && (

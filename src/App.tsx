@@ -1794,8 +1794,6 @@ export default function App() {
           setWrongAddedDelta(0);
         }}
         onDifficultyChange={setDifficulty}
-        onResetDay={() => void resetDay()}
-        hasSubmitted={questions.some((item) => item.isSubmitted)}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
