@@ -66,6 +66,7 @@ type QuizViewProps = {
   userCreatedAt?: string;
   adBusy?: boolean;
   onNextDayWithAd?: (proceed: () => void) => void;
+  onResetDay?: () => void;
 };
 
 export function QuizView({
@@ -103,11 +104,13 @@ export function QuizView({
   userCreatedAt,
   adBusy = false,
   onNextDayWithAd,
+  onResetDay,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [validationMsg, setValidationMsg] = useState("");
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
@@ -117,6 +120,7 @@ export function QuizView({
     setCurrentIndex(0);
     setFlipped(false);
     setValidationMsg("");
+    setConfirmReset(false);
   }, [day, category, questions.length, resetSignal]);
 
   useEffect(() => {
@@ -158,6 +162,12 @@ export function QuizView({
   const allSubmitted = questions.length > 0 && submittedQuestions.length === questions.length;
   const correctCount = submittedQuestions.filter((q) => q.submissionIsCorrect).length;
   const wrongSubmittedCount = submittedQuestions.length - correctCount;
+
+  useEffect(() => {
+    if (!hasSubmitted) {
+      setConfirmReset(false);
+    }
+  }, [hasSubmitted]);
   const answeredTotal = questions.filter(
     (q) => q.isSubmitted || selectedIndexes[q.id] !== undefined,
   ).length;
@@ -428,13 +438,48 @@ export function QuizView({
       {hasSubmitted && (
         <section className="grade-summary-card" aria-label="채점 요약">
           <div className="grade-summary-top">
-            <strong className="grade-summary-title">
-              채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>{" "}
-              <span className="grade-summary-rate">({submittedRate}%)</span>
-            </strong>
-            <span className="grade-summary-hint">
-              {wrongSubmittedCount > 0 ? "번호 클릭 시 해설" : "모든 문항 정답"}
-            </span>
+            <div className="grade-summary-heading">
+              <strong className="grade-summary-title">
+                채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>{" "}
+                <span className="grade-summary-rate">({submittedRate}%)</span>
+              </strong>
+              <span className="grade-summary-hint">
+                {wrongSubmittedCount > 0 ? "번호 클릭 시 해설" : "모든 문항 정답"}
+              </span>
+            </div>
+            {onResetDay && (
+              confirmReset ? (
+                <span className="inline-confirm grade-summary-reset-confirm">
+                  <button
+                    type="button"
+                    className="danger-btn"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      onResetDay();
+                    }}
+                  >
+                    확인
+                  </button>
+                  <button
+                    type="button"
+                    className="reset-day-btn grade-summary-reset-btn"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    취소
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="reset-day-btn grade-summary-reset-btn"
+                  onClick={() => setConfirmReset(true)}
+                  title="현재 일차 다시풀기"
+                >
+                  <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
+                  <span>다시풀기</span>
+                </button>
+              )
+            )}
           </div>
           <div className="grade-chip-row">
             {questions.map((q, idx) => {

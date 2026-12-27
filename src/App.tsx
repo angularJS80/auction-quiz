@@ -1793,6 +1793,7 @@ export default function App() {
         }}
         onDifficultyChange={setDifficulty}
         onResetDay={() => void resetDay()}
+        hasSubmitted={questions.some((item) => item.isSubmitted)}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
@@ -2030,6 +2031,7 @@ export default function App() {
             onNextDayWithAd={(proceed) => {
               ads.showInterstitialThen("next_day", proceed);
             }}
+            onResetDay={() => void resetDay()}
           />
         )}
       </main>
