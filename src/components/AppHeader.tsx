@@ -230,7 +230,7 @@ export function AppHeader({
               {category === "essential" && (
                 <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
               )}
-              <span>일일 문제</span>
+              <span>일일Q</span>
             </button>
             <button
               type="button"
@@ -241,7 +241,7 @@ export function AppHeader({
               {category === "practice" && (
                 <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
               )}
-              <span>연습 문제</span>
+              <span>연습Q</span>
             </button>
             <button
               type="button"
@@ -252,7 +252,7 @@ export function AppHeader({
               {category === "anyone" && (
                 <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
               )}
-              <span>누구나 문제</span>
+              <span>누구나Q</span>
             </button>
             {(favoriteCount > 0 || category === "favorites") && (
               <button
