@@ -1915,6 +1915,7 @@ export default function App() {
               completedDayCount,
             }}
             onOpenDayPicker={refreshDayProgress}
+            userCreatedAt={session?.user?.created_at}
             adBusy={ads.adPending}
             onNextDayWithAd={(proceed) => {
               ads.showInterstitialThen("next_day", proceed);

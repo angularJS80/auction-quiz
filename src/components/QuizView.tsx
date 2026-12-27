@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   Check,
@@ -21,15 +20,12 @@ import type { QuizQuestion } from "../types";
 import { apiRequest, type DayProgressItem } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
-
-const DAY_RANGES: ReadonlyArray<readonly [number, number]> = [
-  [1, 60],
-  [61, 120],
-  [121, 180],
-  [181, 240],
-  [241, 300],
-  [301, 365],
-];
+import { DayPickerModal } from "./DayPickerModal";
+import {
+  getCurriculumDayFromDate,
+  getKstDateString,
+  getStoredStartDate,
+} from "../utils/dateUtils";
 
 type QuizViewProps = {
   day: number;
@@ -61,6 +57,7 @@ type QuizViewProps = {
     completedDayCount: number;
   };
   onOpenDayPicker?: () => void;
+  userCreatedAt?: string;
   adBusy?: boolean;
   onNextDayWithAd?: (proceed: () => void) => void;
 };
@@ -91,6 +88,7 @@ export function QuizView({
   focusQuestionSignal = 0,
   dayProgress,
   onOpenDayPicker,
+  userCreatedAt,
   adBusy = false,
   onNextDayWithAd,
 }: QuizViewProps) {
@@ -98,7 +96,7 @@ export function QuizView({
   const [flipped, setFlipped] = useState(false);
   const [validationMsg, setValidationMsg] = useState("");
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
-  const [dayRangeIndex, setDayRangeIndex] = useState(() => Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
+  const [startDateStr, setStartDateStr] = useState(() => getStoredStartDate(userCreatedAt, day));
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
@@ -143,7 +141,6 @@ export function QuizView({
 
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];
-  const isToday = day === 1;
 
   const submittedQuestions = questions.filter((q) => q.isSubmitted);
   const hasSubmitted = submittedQuestions.length > 0;
@@ -254,7 +251,6 @@ export function QuizView({
   }
 
   function openDayPicker() {
-    setDayRangeIndex(Math.min(DAY_RANGES.length - 1, Math.floor((day - 1) / 60)));
     setDayPickerOpen(true);
     onOpenDayPicker?.();
   }
@@ -266,6 +262,13 @@ export function QuizView({
       scrollToTop();
     }
   }
+
+  const todayStr = useMemo(() => getKstDateString(), []);
+  const todayDayNumber = useMemo(
+    () => getCurriculumDayFromDate(startDateStr, todayStr),
+    [startDateStr, todayStr],
+  );
+  const isToday = day === todayDayNumber;
 
   const currentDayInfo = dayProgress?.days[day];
   const isCurrentDayCompleted = Boolean(currentDayInfo?.completed);
@@ -297,119 +300,16 @@ export function QuizView({
     </button>
   );
 
-  const [rangeStart, rangeEnd] = DAY_RANGES[dayRangeIndex] ?? DAY_RANGES[0];
-  const dayPickerModal = dayPickerOpen && category === "essential" && createPortal(
-    <div
-      className="modal-backdrop-react"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) setDayPickerOpen(false);
-      }}
-    >
-      <section className="day-picker-modal modal-card-react" role="dialog" aria-modal="true" aria-label="일차 선택">
-        <div className="modal-card-header day-picker-header">
-          <div className="day-picker-title-group">
-            <Calendar size={16} className="day-picker-title-icon" aria-hidden="true" />
-            <h2>일차 선택</h2>
-            <span className="day-picker-current-badge">{day}일</span>
-          </div>
-          <button
-            type="button"
-            className="icon-close-btn"
-            onClick={() => setDayPickerOpen(false)}
-            aria-label="닫기"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="day-picker-summary">
-          <span className="day-picker-summary-count">
-            푼 날 <strong>{solvedDayCount}</strong>일
-            {completedDayCount > 0 ? ` · 완료 ${completedDayCount}일` : ""}
-          </span>
-          <div className="day-picker-legend" aria-hidden="true">
-            <span className="day-legend-item">
-              <Check size={10} strokeWidth={3} className="day-legend-check" />
-              <span>완료</span>
-            </span>
-            <span className="day-legend-item">
-              <span className="day-legend-dot is-partial" />
-              <span>풀이 중</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="day-range-tabs" role="tablist" aria-label="일차 구간 선택">
-          {DAY_RANGES.map(([start, end], idx) => {
-            let rangeSolved = 0;
-            if (dayProgress?.days) {
-              for (let d = start; d <= end; d += 1) {
-                const entry = dayProgress.days[d];
-                if (entry && (entry.completed || entry.answeredCount > 0)) {
-                  rangeSolved += 1;
-                }
-              }
-            }
-            return (
-              <button
-                type="button"
-                key={`${start}-${end}`}
-                role="tab"
-                aria-selected={dayRangeIndex === idx}
-                className={`day-range-tab${dayRangeIndex === idx ? " active" : ""}`}
-                onClick={() => setDayRangeIndex(idx)}
-              >
-                <span>{start}~{end}일</span>
-                {rangeSolved > 0 && (
-                  <span className="day-range-count" aria-label={`푼 날 ${rangeSolved}일`}>
-                    {rangeSolved}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="day-picker-grid">
-          {Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i).map((dayNumber) => {
-            const isSelected = dayNumber === day;
-            const isFirstDay = dayNumber === 1;
-            const info = dayProgress?.days[dayNumber];
-            const isCompleted = Boolean(info?.completed);
-            const isPartial = Boolean(info && !info.completed && info.answeredCount > 0);
-            const statusLabel = isCompleted
-              ? `완료 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5}${typeof info?.scoreRate === "number" ? `, ${info.scoreRate}%` : ""})`
-              : isPartial
-                ? `풀이 중 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5})`
-                : "";
-            return (
-              <button
-                type="button"
-                key={dayNumber}
-                className={[
-                  "day-grid-btn",
-                  isSelected ? "is-active" : "",
-                  isCompleted && !isSelected ? "is-completed" : "",
-                  isPartial && !isSelected ? "is-partial" : "",
-                  isFirstDay && !isSelected && !isCompleted && !isPartial ? "is-today" : "",
-                ].filter(Boolean).join(" ")}
-                onClick={() => pickDay(dayNumber)}
-                title={statusLabel ? `${dayNumber}일 · ${statusLabel}` : `${dayNumber}일`}
-                aria-label={statusLabel ? `${dayNumber}일, ${statusLabel}` : `${dayNumber}일`}
-              >
-                <span>{dayNumber}일</span>
-                {isCompleted && (
-                  <Check size={10} strokeWidth={3} className="day-grid-mark" aria-hidden="true" />
-                )}
-                {isPartial && <span className="day-grid-dot" aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-    </div>,
-    document.body,
+  const dayPickerModal = (
+    <DayPickerModal
+      isOpen={dayPickerOpen && category === "essential"}
+      currentDay={day}
+      dayProgress={dayProgress}
+      userCreatedAt={userCreatedAt}
+      onClose={() => setDayPickerOpen(false)}
+      onPickDay={pickDay}
+      onStartDateChange={(newStart) => setStartDateStr(newStart)}
+    />
   );
 
   if (loading) {
