@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, LoaderCircle, Megaphone, RotateCcw, Shield, Trash2, Trophy } from "lucide-react";
 import {
   getAdminUserAdMode,
-  getHitMissStats,
   updateAdminUserAdMode,
   type UserAdModeResponse,
 } from "../api";
-import type { HitMissStats, LeaderboardUser, RankTodaySummary } from "../types";
+import type { LeaderboardUser, RankTodaySummary } from "../types";
 import { getTierToneIndex } from "../utils/rankTier";
 
 type RankViewProps = {
@@ -27,9 +26,6 @@ type RankViewProps = {
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
   todaySummary?: RankTodaySummary | null;
-  hitMiss?: HitMissStats | null;
-  accessToken?: string;
-  userKey?: string;
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -59,35 +55,11 @@ export function RankView({
   rules,
   myRank,
   todaySummary,
-  hitMiss,
-  accessToken,
-  userKey,
 }: RankViewProps) {
   const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete"; deleteAuthUser?: boolean } | null>(null);
   const [userAdModes, setUserAdModes] = useState<Record<string, UserAdModeResponse>>({});
   const [adPanelUserKey, setAdPanelUserKey] = useState<string | null>(null);
   const [adBusyUserKey, setAdBusyUserKey] = useState<string | null>(null);
-  const [fetchedHitMiss, setFetchedHitMiss] = useState<HitMissStats | null>(null);
-
-  useEffect(() => {
-    if (hitMiss) {
-      setFetchedHitMiss(hitMiss);
-      return;
-    }
-    if (!accessToken && !userKey) return;
-    let active = true;
-    getHitMissStats({ accessToken, userKey })
-      .then((data) => {
-        if (!active || !data.ok) return;
-        setFetchedHitMiss(data);
-      })
-      .catch(() => {
-        // Non-fatal: rank summary remains usable without hit/miss breakdown.
-      });
-    return () => {
-      active = false;
-    };
-  }, [hitMiss, accessToken, userKey]);
 
   async function handleOpenUserAdMode(user: LeaderboardUser) {
     if (!adminToken) return;
@@ -228,12 +200,6 @@ export function RankView({
         const maxReview = Number(effectiveToday?.maxDailyReviewRewardCount ?? 20);
         const reviewCount = Number(effectiveToday?.reviewCount ?? 0);
         const reviewPoints = Number(effectiveToday?.reviewPoints ?? 0);
-        const effectiveHitMiss = hitMiss ?? myRank.hitMiss ?? fetchedHitMiss;
-        const essentialHitMiss = effectiveHitMiss?.byCategory?.essential;
-        const hitCount = Number(essentialHitMiss?.hitCount ?? effectiveHitMiss?.totalHit ?? 0);
-        const missCount = Number(essentialHitMiss?.missCount ?? effectiveHitMiss?.totalMiss ?? 0);
-        const attemptCount = Number(essentialHitMiss?.totalCount ?? effectiveHitMiss?.totalAttempts ?? (hitCount + missCount));
-        const hitRate = Number(essentialHitMiss?.hitRate ?? effectiveHitMiss?.hitRate ?? 0);
         return (
           <section className="rank-my-summary" aria-label="내 순위 요약">
             <div className="rank-my-top-row">
@@ -259,18 +225,6 @@ export function RankView({
                 <span>정답률 {myRank.accuracyRate ?? 0}%</span>
               </div>
             </div>
-            {effectiveHitMiss && (
-              <div className="rank-hit-miss-bar" aria-label="일일문제 정답률">
-                <div className="rank-hit-miss-label">
-                  <strong>일일문제 정답률</strong>
-                </div>
-                <div className="rank-hit-miss-values">
-                  <span className="is-rate">
-                    {attemptCount > 0 ? `${hitRate}%` : "-"}
-                  </span>
-                </div>
-              </div>
-            )}
           </section>
         );
       })()}

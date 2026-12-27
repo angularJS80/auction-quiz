@@ -701,14 +701,25 @@ export function QuizView({
 
           <article className="q-card study-face study-face-back" aria-hidden={!flipped}>
             <div className="study-back-header">
+              <button
+                type="button"
+                className="study-back-top-btn"
+                onClick={() => setFlipped(false)}
+              >
+                <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
+                <span>퀴즈로 돌아가기</span>
+              </button>
               <span className="study-back-badge">
                 <Pencil size={13} aria-hidden="true" />
                 <span>학습 정보</span>
               </span>
-              {backMetaParts.length > 0 && (
-                <span className="study-back-meta">{backMetaParts.join(" / ")}</span>
-              )}
             </div>
+
+            {backMetaParts.length > 0 && (
+              <div className="study-back-meta-row">
+                <span className="study-back-meta">{backMetaParts.join(" / ")}</span>
+              </div>
+            )}
 
             {question.topic && (
               <div className="study-back-topic">{question.topic}</div>

@@ -254,17 +254,6 @@ export function AppHeader({
               )}
               <span>누구나 문제</span>
             </button>
-            <button
-              type="button"
-              className={`category-seg-btn${category === "wrong" ? " active" : ""}`}
-              aria-pressed={category === "wrong"}
-              onClick={() => onCategoryChange("wrong")}
-            >
-              {category === "wrong" && (
-                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
-              )}
-              <span>오답복습{wrongCount > 0 ? ` ${wrongCount}` : ""}</span>
-            </button>
             {(favoriteCount > 0 || category === "favorites") && (
               <button
                 type="button"
@@ -285,8 +274,8 @@ export function AppHeader({
               </button>
             )}
           </div>
-          {category === "anyone" && (
-            <div className="quiz-top-right">
+          <div className="quiz-top-right">
+            {category === "anyone" && (
               <button
                 type="button"
                 className="anyone-create-trigger-btn"
@@ -297,8 +286,19 @@ export function AppHeader({
                 <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
                 <span>문제 등록</span>
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              className={`category-seg-btn${category === "wrong" ? " active" : ""}`}
+              aria-pressed={category === "wrong"}
+              onClick={() => onCategoryChange("wrong")}
+            >
+              {category === "wrong" && (
+                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+              )}
+              <span>오답복습{wrongCount > 0 ? ` ${wrongCount}` : ""}</span>
+            </button>
+          </div>
         </div>
       )}
 

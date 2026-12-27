@@ -1037,6 +1037,7 @@ html.android-wv {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -1372,7 +1373,7 @@ html.android-wv {
 .q-card-meta-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 4px;
   flex-wrap: nowrap;
   margin-bottom: 10px;
@@ -2521,16 +2522,38 @@ html.android-wv {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
   padding-bottom: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--border);
+}
+
+.study-back-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.study-back-top-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .study-back-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  margin-left: auto;
   padding: 4px 10px;
   border-radius: 8px;
   background: var(--badge-info-bg);
@@ -2538,6 +2561,12 @@ html.android-wv {
   color: var(--badge-info-text);
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.study-back-meta-row {
+  margin-bottom: 4px;
 }
 
 .study-back-meta {

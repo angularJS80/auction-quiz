@@ -1976,9 +1976,6 @@ export default function App() {
             rules={rankRules}
             myRank={myRank}
             todaySummary={rankMe?.today ?? myRank?.today}
-            hitMiss={rankMe?.hitMiss ?? myRank?.hitMiss}
-            accessToken={session?.access_token}
-            userKey={activeUserKey || userKey}
           />
         ) : (
           <QuizView
