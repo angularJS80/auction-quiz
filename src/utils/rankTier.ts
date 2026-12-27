@@ -45,6 +45,14 @@ export type TierUpEventData = {
   isMax: boolean;
 };
 
+export type PointGainEventData = {
+  id: number;
+  delta: number;
+  totalPoints: number;
+  reason: string;
+  tag?: string;
+};
+
 export function stripLevelPrefix(label: string): string {
   return label.replace(/^Lv\.?\s*\d+\s*/i, "").trim() || label;
 }

@@ -32,11 +32,13 @@ import { AdminVersionView } from "./components/AdminVersionView";
 import { CreateQuestionView } from "./components/CreateQuestionView";
 import { CommentsModal, type CommentItem } from "./components/CommentsModal";
 import { TierUpModal } from "./components/TierUpModal";
+import { PointGainToast } from "./components/PointGainToast";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
 import {
   normalizeRankTiers,
   resolveRankTierState,
   stripLevelPrefix,
+  type PointGainEventData,
   type RankSnapshot,
   type TierUpEventData,
 } from "./utils/rankTier";
@@ -91,6 +93,123 @@ import type {
   QuizSolveMode,
 } from "./types";
 
+type PendingPointGainReason =
+  | {
+      type: "quiz";
+      category: "essential" | "anyone" | "wrong" | "favorites";
+      solveMode: QuizSolveMode;
+      correctCount: number;
+      wrongCount: number;
+      answeredCount: number;
+    }
+  | {
+      type: "comment";
+      tag: string;
+      reasonPrefix: string;
+    }
+  | {
+      type: "custom";
+      tag: string;
+      reason: string;
+    };
+
+function resolvePointGainReason(
+  pending: PendingPointGainReason | null,
+  delta: number,
+  rankMe: RankSnapshot,
+): { reason: string; tag: string } {
+  if (pending?.type === "comment") {
+    return {
+      tag: pending.tag || "의견 작성 보상!",
+      reason: `${pending.reasonPrefix || "의견 작성 참여 보상"}으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+
+  if (pending?.type === "custom") {
+    return {
+      tag: pending.tag,
+      reason: pending.reason,
+    };
+  }
+
+  if (pending?.type === "quiz") {
+    const { category, solveMode, correctCount } = pending;
+    if (solveMode === "review" || category === "wrong") {
+      if (correctCount > 0) {
+        return {
+          tag: "오답복습 정답!",
+          reason: `오답복습 정답(${correctCount}문항) 보상으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+        };
+      }
+      return {
+        tag: "오답복습 달성!",
+        reason: `오답복습 완료 보상으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+      };
+    }
+
+    const isGoalCompleted = Boolean(rankMe.today?.goalCompleted);
+    if (correctCount === 5) {
+      return {
+        tag: isGoalCompleted ? "올클리어 & 목표 달성!" : "5문항 올클리어!",
+        reason: isGoalCompleted
+          ? `5문항 올클리어 & 일일 목표 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
+          : `5문항 모두 정답으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+      };
+    }
+
+    if (correctCount > 0) {
+      return {
+        tag: isGoalCompleted ? "일일 목표 완주!" : "퀴즈 정답 달성!",
+        reason: isGoalCompleted
+          ? `퀴즈 ${correctCount}문항 정답 & 일일 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
+          : `퀴즈 ${correctCount}문항 정답 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+      };
+    }
+
+    if (isGoalCompleted) {
+      return {
+        tag: "일일 완주 달성!",
+        reason: `일일 5문제 완주 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+      };
+    }
+
+    return {
+      tag: "퀴즈 풀이 참여!",
+      reason: `퀴즈 풀이 참여 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+
+  if (delta === 10) {
+    return {
+      tag: "참여 보상!",
+      reason: `의견 작성 참여 또는 연속 학습으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+  if (delta === 2) {
+    return {
+      tag: "오답복습 정답!",
+      reason: `오답복습 정답 보상으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+  if (delta >= 100) {
+    return {
+      tag: "일일 목표 달성!",
+      reason: `일일 목표 완주 & 퀴즈 정답 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+  if (delta >= 20) {
+    return {
+      tag: "퀴즈 정답 보너스!",
+      reason: `퀴즈 정답 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+    };
+  }
+
+  return {
+    tag: "학습 달성!",
+    reason: `학습 활동 달성으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+  };
+}
+
 export default function App() {
   const [day, setDay] = useState(() => {
     const saved = Number.parseInt(localStorage.getItem("auction_quiz_active_day_v1") || "1", 10);
@@ -115,11 +234,7 @@ export default function App() {
   const [rankRules, setRankRules] = useState<Record<string, unknown> | null>(null);
   const [rankMe, setRankMe] = useState<RankSnapshot | null>(null);
   const [tierUpEvent, setTierUpEvent] = useState<TierUpEventData | null>(null);
-  const [pointGainEvent, setPointGainEvent] = useState<{
-    id: number;
-    delta: number;
-    totalPoints: number;
-  } | null>(null);
+  const [pointGainEvent, setPointGainEvent] = useState<PointGainEventData | null>(null);
   const [headerExpOverride, setHeaderExpOverride] = useState<{
     tierLabel?: string;
     pct: number;
@@ -130,6 +245,7 @@ export default function App() {
   const baselineTierRef = useRef<{ userKey: string; tierIndex: number } | null>(null);
   const baselinePointsRef = useRef<{ userKey: string; totalPoints: number } | null>(null);
   const recentPointGainRef = useRef<{ userKey: string; totalPoints: number; delta: number } | null>(null);
+  const pendingPointReasonRef = useRef<PendingPointGainReason | null>(null);
   const pointGainSeqRef = useRef(0);
   const pointGainTimerRef = useRef<number | null>(null);
   const levelUpTimersRef = useRef<number[]>([]);
@@ -582,12 +698,20 @@ export default function App() {
             totalPoints: currentPoints,
             delta,
           };
+          const { reason, tag } = resolvePointGainReason(
+            pendingPointReasonRef.current,
+            delta,
+            rankMe,
+          );
+          pendingPointReasonRef.current = null;
           pointGainSeqRef.current += 1;
           const gainId = pointGainSeqRef.current;
           setPointGainEvent({
             id: gainId,
             delta,
             totalPoints: currentPoints,
+            reason,
+            tag,
           });
           if (pointGainTimerRef.current !== null) {
             window.clearTimeout(pointGainTimerRef.current);
@@ -595,7 +719,7 @@ export default function App() {
           pointGainTimerRef.current = window.setTimeout(() => {
             setPointGainEvent((current) => (current?.id === gainId ? null : current));
             pointGainTimerRef.current = null;
-          }, 1850);
+          }, 3300);
         }
       }
     }
@@ -862,6 +986,11 @@ export default function App() {
       setCommentContent("");
       setReplyParentId(null);
       await openComments({ ...activeCommentQuestion, isComment: nextIsComment });
+      pendingPointReasonRef.current = {
+        type: "comment",
+        tag: "의견 작성 보상!",
+        reasonPrefix: "의견 작성 참여 보상",
+      };
       refreshRankMe();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "의견 등록에 실패했습니다.");
@@ -1175,7 +1304,17 @@ export default function App() {
         return merged;
       });
     },
-    onRankUpdate: (rank) => {
+    onRankUpdate: (rank, gradeMeta) => {
+      if (gradeMeta) {
+        pendingPointReasonRef.current = {
+          type: "quiz",
+          category: gradeMeta.category,
+          solveMode: gradeMeta.solveMode,
+          correctCount: gradeMeta.correctCount,
+          wrongCount: gradeMeta.wrongCount,
+          answeredCount: gradeMeta.answeredCount,
+        };
+      }
       setRankMe(rank);
       if (!rank.today) {
         refreshRankMe();
@@ -1625,6 +1764,11 @@ export default function App() {
           setNotice(message);
         }}
         isAuthenticated={canAccessQuiz}
+      />
+
+      <PointGainToast
+        event={pointGainEvent}
+        onDismiss={() => setPointGainEvent(null)}
       />
 
       <main className="app-content">

@@ -388,6 +388,202 @@ html.android-wv {
   }
 }
 
+/* Point Gain Celebration Toast */
+.point-gain-toast-wrap {
+  position: fixed;
+  top: calc(54px + var(--app-safe-top, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(490px, calc(100vw - 20px));
+  z-index: 80;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.point-gain-toast {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(28, 22, 14, 0.96) 0%, rgba(18, 14, 10, 0.98) 100%);
+  border: 1.5px solid rgba(245, 158, 11, 0.72);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.45),
+    0 0 24px rgba(245, 158, 11, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(12px);
+  animation: point-gain-toast-enter 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.point-gain-toast:hover {
+  transform: scale(1.015);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.5),
+    0 0 28px rgba(245, 158, 11, 0.36);
+}
+
+.point-gain-toast-wrap.is-exiting .point-gain-toast {
+  animation: point-gain-toast-exit 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes point-gain-toast-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes point-gain-toast-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.94);
+  }
+}
+
+.point-gain-toast-shimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.point-gain-toast-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: -60% auto -60% -70%;
+  width: 50%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.4) 45%,
+    rgba(251, 191, 36, 0.55) 55%,
+    transparent 100%
+  );
+  transform: skewX(-24deg);
+  animation: point-gain-toast-shine 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+}
+
+@keyframes point-gain-toast-shine {
+  0% {
+    transform: translateX(0) skewX(-24deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(450%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.point-gain-toast-icon-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+  color: #1c1917;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.48);
+  animation: point-gain-toast-icon-pop 0.5s cubic-bezier(0.22, 1.4, 0.36, 1) 0.1s both;
+}
+
+@keyframes point-gain-toast-icon-pop {
+  0% {
+    transform: scale(0.6) rotate(-12deg);
+  }
+  60% {
+    transform: scale(1.15) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.point-gain-toast-content {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.point-gain-toast-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.2;
+}
+
+.point-gain-toast-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.point-gain-toast-pts {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+}
+
+.point-gain-toast-desc {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #f8fafc;
+  word-break: keep-all;
+  letter-spacing: -0.01em;
+}
+
+.point-gain-toast-close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  flex-shrink: 0;
+  padding: 0;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.point-gain-toast-close:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* Tier-Up Celebration Modal */
 .tier-up-backdrop {
   z-index: 360;

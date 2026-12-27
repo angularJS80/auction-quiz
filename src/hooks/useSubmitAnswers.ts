@@ -5,6 +5,14 @@ import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
 import type { QuizQuestion, QuizSolveMode } from "../types";
 import type { RankSnapshot } from "../utils/rankTier";
 
+export type QuizGradeMeta = {
+  category: "essential" | "anyone" | "wrong" | "favorites";
+  solveMode: QuizSolveMode;
+  correctCount: number;
+  wrongCount: number;
+  answeredCount: number;
+};
+
 type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
@@ -25,7 +33,7 @@ type UseSubmitAnswersOptions = {
     correctNos: number[],
     correctQuestionIds?: string[],
   ) => void;
-  onRankUpdate?: (rank: RankSnapshot) => void;
+  onRankUpdate?: (rank: RankSnapshot, gradeMeta?: QuizGradeMeta) => void;
   onSubmitted?: (day: number, solveMode: QuizSolveMode) => void;
 };
 
@@ -132,7 +140,15 @@ export function useSubmitAnswers({
           ? data.solveMode
           : solveMode;
 
-      if (data.rank) onRankUpdate?.(data.rank);
+      if (data.rank) {
+        onRankUpdate?.(data.rank, {
+          category,
+          solveMode: serverSolveMode,
+          correctCount: typeof data.correctCount === "number" ? data.correctCount : 0,
+          wrongCount: typeof data.wrongCount === "number" ? data.wrongCount : 0,
+          answeredCount: typeof data.answeredCount === "number" ? data.answeredCount : answers.length,
+        });
+      }
       setSelectedIndexes({});
 
       if (category !== "wrong") {

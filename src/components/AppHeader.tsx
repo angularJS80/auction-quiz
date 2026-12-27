@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Check, LogOut, Plus, RotateCcw, Shield, Sparkles, Star } from "lucide-react";
-import { resolveRankTierState, type RankSnapshot } from "../utils/rankTier";
+import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
@@ -39,11 +39,7 @@ type AppHeaderProps = {
     isMax?: boolean;
     isCelebrating100?: boolean;
   } | null;
-  pointGainEvent?: {
-    id: number;
-    delta: number;
-    totalPoints: number;
-  } | null;
+  pointGainEvent?: PointGainEventData | null;
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
