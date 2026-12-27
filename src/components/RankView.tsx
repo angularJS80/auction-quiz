@@ -260,13 +260,11 @@ export function RankView({
               </div>
             </div>
             {effectiveHitMiss && (
-              <div className="rank-hit-miss-bar" aria-label="일일 문제 최초 제출 정오답 통계">
+              <div className="rank-hit-miss-bar" aria-label="일일문제 정답률">
                 <div className="rank-hit-miss-label">
-                  <strong>일일 문제 첫 풀이</strong>
+                  <strong>일일문제 정답률</strong>
                 </div>
                 <div className="rank-hit-miss-values">
-                  <span className="is-hit">HIT {hitCount.toLocaleString("ko-KR")}</span>
-                  <span className="is-miss">MISS {missCount.toLocaleString("ko-KR")}</span>
                   <span className="is-rate">
                     {attemptCount > 0 ? `${hitRate}%` : "-"}
                   </span>
