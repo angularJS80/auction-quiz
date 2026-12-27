@@ -7,6 +7,8 @@ export type DayProgressSummary = {
   days: Record<number, DayProgressItem>;
   solvedDayCount: number;
   completedDayCount: number;
+  studyStartDate: string | null;
+  todayDayNumber: number | null;
   loading: boolean;
 };
 
@@ -63,6 +65,8 @@ export function useDayProgress({
   enabled?: boolean;
 }): DayProgressSummary & { refreshProgress: () => void } {
   const [serverDays, setServerDays] = useState<Record<number, DayProgressItem>>({});
+  const [studyStartDate, setStudyStartDate] = useState<string | null>(null);
+  const [todayDayNumber, setTodayDayNumber] = useState<number | null>(null);
   const [localDays, setLocalDays] = useState<Record<number, DayProgressItem>>(() =>
     readLocalSolvedDays(userKey),
   );
@@ -77,6 +81,8 @@ export function useDayProgress({
   useEffect(() => {
     if (!enabled) {
       setServerDays({});
+      setStudyStartDate(null);
+      setTodayDayNumber(null);
       setLocalDays({});
       setLoading(false);
       return;
@@ -88,6 +94,8 @@ export function useDayProgress({
     setLocalDays(readLocalSolvedDays(userKey));
     if (!hasAuth && !hasUserKey) {
       setServerDays({});
+      setStudyStartDate(null);
+      setTodayDayNumber(null);
       setLoading(false);
       return;
     }
@@ -145,6 +153,13 @@ export function useDayProgress({
           }
         }
         setServerDays(next);
+        const serverStart = data.studyStartDate || data.study_start_date;
+        if (typeof serverStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(serverStart)) {
+          setStudyStartDate(serverStart);
+        }
+        if (typeof data.todayDayNumber === "number" && Number.isFinite(data.todayDayNumber)) {
+          setTodayDayNumber(data.todayDayNumber);
+        }
       })
       .catch(() => {
         // Keep local progress and previous server snapshot if request fails.
@@ -190,6 +205,8 @@ export function useDayProgress({
 
   return {
     ...merged,
+    studyStartDate,
+    todayDayNumber,
     loading,
     refreshProgress,
   };

@@ -93,6 +93,10 @@ export type DayProgressItem = {
 export type QuizDaysProgressResponse = {
   ok: boolean;
   userKey?: string;
+  studyStartDate?: string;
+  study_start_date?: string;
+  todayDayNumber?: number;
+  todayDate?: string;
   category?: string;
   categoryLabel?: string;
   totalQuestionsPerDay?: number;
@@ -124,6 +128,88 @@ export function getQuizDaysProgress(options: {
     `/api/quiz/days/progress?${params.toString()}`,
     { headers },
   );
+}
+
+export type CalendarDayEntry = {
+  date?: string;
+  day?: number;
+  dayNumber?: number;
+  curriculumDay?: number;
+  answeredCount?: number;
+  correctCount?: number;
+  totalCount?: number;
+  completed?: boolean;
+  scoreRate?: number;
+  isToday?: boolean;
+};
+
+export type ProgressCalendarResponse = {
+  ok: boolean;
+  userKey?: string;
+  year?: number;
+  month?: number;
+  studyStartDate?: string;
+  study_start_date?: string;
+  todayDate?: string;
+  todayDayNumber?: number;
+  todayDay?: number;
+  calendar?: Record<string, CalendarDayEntry> | CalendarDayEntry[];
+  days?: Record<string, CalendarDayEntry> | CalendarDayEntry[];
+  dates?: Record<string, CalendarDayEntry> | CalendarDayEntry[];
+  error?: string;
+};
+
+export function getProgressCalendar(options: {
+  year: number;
+  month: number;
+  accessToken?: string;
+  userKey?: string;
+  category?: "essential" | "anyone" | "all";
+  limit?: number;
+}): Promise<ProgressCalendarResponse> {
+  const params = new URLSearchParams({
+    year: String(options.year),
+    month: String(options.month),
+    category: options.category ?? "essential",
+    limit: String(options.limit ?? 5),
+  });
+  const headers: HeadersInit = {};
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  } else if (options.userKey) {
+    params.set("userKey", options.userKey);
+  }
+  return apiRequest<ProgressCalendarResponse>(
+    `/api/progress/calendar?${params.toString()}`,
+    { headers },
+  );
+}
+
+export type UpdateMeStartDateResponse = {
+  ok: boolean;
+  studyStartDate?: string;
+  study_start_date?: string;
+  todayDayNumber?: number;
+  todayDate?: string;
+  message?: string;
+  error?: string;
+};
+
+export function updateStudyStartDate(
+  accessToken: string,
+  studyStartDate: string,
+): Promise<UpdateMeStartDateResponse> {
+  return apiRequest<UpdateMeStartDateResponse>("/api/me", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      studyStartDate,
+      study_start_date: studyStartDate,
+    }),
+  });
 }
 
 export type AdminDeleteUserResponse = {

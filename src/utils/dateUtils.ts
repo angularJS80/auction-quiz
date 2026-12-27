@@ -82,16 +82,26 @@ export function getDateFromCurriculumDay(startDateStr: string, dayNumber: number
   return addDays(startDateStr, dayNumber - 1);
 }
 
+function getStartDateStorageKey(userKey?: string): string {
+  const safeUser = (userKey || "").trim();
+  return safeUser ? `${STORAGE_KEY_START_DATE}:${safeUser}` : STORAGE_KEY_START_DATE;
+}
+
 /**
  * Reads the stored study start date, or initializes it with a sensible default:
- * 1. Saved localStorage value
- * 2. User account createdAt date
+ * 1. Saved user-scoped localStorage value
+ * 2. User account createdAt date (converted to KST YYYY-MM-DD)
  * 3. Or calculated backward from current active day so current day corresponds to today.
  */
-export function getStoredStartDate(userCreatedAt?: string, currentDay: number = 1): string {
-  if (typeof window === "undefined") return "2026-12-01";
+export function getStoredStartDate(
+  userCreatedAt?: string,
+  currentDay: number = 1,
+  userKey?: string,
+): string {
+  if (typeof window === "undefined") return getKstDateString();
+  const storageKey = getStartDateStorageKey(userKey);
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_START_DATE);
+    const saved = localStorage.getItem(storageKey) || localStorage.getItem(STORAGE_KEY_START_DATE);
     if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) {
       return saved;
     }
@@ -103,7 +113,10 @@ export function getStoredStartDate(userCreatedAt?: string, currentDay: number = 
   let defaultStart = todayStr;
 
   if (userCreatedAt && typeof userCreatedAt === "string") {
-    const parsed = userCreatedAt.slice(0, 10);
+    const createdDate = new Date(userCreatedAt);
+    const parsed = Number.isNaN(createdDate.getTime())
+      ? userCreatedAt.slice(0, 10)
+      : getKstDateString(createdDate);
     if (/^\d{4}-\d{2}-\d{2}$/.test(parsed) && parsed <= todayStr) {
       defaultStart = parsed;
     }
@@ -112,7 +125,7 @@ export function getStoredStartDate(userCreatedAt?: string, currentDay: number = 
   }
 
   try {
-    localStorage.setItem(STORAGE_KEY_START_DATE, defaultStart);
+    localStorage.setItem(storageKey, defaultStart);
   } catch {
     // Ignore storage write failure
   }
@@ -121,12 +134,12 @@ export function getStoredStartDate(userCreatedAt?: string, currentDay: number = 
 }
 
 /**
- * Saves a new study start date to localStorage.
+ * Saves a new study start date to user-scoped localStorage.
  */
-export function setStoredStartDate(startDateStr: string): void {
-  if (typeof window === "undefined") return;
+export function setStoredStartDate(startDateStr: string, userKey?: string): void {
+  if (typeof window === "undefined" || !/^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) return;
   try {
-    localStorage.setItem(STORAGE_KEY_START_DATE, startDateStr);
+    localStorage.setItem(getStartDateStorageKey(userKey), startDateStr);
   } catch {
     // Ignore storage write failure
   }

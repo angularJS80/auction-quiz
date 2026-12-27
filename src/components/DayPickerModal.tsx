@@ -6,17 +6,21 @@ import {
   ChevronLeft,
   ChevronRight,
   Flag,
+  LoaderCircle,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import type { DayProgressItem } from "../api";
 import {
-  addDays,
+  getProgressCalendar,
+  type CalendarDayEntry,
+  type DayProgressItem,
+  type ProgressCalendarResponse,
+} from "../api";
+import {
   formatDateKorean,
   getCurriculumDayFromDate,
   getDateFromCurriculumDay,
-  getDaysBetween,
   getKstDateString,
   getStoredStartDate,
   parseDateString,
@@ -36,6 +40,54 @@ const DAY_RANGES: Array<[number, number]> = [
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
+type NormalizedCalendarEntry = {
+  curriculumDay?: number;
+  answeredCount: number;
+  correctCount: number;
+  totalCount: number;
+  completed: boolean;
+  scoreRate?: number;
+};
+
+function normalizeCalendarResponse(
+  res: ProgressCalendarResponse,
+): Record<string, NormalizedCalendarEntry> {
+  const map: Record<string, NormalizedCalendarEntry> = {};
+  const raw = res.calendar ?? res.days ?? res.dates;
+  if (!raw) return map;
+
+  const ingest = (fallbackKey: string, entry: CalendarDayEntry | null | undefined) => {
+    if (!entry || typeof entry !== "object") return;
+    const dateKey =
+      typeof entry.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)
+        ? entry.date
+        : /^\d{4}-\d{2}-\d{2}$/.test(fallbackKey)
+          ? fallbackKey
+          : "";
+    if (!dateKey) return;
+    const rawDay = entry.curriculumDay ?? entry.dayNumber ?? entry.day;
+    const curriculumDay =
+      typeof rawDay === "number" && Number.isFinite(rawDay) ? rawDay : undefined;
+    map[dateKey] = {
+      curriculumDay,
+      answeredCount: Number(entry.answeredCount) || 0,
+      correctCount: Number(entry.correctCount) || 0,
+      totalCount: Number(entry.totalCount) || 5,
+      completed: Boolean(entry.completed),
+      scoreRate: typeof entry.scoreRate === "number" ? entry.scoreRate : undefined,
+    };
+  };
+
+  if (Array.isArray(raw)) {
+    raw.forEach((item, index) => ingest(String(index), item));
+  } else if (typeof raw === "object") {
+    for (const [key, item] of Object.entries(raw)) {
+      ingest(key, item);
+    }
+  }
+  return map;
+}
+
 type DayPickerModalProps = {
   isOpen: boolean;
   currentDay: number;
@@ -44,20 +96,32 @@ type DayPickerModalProps = {
     solvedDayCount: number;
     completedDayCount: number;
   };
+  studyStartDate?: string | null;
+  todayDayNumber?: number | null;
+  kstTodayStr?: string;
+  accessToken?: string;
+  userKey?: string;
   userCreatedAt?: string;
   onClose: () => void;
   onPickDay: (dayNumber: number) => void;
-  onStartDateChange?: (newStartDate: string) => void;
+  onStartDateChange?: (newStartDate: string) => Promise<string | void> | string | void;
+  onServerStartDateSynced?: (startDate: string, todayDay?: number) => void;
 };
 
 export function DayPickerModal({
   isOpen,
   currentDay,
   dayProgress,
+  studyStartDate: serverStudyStartDate,
+  todayDayNumber: serverTodayDayNumber,
+  kstTodayStr,
+  accessToken,
+  userKey,
   userCreatedAt,
   onClose,
   onPickDay,
   onStartDateChange,
+  onServerStartDateSynced,
 }: DayPickerModalProps) {
   const [mode, setMode] = useState<DayPickerMode>(() => {
     try {
@@ -68,19 +132,29 @@ export function DayPickerModal({
     }
   });
 
-  const [startDateStr, setStartDateState] = useState<string>(() =>
-    getStoredStartDate(userCreatedAt, currentDay),
+  const [localStartDate, setLocalStartDate] = useState<string>(() =>
+    getStoredStartDate(userCreatedAt, currentDay, userKey),
   );
+  const startDateStr =
+    serverStudyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(serverStudyStartDate)
+      ? serverStudyStartDate
+      : localStartDate;
 
   const [dayRangeIndex, setDayRangeIndex] = useState(() =>
     Math.min(DAY_RANGES.length - 1, Math.floor((currentDay - 1) / 60)),
   );
 
-  const todayStr = useMemo(() => getKstDateString(), []);
-  const todayDayNumber = useMemo(
-    () => getCurriculumDayFromDate(startDateStr, todayStr),
-    [startDateStr, todayStr],
-  );
+  const todayStr = kstTodayStr || getKstDateString();
+  const todayDayNumber = useMemo(() => {
+    if (
+      typeof serverTodayDayNumber === "number" &&
+      Number.isFinite(serverTodayDayNumber) &&
+      (!serverStudyStartDate || serverStudyStartDate === startDateStr)
+    ) {
+      return serverTodayDayNumber;
+    }
+    return getCurriculumDayFromDate(startDateStr, todayStr);
+  }, [serverTodayDayNumber, serverStudyStartDate, startDateStr, todayStr]);
 
   // Calendar year and month navigation state (1-indexed month)
   const [calYear, setCalYear] = useState<number>(() => {
@@ -95,6 +169,14 @@ export function DayPickerModal({
   // Start date adjustment popover
   const [isAdjustingStart, setIsAdjustingStart] = useState(false);
   const [editStartDateInput, setEditStartDateInput] = useState(startDateStr);
+  const [savingStartDate, setSavingStartDate] = useState(false);
+  const [startDateError, setStartDateError] = useState("");
+
+  // Monthly calendar API cache (keyed by YYYY-MM)
+  const [calendarMonthMap, setCalendarMonthMap] = useState<
+    Record<string, Record<string, NormalizedCalendarEntry>>
+  >({});
+  const [calendarLoading, setCalendarLoading] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -105,6 +187,13 @@ export function DayPickerModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    if (serverStudyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(serverStudyStartDate)) {
+      setLocalStartDate(serverStudyStartDate);
+      setStoredStartDate(serverStudyStartDate, userKey);
+    }
+  }, [serverStudyStartDate, userKey]);
+
   // Sync calendar view month when modal opens with current selected day
   useEffect(() => {
     if (isOpen) {
@@ -113,8 +202,58 @@ export function DayPickerModal({
       const parsed = parseDateString(activeDate);
       setCalYear(parsed.getFullYear());
       setCalMonth(parsed.getMonth() + 1);
+      setStartDateError("");
     }
   }, [isOpen, currentDay, startDateStr]);
+
+  // Invalidate cached monthly calendar snapshots whenever dayProgress or startDate updates
+  useEffect(() => {
+    setCalendarMonthMap({});
+  }, [startDateStr, dayProgress?.solvedDayCount, dayProgress?.completedDayCount]);
+
+  // Fetch GET /api/progress/calendar for active calendar month
+  useEffect(() => {
+    if (!isOpen || mode !== "calendar") return;
+    if (!accessToken && !userKey) return;
+
+    const monthKey = `${calYear}-${String(calMonth).padStart(2, "0")}`;
+    let active = true;
+    setCalendarLoading(true);
+
+    getProgressCalendar({
+      year: calYear,
+      month: calMonth,
+      accessToken,
+      userKey: accessToken ? undefined : userKey,
+      category: "essential",
+      limit: 5,
+    })
+      .then((res) => {
+        if (!active || !res.ok) return;
+        const normalized = normalizeCalendarResponse(res);
+        setCalendarMonthMap((prev) => ({
+          ...prev,
+          [monthKey]: normalized,
+        }));
+        const resStart = res.studyStartDate || res.study_start_date;
+        const resTodayDay = res.todayDayNumber ?? res.todayDay;
+        if (typeof resStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(resStart)) {
+          setLocalStartDate(resStart);
+          setStoredStartDate(resStart, userKey);
+          onServerStartDateSynced?.(resStart, typeof resTodayDay === "number" ? resTodayDay : undefined);
+        }
+      })
+      .catch(() => {
+        // Silently fall back to dayProgress.days + local KST curriculum mapping.
+      })
+      .finally(() => {
+        if (active) setCalendarLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, mode, calYear, calMonth, accessToken, userKey, startDateStr, onServerStartDateSynced]);
 
   function switchMode(nextMode: DayPickerMode) {
     setMode(nextMode);
@@ -125,12 +264,32 @@ export function DayPickerModal({
     }
   }
 
-  function handleApplyStartDate(targetDate: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return;
-    setStoredStartDate(targetDate);
-    setStartDateState(targetDate);
-    setIsAdjustingStart(false);
-    onStartDateChange?.(targetDate);
+  async function handleApplyStartDate(targetDate: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || savingStartDate) return;
+    if (targetDate > todayStr) {
+      setStartDateError("학습 시작일은 오늘 이후로 설정할 수 없습니다.");
+      return;
+    }
+
+    setStartDateError("");
+    setSavingStartDate(true);
+    try {
+      const updated = onStartDateChange ? await onStartDateChange(targetDate) : targetDate;
+      const resolvedDate =
+        typeof updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(updated)
+          ? updated
+          : targetDate;
+      setStoredStartDate(resolvedDate, userKey);
+      setLocalStartDate(resolvedDate);
+      setCalendarMonthMap({});
+      setIsAdjustingStart(false);
+    } catch (caught) {
+      setStartDateError(
+        caught instanceof Error ? caught.message : "학습 시작일 변경에 실패했습니다.",
+      );
+    } finally {
+      setSavingStartDate(false);
+    }
   }
 
   function goToTodayMonth() {
@@ -160,6 +319,9 @@ export function DayPickerModal({
     }
   }
 
+  const activeMonthKey = `${calYear}-${String(calMonth).padStart(2, "0")}`;
+  const serverMonthEntries = calendarMonthMap[activeMonthKey];
+
   // Generate calendar days matrix
   const calendarCells = useMemo(() => {
     const firstDayOfWeek = new Date(calYear, calMonth - 1, 1).getDay();
@@ -174,65 +336,72 @@ export function DayPickerModal({
       isToday: boolean;
       isSelected: boolean;
       status: "completed" | "partial" | "none";
-      item?: DayProgressItem;
+      answeredCount?: number;
+      totalCount?: number;
+      scoreRate?: number;
     }> = [];
+
+    const buildCell = (
+      dateStr: string,
+      dayOfMonth: number,
+      isCurrentMonth: boolean,
+    ) => {
+      const serverEntry = serverMonthEntries?.[dateStr];
+      const curriculumDay =
+        typeof serverEntry?.curriculumDay === "number"
+          ? serverEntry.curriculumDay
+          : getCurriculumDayFromDate(startDateStr, dateStr);
+      const dayItem = curriculumDay >= 1 && curriculumDay <= 365 ? dayProgress?.days[curriculumDay] : undefined;
+      const completed = Boolean(serverEntry?.completed || dayItem?.completed);
+      const answeredCount = Math.max(serverEntry?.answeredCount ?? 0, dayItem?.answeredCount ?? 0);
+      const totalCount = serverEntry?.totalCount ?? dayItem?.totalCount ?? 5;
+      const scoreRate = serverEntry?.scoreRate ?? dayItem?.scoreRate;
+      const status: "completed" | "partial" | "none" = completed
+        ? "completed"
+        : answeredCount > 0
+          ? "partial"
+          : "none";
+
+      return {
+        dateStr,
+        dayOfMonth,
+        isCurrentMonth,
+        curriculumDay,
+        isToday: dateStr === todayStr,
+        isSelected: curriculumDay === currentDay,
+        status,
+        answeredCount,
+        totalCount,
+        scoreRate,
+      };
+    };
 
     // Leading days from previous month
     for (let i = firstDayOfWeek - 1; i >= 0; i -= 1) {
       const prevDate = new Date(calYear, calMonth - 2, prevMonthDays - i);
       const dateStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}-${String(prevDate.getDate()).padStart(2, "0")}`;
-      const curriculumDay = getCurriculumDayFromDate(startDateStr, dateStr);
-      cells.push({
-        dateStr,
-        dayOfMonth: prevMonthDays - i,
-        isCurrentMonth: false,
-        curriculumDay,
-        isToday: dateStr === todayStr,
-        isSelected: curriculumDay === currentDay,
-        status: "none",
-      });
+      cells.push(buildCell(dateStr, prevMonthDays - i, false));
     }
 
     // Days in current month
     for (let d = 1; d <= daysInMonth; d += 1) {
       const dateStr = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const curriculumDay = getCurriculumDayFromDate(startDateStr, dateStr);
-      const item = dayProgress?.days[curriculumDay];
-      const status = item?.completed ? "completed" : item && item.answeredCount > 0 ? "partial" : "none";
-      cells.push({
-        dateStr,
-        dayOfMonth: d,
-        isCurrentMonth: true,
-        curriculumDay,
-        isToday: dateStr === todayStr,
-        isSelected: curriculumDay === currentDay,
-        status,
-        item,
-      });
+      cells.push(buildCell(dateStr, d, true));
     }
 
-    // Trailing days to fill 5 or 6 rows (multiples of 7)
+    // Trailing days to fill rows (multiples of 7)
     const remainder = cells.length % 7;
     if (remainder > 0) {
       const trailingCount = 7 - remainder;
       for (let i = 1; i <= trailingCount; i += 1) {
         const nextDate = new Date(calYear, calMonth, i);
         const dateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, "0")}-${String(nextDate.getDate()).padStart(2, "0")}`;
-        const curriculumDay = getCurriculumDayFromDate(startDateStr, dateStr);
-        cells.push({
-          dateStr,
-          dayOfMonth: i,
-          isCurrentMonth: false,
-          curriculumDay,
-          isToday: dateStr === todayStr,
-          isSelected: curriculumDay === currentDay,
-          status: "none",
-        });
+        cells.push(buildCell(dateStr, i, false));
       }
     }
 
     return cells;
-  }, [calYear, calMonth, startDateStr, todayStr, currentDay, dayProgress]);
+  }, [calYear, calMonth, startDateStr, todayStr, currentDay, dayProgress, serverMonthEntries]);
 
   if (!isOpen) return null;
 
@@ -343,6 +512,9 @@ export function DayPickerModal({
                 >
                   <ChevronRight size={16} />
                 </button>
+                {calendarLoading && (
+                  <LoaderCircle size={13} className="spin calendar-loading-icon" aria-label="달력 불러오는 중" />
+                )}
               </div>
 
               <button
@@ -374,6 +546,7 @@ export function DayPickerModal({
                 className="calendar-start-adjust-btn"
                 onClick={() => {
                   setEditStartDateInput(startDateStr);
+                  setStartDateError("");
                   setIsAdjustingStart((prev) => !prev);
                 }}
                 aria-expanded={isAdjustingStart}
@@ -388,7 +561,7 @@ export function DayPickerModal({
             {isAdjustingStart && (
               <div className="calendar-start-popover" role="region" aria-label="학습 시작일 변경">
                 <div className="calendar-start-popover-desc">
-                  1일차로 지정할 시작일을 선택하세요. 캘린더의 일차가 해당 날짜를 기준으로 정렬됩니다.
+                  1일차로 지정할 시작일을 선택하세요. 캘린더의 일차가 해당 날짜를 기준으로 계정에 동기화됩니다.
                 </div>
                 <div className="calendar-start-popover-row">
                   <input
@@ -396,33 +569,46 @@ export function DayPickerModal({
                     className="calendar-date-input"
                     value={editStartDateInput}
                     max={todayStr}
+                    disabled={savingStartDate}
                     onChange={(e) => setEditStartDateInput(e.target.value)}
                   />
                   <button
                     type="button"
                     className="calendar-date-apply-btn"
-                    onClick={() => handleApplyStartDate(editStartDateInput)}
+                    disabled={savingStartDate || !editStartDateInput}
+                    onClick={() => void handleApplyStartDate(editStartDateInput)}
                   >
-                    적용
+                    {savingStartDate ? "저장 중..." : "적용"}
                   </button>
                 </div>
+                {startDateError && (
+                  <p className="calendar-start-error" role="alert">{startDateError}</p>
+                )}
                 <div className="calendar-start-presets">
                   <button
                     type="button"
                     className="calendar-preset-btn"
-                    onClick={() => handleApplyStartDate(todayStr)}
+                    disabled={savingStartDate}
+                    onClick={() => void handleApplyStartDate(todayStr)}
                   >
                     오늘을 1일차로
                   </button>
-                  {userCreatedAt && (
-                    <button
-                      type="button"
-                      className="calendar-preset-btn"
-                      onClick={() => handleApplyStartDate(userCreatedAt.slice(0, 10))}
-                    >
-                      가입일({userCreatedAt.slice(5, 10)})로
-                    </button>
-                  )}
+                  {userCreatedAt && (() => {
+                    const createdKst = Number.isNaN(new Date(userCreatedAt).getTime())
+                      ? userCreatedAt.slice(0, 10)
+                      : getKstDateString(new Date(userCreatedAt));
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(createdKst) || createdKst > todayStr) return null;
+                    return (
+                      <button
+                        type="button"
+                        className="calendar-preset-btn"
+                        disabled={savingStartDate}
+                        onClick={() => void handleApplyStartDate(createdKst)}
+                      >
+                        가입일({createdKst.slice(5)})로
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -446,7 +632,6 @@ export function DayPickerModal({
                 {calendarCells.map((cell, idx) => {
                   const isValidCurriculumDay = cell.curriculumDay >= 1 && cell.curriculumDay <= 365;
                   const isPreStart = cell.curriculumDay < 1;
-                  const isPostMax = cell.curriculumDay > 365;
 
                   let cellClass = "calendar-day-cell";
                   if (!cell.isCurrentMonth) cellClass += " is-other-month";
@@ -463,16 +648,16 @@ export function DayPickerModal({
                       onClick={() => {
                         if (isValidCurriculumDay) {
                           onPickDay(cell.curriculumDay);
-                        } else if (isPreStart) {
+                        } else if (isPreStart && cell.dateStr <= todayStr) {
                           if (window.confirm(`${cell.dateStr}을 학습 1일차 시작일로 변경하시겠습니까?`)) {
-                            handleApplyStartDate(cell.dateStr);
+                            void handleApplyStartDate(cell.dateStr);
                           }
                         }
                       }}
                       disabled={!cell.isCurrentMonth && !isValidCurriculumDay}
                       title={
                         isValidCurriculumDay
-                          ? `${cell.dateStr} · ${cell.curriculumDay}일차${cell.status === "completed" ? " (완료)" : cell.status === "partial" ? " (풀이 중)" : ""}`
+                          ? `${cell.dateStr} · ${cell.curriculumDay}일차${cell.status === "completed" ? ` (완료 ${cell.answeredCount ?? 5}/${cell.totalCount ?? 5})` : cell.status === "partial" ? ` (풀이 중 ${cell.answeredCount ?? 0}/${cell.totalCount ?? 5})` : ""}`
                           : isPreStart
                             ? `${cell.dateStr} · 학습 시작 전`
                             : `${cell.dateStr} · 365일 완주 후`

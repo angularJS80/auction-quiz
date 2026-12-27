@@ -1562,6 +1562,12 @@ html.android-wv {
   gap: 6px;
 }
 
+.calendar-loading-icon {
+  color: var(--primary);
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
 .calendar-nav-btn {
   display: inline-grid;
   place-items: center;
@@ -1725,6 +1731,20 @@ html.android-wv {
   color: var(--on-primary);
   font-size: 0.76rem;
   font-weight: 800;
+}
+
+.calendar-date-apply-btn:disabled,
+.calendar-preset-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.calendar-start-error {
+  margin: 0;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--bad-text);
+  line-height: 1.35;
 }
 
 .calendar-start-presets {

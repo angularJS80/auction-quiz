@@ -56,7 +56,13 @@ type QuizViewProps = {
     solvedDayCount: number;
     completedDayCount: number;
   };
+  studyStartDate?: string | null;
+  todayDayNumber?: number | null;
+  kstTodayStr?: string;
+  userKey?: string;
   onOpenDayPicker?: () => void;
+  onUpdateStudyStartDate?: (nextStartDate: string) => Promise<string | void> | string | void;
+  onServerStartDateSynced?: (startDate: string, todayDay?: number) => void;
   userCreatedAt?: string;
   adBusy?: boolean;
   onNextDayWithAd?: (proceed: () => void) => void;
@@ -87,7 +93,13 @@ export function QuizView({
   focusQuestionId,
   focusQuestionSignal = 0,
   dayProgress,
+  studyStartDate: serverStudyStartDate,
+  todayDayNumber: serverTodayDayNumber,
+  kstTodayStr,
+  userKey,
   onOpenDayPicker,
+  onUpdateStudyStartDate,
+  onServerStartDateSynced,
   userCreatedAt,
   adBusy = false,
   onNextDayWithAd,
@@ -96,7 +108,6 @@ export function QuizView({
   const [flipped, setFlipped] = useState(false);
   const [validationMsg, setValidationMsg] = useState("");
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
-  const [startDateStr, setStartDateStr] = useState(() => getStoredStartDate(userCreatedAt, day));
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
@@ -263,17 +274,25 @@ export function QuizView({
     }
   }
 
-  const todayStr = useMemo(() => getKstDateString(), []);
-  const todayDayNumber = useMemo(
-    () => getCurriculumDayFromDate(startDateStr, todayStr),
-    [startDateStr, todayStr],
-  );
+  const todayStr = kstTodayStr || getKstDateString();
+  const effectiveStartDate =
+    serverStudyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(serverStudyStartDate)
+      ? serverStudyStartDate
+      : getStoredStartDate(userCreatedAt, day, userKey);
+  const todayDayNumber = useMemo(() => {
+    if (
+      typeof serverTodayDayNumber === "number" &&
+      Number.isFinite(serverTodayDayNumber) &&
+      (!serverStudyStartDate || serverStudyStartDate === effectiveStartDate)
+    ) {
+      return serverTodayDayNumber;
+    }
+    return getCurriculumDayFromDate(effectiveStartDate, todayStr);
+  }, [serverTodayDayNumber, serverStudyStartDate, effectiveStartDate, todayStr]);
   const isToday = day === todayDayNumber;
 
   const currentDayInfo = dayProgress?.days[day];
   const isCurrentDayCompleted = Boolean(currentDayInfo?.completed);
-  const solvedDayCount = dayProgress?.solvedDayCount ?? 0;
-  const completedDayCount = dayProgress?.completedDayCount ?? 0;
 
   const daySelectControl = category === "essential" && (
     <button
@@ -284,7 +303,7 @@ export function QuizView({
         isCurrentDayCompleted
           ? `${day}일 · 풀이 완료`
           : isToday
-            ? `시작 1일차 (오늘) · ${day}일`
+            ? `오늘 학습 (${day}일차)`
             : `${day}일 선택`
       }
       aria-label={`일차 선택 (${day}일${isCurrentDayCompleted ? ", 완료" : ""})`}
@@ -305,10 +324,16 @@ export function QuizView({
       isOpen={dayPickerOpen && category === "essential"}
       currentDay={day}
       dayProgress={dayProgress}
+      studyStartDate={serverStudyStartDate}
+      todayDayNumber={serverTodayDayNumber}
+      kstTodayStr={todayStr}
+      accessToken={accessToken}
+      userKey={userKey}
       userCreatedAt={userCreatedAt}
       onClose={() => setDayPickerOpen(false)}
       onPickDay={pickDay}
-      onStartDateChange={(newStart) => setStartDateStr(newStart)}
+      onStartDateChange={onUpdateStudyStartDate}
+      onServerStartDateSynced={onServerStartDateSynced}
     />
   );
 

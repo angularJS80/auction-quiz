@@ -50,8 +50,10 @@ import {
   getUserSubmissions,
   mergeGuestAccount,
   resetOwnSubmissions,
+  updateStudyStartDate,
   type AdModeResponse,
 } from "./api";
+import { getKstDateString, setStoredStartDate } from "./utils/dateUtils";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -251,6 +253,9 @@ export default function App() {
   const levelUpTimersRef = useRef<number[]>([]);
   const [profileNickname, setProfileNickname] = useState("");
   const [needsNickname, setNeedsNickname] = useState(false);
+  const [studyStartDate, setStudyStartDate] = useState<string | null>(null);
+  const [todayDayNumber, setTodayDayNumber] = useState<number | null>(null);
+  const [kstTodayStr, setKstTodayStr] = useState<string>(() => getKstDateString());
   const [wrongOpen, setWrongOpen] = useState(false);
   const [activeCommentQuestion, setActiveCommentQuestion] = useState<QuizQuestion | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -804,21 +809,39 @@ export default function App() {
     if (!canAccessQuiz || !session?.access_token) {
       setProfileNickname("");
       setNeedsNickname(false);
+      setStudyStartDate(null);
+      setTodayDayNumber(null);
       return;
     }
-    void apiRequest<{ nickname?: string; displayName?: string; needsNickname?: boolean; suggestedNickname?: string }>(
+    void apiRequest<{
+      nickname?: string;
+      displayName?: string;
+      needsNickname?: boolean;
+      suggestedNickname?: string;
+      studyStartDate?: string | null;
+      study_start_date?: string | null;
+      todayDayNumber?: number | null;
+    }>(
       "/api/me",
       { headers: { Authorization: `Bearer ${session.access_token}` } },
     ).then((me) => {
       const nextNick = String(me.nickname || me.displayName || "").trim();
       setProfileNickname(nextNick);
       setNeedsNickname(Boolean(me.needsNickname));
+      const serverStart = me.studyStartDate || me.study_start_date;
+      if (typeof serverStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(serverStart)) {
+        setStudyStartDate(serverStart);
+        setStoredStartDate(serverStart, session.user.id);
+      }
+      if (typeof me.todayDayNumber === "number" && Number.isFinite(me.todayDayNumber)) {
+        setTodayDayNumber(me.todayDayNumber);
+      }
     }).catch(() => {
       const metaNick = String((session.user.user_metadata?.nickname as string | undefined) || "").trim();
       setProfileNickname(metaNick);
       setNeedsNickname(false);
     });
-  }, [canAccessQuiz, session?.access_token, session?.user.user_metadata?.nickname]);
+  }, [canAccessQuiz, session?.access_token, session?.user.id, session?.user.user_metadata?.nickname]);
 
   useEffect(() => {
     const prevView = prevViewRef.current;
@@ -1230,6 +1253,8 @@ export default function App() {
     days: dayProgressDays,
     solvedDayCount,
     completedDayCount,
+    studyStartDate: progressStudyStartDate,
+    todayDayNumber: progressTodayDayNumber,
     refreshProgress: refreshDayProgress,
   } = useDayProgress({
     session,
@@ -1238,6 +1263,75 @@ export default function App() {
     enabled: canAccessQuiz,
   });
   refreshDayProgressRef.current = refreshDayProgress;
+
+  useEffect(() => {
+    if (progressStudyStartDate) {
+      setStudyStartDate(progressStudyStartDate);
+      setStoredStartDate(progressStudyStartDate, activeUserKey || userKey);
+    }
+  }, [progressStudyStartDate, activeUserKey, userKey]);
+
+  useEffect(() => {
+    if (typeof progressTodayDayNumber === "number" && Number.isFinite(progressTodayDayNumber)) {
+      setTodayDayNumber(progressTodayDayNumber);
+    }
+  }, [progressTodayDayNumber]);
+
+  // KST (Asia/Seoul) midnight rollover check on foreground resume & minute tick
+  useEffect(() => {
+    if (!canAccessQuiz) return;
+    const syncKstDate = () => {
+      const latest = getKstDateString();
+      setKstTodayStr((prev) => {
+        if (prev !== latest) {
+          refreshDayProgressRef.current();
+          refreshRankMe();
+          return latest;
+        }
+        return prev;
+      });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") syncKstDate();
+    };
+    window.addEventListener("focus", syncKstDate);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const interval = window.setInterval(syncKstDate, 60_000);
+    return () => {
+      window.removeEventListener("focus", syncKstDate);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearInterval(interval);
+    };
+  }, [canAccessQuiz, refreshRankMe]);
+
+  const handleUpdateStudyStartDate = useCallback(
+    async (nextStartDate: string): Promise<string> => {
+      const target = nextStartDate.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(target)) {
+        throw new Error("올바른 날짜 형식이 아닙니다.");
+      }
+      if (!session?.access_token) {
+        setStudyStartDate(target);
+        setStoredStartDate(target, userKey);
+        return target;
+      }
+      const res = await updateStudyStartDate(session.access_token, target);
+      if (!res.ok) {
+        throw new Error(res.error || "학습 시작일 변경에 실패했습니다.");
+      }
+      const resolvedStart = res.studyStartDate || res.study_start_date || target;
+      setStudyStartDate(resolvedStart);
+      setStoredStartDate(resolvedStart, activeUserKey || userKey);
+      if (typeof res.todayDayNumber === "number" && Number.isFinite(res.todayDayNumber)) {
+        setTodayDayNumber(res.todayDayNumber);
+      }
+      refreshDayProgress();
+      refreshRankMe();
+      setNotice(`학습 시작일이 ${resolvedStart}(1일차)로 변경되었습니다.`);
+      return resolvedStart;
+    },
+    [session?.access_token, activeUserKey, userKey, refreshDayProgress, refreshRankMe],
+  );
   const { leaderboard, setLeaderboard, myRank, setMyRank, loading: rankLoading } = useLeaderboard({
     enabled: canAccessQuiz && view === "rank",
     session,
@@ -1731,6 +1825,8 @@ export default function App() {
           setSolveModeMap({});
           setProfileNickname("");
           setNeedsNickname(false);
+          setStudyStartDate(null);
+          setTodayDayNumber(null);
           setConfirmedNicknameUserId("");
           setFavoriteIds([]);
           setSelectedIndexes({});
@@ -1750,6 +1846,8 @@ export default function App() {
           setSolveModeMap({});
           setProfileNickname("");
           setNeedsNickname(false);
+          setStudyStartDate(null);
+          setTodayDayNumber(null);
           setConfirmedNicknameUserId("");
           setFavoriteIds([]);
           setSelectedIndexes({});
@@ -1914,7 +2012,19 @@ export default function App() {
               solvedDayCount,
               completedDayCount,
             }}
+            studyStartDate={studyStartDate}
+            todayDayNumber={todayDayNumber}
+            kstTodayStr={kstTodayStr}
+            userKey={activeUserKey || userKey}
             onOpenDayPicker={refreshDayProgress}
+            onUpdateStudyStartDate={handleUpdateStudyStartDate}
+            onServerStartDateSynced={(syncedStart, syncedTodayDay) => {
+              setStudyStartDate(syncedStart);
+              setStoredStartDate(syncedStart, activeUserKey || userKey);
+              if (typeof syncedTodayDay === "number" && Number.isFinite(syncedTodayDay)) {
+                setTodayDayNumber(syncedTodayDay);
+              }
+            }}
             userCreatedAt={session?.user?.created_at}
             adBusy={ads.adPending}
             onNextDayWithAd={(proceed) => {
