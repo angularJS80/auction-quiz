@@ -61,7 +61,7 @@ export function useDayProgress({
 }: {
   session: Session | null;
   userKey: string;
-  category?: "essential" | "anyone" | "all";
+  category?: "essential" | "practice" | "anyone" | "all";
   enabled?: boolean;
 }): DayProgressSummary & { refreshProgress: () => void } {
   const [serverDays, setServerDays] = useState<Record<number, DayProgressItem>>({});

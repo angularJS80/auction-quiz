@@ -1,5 +1,5 @@
 import { API_BASE } from "../api";
-import type { QuizQuestion } from "../types";
+import type { QuizCategory, QuizQuestion } from "../types";
 
 const IDB_NAME = "auction_quiz_local_bank_v1";
 const IDB_VERSION = 1;
@@ -309,7 +309,7 @@ export function selectLocalQuestions(
   allQuestions: QuizQuestion[],
   options: {
     day: number;
-    category: "essential" | "anyone" | "wrong" | "favorites";
+    category: QuizCategory;
     difficulty: "rank" | "all" | "하" | "중" | "상";
     favoriteIds: string[];
     wrongTargets?: Array<{ questionId?: string; no?: number }>;

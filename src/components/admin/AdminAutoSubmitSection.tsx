@@ -120,7 +120,8 @@ export function AdminAutoSubmitSection({ onMessage }: AdminAutoSubmitSectionProp
       <label>
         분류
         <select value={category} onChange={(event) => setCategory(event.target.value)}>
-          <option value="essential">필수</option>
+          <option value="essential">일일</option>
+          <option value="practice">연습</option>
           <option value="anyone">누구나</option>
         </select>
       </label>

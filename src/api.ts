@@ -1,3 +1,5 @@
+import type { HitMissStats } from "./types";
+
 export const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
 
 export async function apiRequest<T>(
@@ -111,7 +113,7 @@ export type QuizDaysProgressResponse = {
 export function getQuizDaysProgress(options: {
   accessToken?: string;
   userKey?: string;
-  category?: "essential" | "anyone" | "all";
+  category?: "essential" | "practice" | "anyone" | "all";
   limit?: number;
 }): Promise<QuizDaysProgressResponse> {
   const params = new URLSearchParams({
@@ -164,7 +166,7 @@ export function getProgressCalendar(options: {
   month: number;
   accessToken?: string;
   userKey?: string;
-  category?: "essential" | "anyone" | "all";
+  category?: "essential" | "practice" | "anyone" | "all";
   limit?: number;
 }): Promise<ProgressCalendarResponse> {
   const params = new URLSearchParams({
@@ -460,7 +462,7 @@ export function deleteWrongSubmissions(options: {
 
 export type ResetSubmissionsPayload = {
   day?: number;
-  category?: "essential" | "anyone" | "all";
+  category?: "essential" | "practice" | "anyone" | "all";
   questionIds?: string[];
   userKey?: string;
 };
@@ -510,7 +512,7 @@ export type GetUserSubmissionsResponse = {
 export function getUserSubmissions(options: {
   accessToken: string;
   day?: number;
-  category?: "essential" | "anyone" | "all";
+  category?: "essential" | "practice" | "anyone" | "all";
   onlyWrong?: boolean;
 }): Promise<GetUserSubmissionsResponse> {
   const params = new URLSearchParams();
@@ -522,4 +524,25 @@ export function getUserSubmissions(options: {
   return apiRequest<GetUserSubmissionsResponse>(path, {
     headers: { Authorization: `Bearer ${options.accessToken}` },
   });
+}
+
+export type HitMissStatsResponse = HitMissStats & {
+  ok: boolean;
+  error?: string;
+};
+
+export function getHitMissStats(options: {
+  accessToken?: string;
+  userKey?: string;
+}): Promise<HitMissStatsResponse> {
+  const params = new URLSearchParams();
+  const headers: HeadersInit = {};
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  } else if (options.userKey) {
+    params.set("userKey", options.userKey);
+  }
+  const query = params.toString();
+  const path = query ? `/api/stats/hit-miss?${query}` : "/api/stats/hit-miss";
+  return apiRequest<HitMissStatsResponse>(path, { headers });
 }

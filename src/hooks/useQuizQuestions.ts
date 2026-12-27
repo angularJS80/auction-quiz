@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
-import type { QuizQuestion } from "../types";
+import type { QuizCategory, QuizQuestion } from "../types";
 import {
   getLocalQuestions,
   selectLocalQuestions,
@@ -31,7 +31,7 @@ type WrongNoteTarget = {
 
 type UseQuizQuestionsOptions = {
   day: number;
-  category: "essential" | "anyone" | "wrong" | "favorites";
+  category: QuizCategory;
   difficulty: "rank" | "all" | "하" | "중" | "상";
   session: Session | null;
   userKey: string;

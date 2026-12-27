@@ -5242,14 +5242,67 @@ html.android-wv {
 }
 
 .rank-my-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: 10px;
   padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid rgba(245, 158, 11, 0.4);
   background: var(--card);
+}
+
+.rank-my-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rank-hit-miss-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border);
+  flex-wrap: wrap;
+}
+
+.rank-hit-miss-label {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rank-hit-miss-label strong {
+  font-size: 0.76rem;
+  color: var(--text-strong);
+}
+
+.rank-hit-miss-label span {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.rank-hit-miss-values {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rank-hit-miss-values .is-hit {
+  color: #10b981;
+}
+
+.rank-hit-miss-values .is-miss {
+  color: #ef4444;
+}
+
+.rank-hit-miss-values .is-rate {
+  color: var(--primary);
 }
 
 .rank-my-left {

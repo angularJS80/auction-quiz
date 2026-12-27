@@ -287,7 +287,7 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
             </label>
           </div>
           <div className="admin-inline-fields">
-            <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">필수</option><option value="anyone">누구나</option></select></label>
+            <label>분류<select value={aiCategory} onChange={(event) => setAiCategory(event.target.value)}><option value="essential">일일</option><option value="practice">연습</option><option value="anyone">누구나</option></select></label>
             <label>난이도<select value={aiLevel} onChange={(event) => setAiLevel(event.target.value)}><option value="">전체</option><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
           </div>
           <label>주제 (선택)<input value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} placeholder="예: 주택임대차 · 대항력" /></label>
@@ -344,7 +344,8 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
         </select>
         <select value={statsCategoryFilter} onChange={(event) => setStatsCategoryFilter(event.target.value)}>
           <option value="all">분류 전체</option>
-          <option value="essential">필수</option>
+          <option value="essential">일일</option>
+          <option value="practice">연습</option>
           <option value="anyone">누구나</option>
         </select>
         {hasFilter && (
@@ -367,7 +368,7 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
         <form className="admin-edit-form" onSubmit={saveQuestion}>
           <h3>문항 #{editing.no ?? editing.id} 수정</h3>
           <div className="admin-inline-fields">
-            <label>분류<select value={editing.category === "anyone" ? "anyone" : "essential"} onChange={(event) => setEditing({ ...editing, category: event.target.value })}><option value="essential">필수 문제</option><option value="anyone">누구나 문제</option></select></label>
+            <label>분류<select value={editing.category === "anyone" || editing.category === "practice" ? editing.category : "essential"} onChange={(event) => setEditing({ ...editing, category: event.target.value })}><option value="essential">일일 문제</option><option value="practice">연습 문제</option><option value="anyone">누구나 문제</option></select></label>
             <label>난이도<select value={["하", "중", "상"].includes(editing.level || "") ? editing.level : "중"} onChange={(event) => setEditing({ ...editing, level: event.target.value })}><option value="하">하</option><option value="중">중</option><option value="상">상</option></select></label>
           </div>
           <label>주제<input value={editing.topic || ""} onChange={(event) => setEditing({ ...editing, topic: event.target.value })} /></label>
@@ -413,7 +414,7 @@ export function AdminView({ accessToken, onKvSynced }: AdminViewProps) {
               <div className="admin-q-head">
                 <div className="admin-q-badges">
                   <strong className="admin-q-no">#{question.no ?? question.id}</strong>
-                  <span className="admin-q-pill">{question.category === "anyone" ? "누구나" : "필수"}</span>
+                  <span className="admin-q-pill">{question.category === "anyone" ? "누구나" : question.category === "practice" ? "연습" : "일일"}</span>
                   {question.level && <span className="admin-q-pill is-muted">{question.level}</span>}
                   {question.topic && <span className="admin-q-topic">{question.topic}</span>}
                 </div>

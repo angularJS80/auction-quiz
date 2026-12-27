@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Check, LogOut, Plus, RotateCcw, Shield, Sparkles, Star } from "lucide-react";
+import type { QuizCategory } from "../types";
 import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
 import { MenuDrawer, type MenuFcmState, type MenuQuestionBankState } from "./MenuDrawer";
 
 type AppView = "quiz" | "rank" | "admin" | "automation" | "version" | "create";
-type QuizCategory = "essential" | "anyone" | "wrong" | "favorites";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
 
 type AppHeaderProps = {
@@ -242,7 +242,18 @@ export function AppHeader({
               {category === "essential" && (
                 <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
               )}
-              <span>필수 문제</span>
+              <span>일일 문제</span>
+            </button>
+            <button
+              type="button"
+              className={`category-seg-btn${category === "practice" ? " active" : ""}`}
+              aria-pressed={category === "practice"}
+              onClick={() => onCategoryChange("practice")}
+            >
+              {category === "practice" && (
+                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
+              )}
+              <span>연습 문제</span>
             </button>
             <button
               type="button"

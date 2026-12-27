@@ -2,11 +2,11 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 import { getUserScopedStorageKey, QUIZ_STORAGE_KEYS } from "../auth";
-import type { QuizQuestion, QuizSolveMode } from "../types";
+import type { QuizCategory, QuizQuestion, QuizSolveMode } from "../types";
 import type { RankSnapshot } from "../utils/rankTier";
 
 export type QuizGradeMeta = {
-  category: "essential" | "anyone" | "wrong" | "favorites";
+  category: QuizCategory;
   solveMode: QuizSolveMode;
   correctCount: number;
   wrongCount: number;
@@ -17,7 +17,7 @@ type UseSubmitAnswersOptions = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   day: number;
-  category: "essential" | "anyone" | "wrong" | "favorites";
+  category: QuizCategory;
   difficulty: "rank" | "all" | "하" | "중" | "상";
   solveMode?: QuizSolveMode;
   userKey: string;

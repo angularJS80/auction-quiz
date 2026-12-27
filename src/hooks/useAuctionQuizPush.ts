@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { QuestionCategory } from "../types";
 
 export type AuctionQuizPushMessage = {
   id: string;
@@ -14,7 +15,7 @@ export type NormalizedPushIntent =
       kind: "comment_reply";
       questionId: string;
       questionNo: string;
-      category?: "essential" | "anyone";
+      category?: QuestionCategory;
       day?: number;
       commentId: string;
       replyId: string;
@@ -23,7 +24,7 @@ export type NormalizedPushIntent =
     }
   | {
       kind: "today_question";
-      category: "essential" | "anyone";
+      category: QuestionCategory;
       day?: number;
       title: string;
       body: string;
@@ -53,8 +54,8 @@ function parseSafeTargetUrlParams(targetUrl: string | null | undefined): URLSear
   }
 }
 
-function normalizePushCategory(raw: string | undefined): "essential" | "anyone" | undefined {
-  if (raw === "essential" || raw === "anyone") return raw;
+function normalizePushCategory(raw: string | undefined): QuestionCategory | undefined {
+  if (raw === "essential" || raw === "practice" || raw === "anyone") return raw;
   return undefined;
 }
 

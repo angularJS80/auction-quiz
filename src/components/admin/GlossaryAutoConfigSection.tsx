@@ -110,7 +110,7 @@ export function GlossaryAutoConfigSection({
 
   const [extracting, setExtracting] = useState(false);
   const [extractScopeMode, setExtractScopeMode] = useState<ExtractScopeMode>("all");
-  const [extractCategory, setExtractCategory] = useState<"all" | "essential" | "anyone">("all");
+  const [extractCategory, setExtractCategory] = useState<"all" | "essential" | "practice" | "anyone">("all");
   const [extractFromNo, setExtractFromNo] = useState("");
   const [extractToNo, setExtractToNo] = useState("");
   const [extractSingleTarget, setExtractSingleTarget] = useState("");
@@ -402,12 +402,13 @@ export function GlossaryAutoConfigSection({
             <select
               value={extractCategory}
               onChange={(event) => {
-                setExtractCategory(event.target.value as "all" | "essential" | "anyone");
+                setExtractCategory(event.target.value as "all" | "essential" | "practice" | "anyone");
                 setExtractOffset(0);
               }}
             >
               <option value="all">전체 문항</option>
-              <option value="essential">필수 문제</option>
+              <option value="essential">일일 문제</option>
+              <option value="practice">연습 문제</option>
               <option value="anyone">누구나 문제</option>
             </select>
           </label>

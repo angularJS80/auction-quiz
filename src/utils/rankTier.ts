@@ -1,4 +1,4 @@
-import type { RankTierInfo, RankTodaySummary } from "../types";
+import type { HitMissStats, RankTierInfo, RankTodaySummary } from "../types";
 
 export type RankTierRule = {
   key?: string;
@@ -12,6 +12,7 @@ export type RankSnapshot = {
   position?: number | null;
   tier?: RankTierInfo;
   today?: RankTodaySummary;
+  hitMiss?: HitMissStats | null;
 };
 
 export type ResolvedRankTier = {

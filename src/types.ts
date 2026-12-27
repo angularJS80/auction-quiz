@@ -29,7 +29,31 @@ export type QuestionsResponse = {
   error?: string;
 };
 
+export type QuestionCategory = "essential" | "practice" | "anyone";
+export type QuizCategory = QuestionCategory | "wrong" | "favorites";
+
 export type QuizSolveMode = "normal" | "retry" | "review";
+
+export type CategoryHitMissItem = {
+  category: string;
+  label?: string;
+  hitCount: number;
+  missCount: number;
+  totalCount: number;
+  hitRate: number;
+  updatedAt?: string | null;
+};
+
+export type HitMissStats = {
+  userKey?: string;
+  eligibleCategories?: string[];
+  excludedCategories?: string[];
+  totalHit: number;
+  totalMiss: number;
+  totalAttempts: number;
+  hitRate: number;
+  byCategory?: Record<string, CategoryHitMissItem>;
+};
 
 export type RankTierNextInfo = {
   key?: string;
@@ -73,6 +97,7 @@ export type LeaderboardUser = {
   totalAnswered?: number;
   totalCorrect?: number;
   accuracyRate?: number;
+  hitMiss?: HitMissStats | null;
   today?: RankTodaySummary;
   adModeEnabled?: boolean;
   effectiveAdModeEnabled?: boolean;

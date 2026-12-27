@@ -16,7 +16,7 @@ import {
   Star,
   X,
 } from "lucide-react";
-import type { QuizQuestion } from "../types";
+import type { QuestionCategory, QuizCategory, QuizQuestion } from "../types";
 import { apiRequest, type DayProgressItem } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
@@ -29,7 +29,7 @@ import {
 
 type QuizViewProps = {
   day: number;
-  category: "essential" | "anyone" | "wrong" | "favorites";
+  category: QuizCategory;
   loading: boolean;
   submitting: boolean;
   questions: QuizQuestion[];
@@ -46,7 +46,7 @@ type QuizViewProps = {
   onSubmit: () => void;
   accessToken?: string;
   onOpenComments: (question: QuizQuestion) => void;
-  onSwitchCategory: (category: "essential" | "anyone") => void;
+  onSwitchCategory: (category: QuestionCategory) => void;
   onOpenCreate?: () => void;
   resetSignal?: number;
   focusQuestionId?: string | null;
@@ -378,11 +378,13 @@ export function QuizView({
                 ? "아직 관심 문제로 체크한 문항이 없습니다."
                 : category === "wrong"
                   ? "오답노트에 저장된 문항이 없습니다."
-                  : "표시할 문제가 없습니다.")}
+                  : category === "practice"
+                    ? "등록된 연습 문제가 없습니다."
+                    : "표시할 문제가 없습니다.")}
           </p>
-          {category === "favorites" || category === "wrong" ? (
+          {category === "favorites" || category === "wrong" || category === "practice" ? (
             <button type="button" className="btn-primary" onClick={() => onSwitchCategory("essential")}>
-              필수 문제 풀기
+              일일 문제 풀기
             </button>
           ) : category === "anyone" ? (
             <button type="button" className="btn-primary" onClick={() => onOpenCreate?.()}>
@@ -415,7 +417,13 @@ export function QuizView({
 
   const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
   const categoryMetaLabel = category === "favorites" || category === "wrong"
-    ? (question.categoryLabel || (question.category === "anyone" ? "누구나 문제" : "필수 문제"))
+    ? (question.categoryLabel || (
+      question.category === "anyone"
+        ? "누구나 문제"
+        : question.category === "practice"
+          ? "연습 문제"
+          : "일일 문제"
+    ))
     : "";
   const frontMetaParts = [
     question.no ? `문제 ${question.no}` : "",

@@ -91,6 +91,7 @@ import {
   type QuestionBankMeta,
 } from "./utils/questionBank";
 import type {
+  QuizCategory,
   QuizQuestion,
   QuizSolveMode,
 } from "./types";
@@ -98,7 +99,7 @@ import type {
 type PendingPointGainReason =
   | {
       type: "quiz";
-      category: "essential" | "anyone" | "wrong" | "favorites";
+      category: QuizCategory;
       solveMode: QuizSolveMode;
       correctCount: number;
       wrongCount: number;
@@ -150,12 +151,13 @@ function resolvePointGainReason(
     }
 
     const isGoalCompleted = Boolean(rankMe.today?.goalCompleted);
+    const quizPrefix = category === "practice" ? "연습 문제" : category === "anyone" ? "누구나 문제" : "일일 문제";
     if (correctCount === 5) {
       return {
         tag: isGoalCompleted ? "올클리어 & 목표 달성!" : "5문항 올클리어!",
         reason: isGoalCompleted
-          ? `5문항 올클리어 & 일일 목표 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
-          : `5문항 모두 정답으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+          ? `${quizPrefix} 5문항 올클리어 & 일일 목표 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
+          : `${quizPrefix} 5문항 모두 정답으로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
       };
     }
 
@@ -163,8 +165,8 @@ function resolvePointGainReason(
       return {
         tag: isGoalCompleted ? "일일 목표 완주!" : "퀴즈 정답 달성!",
         reason: isGoalCompleted
-          ? `퀴즈 ${correctCount}문항 정답 & 일일 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
-          : `퀴즈 ${correctCount}문항 정답 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+          ? `${quizPrefix} ${correctCount}문항 정답 & 일일 완주로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`
+          : `${quizPrefix} ${correctCount}문항 정답 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
       };
     }
 
@@ -177,7 +179,7 @@ function resolvePointGainReason(
 
     return {
       tag: "퀴즈 풀이 참여!",
-      reason: `퀴즈 풀이 참여 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
+      reason: `${quizPrefix} 풀이 참여 보너스로 ${delta.toLocaleString("ko-KR")}P를 획득하셨습니다!!`,
     };
   }
 
@@ -220,7 +222,7 @@ export default function App() {
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [category, setCategory] = useState<"essential" | "anyone" | "wrong" | "favorites">("essential");
+  const [category, setCategory] = useState<QuizCategory>("essential");
   const [difficulty, setDifficulty] = useState<"rank" | "all" | "하" | "중" | "상">(() => {
     const saved = localStorage.getItem("auction_365_quiz_diff_mode_v1");
     return saved === "rank" || saved === "all" || saved === "하" || saved === "중" || saved === "상" ? saved : "rank";
@@ -1976,6 +1978,9 @@ export default function App() {
             rules={rankRules}
             myRank={myRank}
             todaySummary={rankMe?.today ?? myRank?.today}
+            hitMiss={rankMe?.hitMiss ?? myRank?.hitMiss}
+            accessToken={session?.access_token}
+            userKey={activeUserKey || userKey}
           />
         ) : (
           <QuizView
