@@ -71,6 +71,7 @@ type QuizViewProps = {
   userCreatedAt?: string;
   adBusy?: boolean;
   onNextDayWithAd?: (proceed: () => void) => void;
+  onPracticeWithAd?: (proceed: () => void) => void;
   onResetDay?: () => void;
 };
 
@@ -109,6 +110,7 @@ export function QuizView({
   userCreatedAt,
   adBusy = false,
   onNextDayWithAd,
+  onPracticeWithAd,
   onResetDay,
 }: QuizViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -319,6 +321,22 @@ export function QuizView({
     }
   }
 
+  function goToPractice() {
+    if (adBusy) return;
+    blurActiveElement();
+    const proceed = () => {
+      setFlipped(false);
+      setCurrentIndex(0);
+      onSwitchCategory("practice");
+      scrollToTop();
+    };
+    if (onPracticeWithAd) {
+      onPracticeWithAd(proceed);
+    } else {
+      proceed();
+    }
+  }
+
   function handleNextQuestion(bypassValidation = false) {
     if (!bypassValidation && !isCurrentAnswered) {
       setFlipped(false);
@@ -508,16 +526,26 @@ export function QuizView({
               <span>첫 누구나 문제 등록하기</span>
             </button>
           ) : category === "essential" && day >= maxAvailableDay ? (
-            <button type="button" className="btn-primary" onClick={() => onSwitchCategory("practice")}>
-              연습 문제 풀기
+            <button type="button" className="btn-primary" onClick={goToPractice} disabled={adBusy}>
+              {adBusy ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : null}
+              <span>{adBusy ? "문제 준비중..." : "연습 문제 풀기"}</span>
             </button>
           ) : (
             <button type="button" className="btn-primary" onClick={goToNextDay} disabled={adBusy}>
               {adBusy ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : null}
-              <span>{adBusy ? "문제 조회 중..." : `다음 일차 (${nextDay}일) →`}</span>
+              <span>{adBusy ? "문제 준비중..." : `다음 일차 (${nextDay}일) →`}</span>
             </button>
           )}
         </section>
+        {adBusy && (
+          <div className="ad-prep-overlay" role="status" aria-live="polite">
+            <div className="ad-prep-card">
+              <LoaderCircle className="spin" size={22} aria-hidden="true" />
+              <strong>문제 준비중...</strong>
+              <span>잠시만 기다려 주세요</span>
+            </div>
+          </div>
+        )}
         {dayPickerModal}
       </>
     );
@@ -635,6 +663,24 @@ export function QuizView({
               );
             })}
           </div>
+          {category === "essential" && day >= maxAvailableDay && allSubmitted && (
+            <div className="grade-summary-next-cta">
+              <div className="grade-summary-next-copy">
+                <strong>오늘의 일일 문제를 완료했어요!</strong>
+                <span>이어서 연습 문제로 실력을 다져보세요.</span>
+              </div>
+              <button
+                type="button"
+                className="btn-primary grade-summary-next-btn"
+                onClick={goToPractice}
+                disabled={adBusy}
+              >
+                {adBusy ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : null}
+                <span>{adBusy ? "문제 준비중..." : "연습 문제 풀기"}</span>
+                {!adBusy && <ChevronRight size={15} aria-hidden="true" />}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
@@ -968,25 +1014,36 @@ export function QuizView({
         ) : category === "essential" && day >= maxAvailableDay ? (
           <button
             type="button"
-            className="nav-next-btn is-locked"
-            disabled
+            className="nav-next-btn"
+            onClick={goToPractice}
+            disabled={adBusy}
             title={
               day >= 365
-                ? "365일 일일 문제 과정을 모두 완료했습니다"
-                : `내일(${nextDay}일차) 공개 예정입니다`
+                ? "365일 과정을 모두 완료했습니다. 연습 문제로 이어서 학습해 보세요."
+                : "오늘의 일일 문제를 마쳤습니다. 연습 문제로 이어서 학습해 보세요."
             }
           >
-            <Lock size={14} aria-hidden="true" />
-            <span>{day >= 365 ? "365일 완료" : `내일 ${nextDay}일 오픈`}</span>
+            {adBusy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
+            <span>{adBusy ? "문제 준비중..." : "연습 문제 풀기"}</span>
+            {!adBusy && <ChevronRight size={16} aria-hidden="true" />}
           </button>
         ) : (
           <button type="button" className="nav-next-btn" onClick={goToNextDay} disabled={adBusy}>
             {adBusy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
-            <span>{adBusy ? "문제 조회 중..." : `다음 일차 (${nextDay}일)`}</span>
+            <span>{adBusy ? "문제 준비중..." : `다음 일차 (${nextDay}일)`}</span>
             {!adBusy && <ChevronRight size={16} aria-hidden="true" />}
           </button>
         )}
       </footer>
+      {adBusy && (
+        <div className="ad-prep-overlay" role="status" aria-live="polite">
+          <div className="ad-prep-card">
+            <LoaderCircle className="spin" size={22} aria-hidden="true" />
+            <strong>문제 준비중...</strong>
+            <span>잠시만 기다려 주세요</span>
+          </div>
+        </div>
+      )}
       {dayPickerModal}
       {pinnedBarRect.visible &&
         isQuestionUnsolved &&

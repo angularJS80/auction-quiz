@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, History, LoaderCircle, RefreshCw, Smartphone, Tag } from "lucide-react";
 import { apiRequest } from "../api";
+import { formatNativeAppVersion, type AndroidDeviceInfo } from "../hooks/useAndroidFcm";
 import { AdminVersionSection, type AppVersionItem } from "./admin/AdminVersionSection";
 
 type AdminVersionViewProps = {
   accessToken?: string;
+  deviceInfo?: AndroidDeviceInfo;
+  isBridgeAvailable?: boolean;
 };
 
-export function AdminVersionView({ accessToken }: AdminVersionViewProps) {
+export function AdminVersionView({
+  accessToken,
+  deviceInfo,
+  isBridgeAvailable = false,
+}: AdminVersionViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -109,6 +116,31 @@ export function AdminVersionView({ accessToken }: AdminVersionViewProps) {
           </span>
         </div>
       </div>
+
+      {(() => {
+        const nativeAppVersion = formatNativeAppVersion(deviceInfo);
+        const deviceModel = deviceInfo?.deviceModel?.trim() || "";
+        return (
+          <div className={`admin-device-banner${nativeAppVersion ? " is-native" : ""}`}>
+            <div className="admin-device-banner-head">
+              <span className="admin-device-banner-title">
+                <Smartphone size={14} aria-hidden="true" />
+                <span>실행 중인 네이티브 앱</span>
+              </span>
+              <span className={`version-badge ${nativeAppVersion ? "is-current" : "is-old"}`}>
+                {nativeAppVersion ? "앱 구동" : isBridgeAvailable ? "버전 미수신" : "웹 브라우저"}
+              </span>
+            </div>
+            <div className="admin-device-banner-meta">
+              <span>
+                앱 버전: <strong>{nativeAppVersion || "웹 환경 (앱 구동 시 표시)"}</strong>
+              </span>
+              {deviceModel && <span>기기 모델: {deviceModel}</span>}
+              {deviceInfo?.osVersion && <span>OS: Android {deviceInfo.osVersion}</span>}
+            </div>
+          </div>
+        );
+      })()}
 
       <AdminVersionSection
         accessToken={accessToken}

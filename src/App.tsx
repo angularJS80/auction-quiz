@@ -2003,7 +2003,11 @@ export default function App() {
             onAdModeUpdated={() => setAdModeRefreshKey((current) => current + 1)}
           />
         ) : view === "version" ? (
-          <AdminVersionView accessToken={session?.access_token} />
+          <AdminVersionView
+            accessToken={session?.access_token}
+            deviceInfo={fcm.deviceInfo}
+            isBridgeAvailable={fcm.isBridgeAvailable}
+          />
         ) : view === "diagnosis" ? (
           <DiagnosisView
             accessToken={session?.access_token}
@@ -2095,6 +2099,9 @@ export default function App() {
             adBusy={ads.adPending}
             onNextDayWithAd={(proceed) => {
               ads.showInterstitialThen("next_day", proceed);
+            }}
+            onPracticeWithAd={(proceed) => {
+              ads.showInterstitialThen("practice_after_daily", proceed);
             }}
             onResetDay={() => void resetDay()}
           />

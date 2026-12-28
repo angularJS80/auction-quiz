@@ -149,6 +149,31 @@ function saveLocalTopicPrefs(prefs: Record<string, boolean>) {
   }
 }
 
+function mergeDeviceInfo(
+  base: AndroidDeviceInfo | null,
+  override: AndroidDeviceInfo | null,
+): AndroidDeviceInfo {
+  const merged: AndroidDeviceInfo = { ...(base ?? {}) };
+  if (!override) return merged;
+  for (const [key, value] of Object.entries(override) as Array<[keyof AndroidDeviceInfo, unknown]>) {
+    if (value === undefined || value === null || value === "") continue;
+    (merged as Record<string, unknown>)[key] = value;
+  }
+  return merged;
+}
+
+export function formatNativeAppVersion(info?: AndroidDeviceInfo | null): string {
+  const version = info?.appVersion ? String(info.appVersion).trim() : "";
+  const code =
+    info?.appVersionCode !== undefined && info?.appVersionCode !== null && String(info.appVersionCode).trim() !== ""
+      ? String(info.appVersionCode).trim()
+      : "";
+  if (version && code) return `${version} (v${code})`;
+  if (version) return version;
+  if (code) return `v${code}`;
+  return "";
+}
+
 function readBridgeState() {
   const bridge = window.AuctionQuizApp;
   const globalDevice = parseDeviceInfo(window.__AUCTION_QUIZ_DEVICE__);
@@ -159,10 +184,7 @@ function readBridgeState() {
     bridgeDevice = null;
   }
 
-  const merged: AndroidDeviceInfo = {
-    ...(globalDevice ?? {}),
-    ...(bridgeDevice ?? {}),
-  };
+  const merged = mergeDeviceInfo(globalDevice, bridgeDevice);
 
   if (!merged.deviceId && bridge?.getDeviceId) {
     try {
@@ -315,14 +337,14 @@ export function useAndroidFcm(session: Session | null) {
 
     function handleDeviceReady(event: Event) {
       const detail = (event as CustomEvent<unknown>).detail;
-      const incoming =
-        parseDeviceInfo((detail as { device?: unknown } | undefined)?.device) ??
-        parseDeviceInfo(detail);
-      if (incoming) {
-        window.__AUCTION_QUIZ_DEVICE__ = {
-          ...(window.__AUCTION_QUIZ_DEVICE__ ?? {}),
-          ...incoming,
-        };
+      const directDetail = parseDeviceInfo(detail);
+      const nestedDevice = parseDeviceInfo((detail as { device?: unknown } | undefined)?.device);
+      const incoming = mergeDeviceInfo(directDetail, nestedDevice);
+      if (Object.keys(incoming).length > 0) {
+        window.__AUCTION_QUIZ_DEVICE__ = mergeDeviceInfo(
+          parseDeviceInfo(window.__AUCTION_QUIZ_DEVICE__),
+          incoming,
+        );
       }
       const next = syncFromBridge();
       if (next.fcmToken && next.hasPermission) {

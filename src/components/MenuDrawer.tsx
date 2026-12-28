@@ -18,12 +18,13 @@ import {
   Settings,
   Settings2,
   Shuffle,
+  Smartphone,
   Sparkles,
   Sprout,
   Tag,
   X,
 } from "lucide-react";
-import type { FcmTopicSpec } from "../hooks/useAndroidFcm";
+import { formatNativeAppVersion, type AndroidDeviceInfo, type FcmTopicSpec } from "../hooks/useAndroidFcm";
 import {
   formatKvSyncSummary,
   getAdminAdMode,
@@ -133,6 +134,7 @@ function formatBankSyncTimestamp(raw: string): string {
 export type MenuFcmState = {
   isBridgeAvailable: boolean;
   canOpenAppSettings: boolean;
+  deviceInfo?: AndroidDeviceInfo;
   fcmToken: string;
   hasFcmToken: boolean;
   hasPermission: boolean;
@@ -844,6 +846,26 @@ export function MenuDrawer({
                       {globalAdError && (
                         <p className="drawer-fcm-feedback is-err drawer-kv-feedback">{globalAdError}</p>
                       )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const nativeAppVersion = formatNativeAppVersion(fcm?.deviceInfo);
+                  const deviceModel = fcm?.deviceInfo?.deviceModel?.trim() || "";
+                  return (
+                    <div className={`drawer-admin-app-ver${nativeAppVersion ? " is-native" : ""}`}>
+                      <span className="drawer-admin-app-ver-label">
+                        <Smartphone size={13} aria-hidden="true" />
+                        <span>앱 버전</span>
+                      </span>
+                      <span className="drawer-admin-app-ver-value">
+                        <strong>{nativeAppVersion || "웹 브라우저"}</strong>
+                        {deviceModel ? (
+                          <span className="drawer-admin-app-ver-model">{deviceModel}</span>
+                        ) : !nativeAppVersion ? (
+                          <span className="drawer-admin-app-ver-model">앱 구동 시 표시</span>
+                        ) : null}
+                      </span>
                     </div>
                   );
                 })()}
