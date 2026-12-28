@@ -64,19 +64,20 @@ export function useDayProgress({
   category?: "essential" | "practice" | "anyone" | "all";
   enabled?: boolean;
 }): DayProgressSummary & { refreshProgress: () => void } {
+  const useLocalFallback = category === "essential";
   const [serverDays, setServerDays] = useState<Record<number, DayProgressItem>>({});
   const [studyStartDate, setStudyStartDate] = useState<string | null>(null);
   const [todayDayNumber, setTodayDayNumber] = useState<number | null>(null);
   const [localDays, setLocalDays] = useState<Record<number, DayProgressItem>>(() =>
-    readLocalSolvedDays(userKey),
+    useLocalFallback ? readLocalSolvedDays(userKey) : {},
   );
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refreshProgress = useCallback(() => {
-    setLocalDays(readLocalSolvedDays(userKey));
+    setLocalDays(useLocalFallback ? readLocalSolvedDays(userKey) : {});
     setRefreshKey((current) => current + 1);
-  }, [userKey]);
+  }, [useLocalFallback, userKey]);
 
   useEffect(() => {
     if (!enabled) {
@@ -91,7 +92,7 @@ export function useDayProgress({
     const hasAuth = Boolean(session?.access_token);
     const hasUserKey = Boolean(userKey && userKey.trim());
     setServerDays({});
-    setLocalDays(readLocalSolvedDays(userKey));
+    setLocalDays(useLocalFallback ? readLocalSolvedDays(userKey) : {});
     if (!hasAuth && !hasUserKey) {
       setServerDays({});
       setStudyStartDate(null);

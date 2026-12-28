@@ -7814,3 +7814,27 @@ html.android-wv {
   color: var(--muted);
 }
 
+.practice-quick-next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.practice-quick-next-btn:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+

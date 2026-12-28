@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleAlert,
   FileText,
+  Layers,
   LoaderCircle,
   Lock,
   MessageSquare,
@@ -24,6 +25,7 @@ import { apiRequest, type DayProgressItem } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
 import { DayPickerModal } from "./DayPickerModal";
+import { PracticeRoundModal } from "./PracticeRoundModal";
 import {
   formatDateKorean,
   getCurriculumDayFromDate,
@@ -61,6 +63,13 @@ type QuizViewProps = {
     solvedDayCount: number;
     completedDayCount: number;
   };
+  practiceProgress?: {
+    days: Record<number, DayProgressItem>;
+    solvedDayCount: number;
+    completedDayCount: number;
+  };
+  practiceTotalRounds?: number;
+  onOpenPracticePicker?: () => void;
   studyStartDate?: string | null;
   todayDayNumber?: number | null;
   kstTodayStr?: string;
@@ -100,6 +109,9 @@ export function QuizView({
   focusQuestionId,
   focusQuestionSignal = 0,
   dayProgress,
+  practiceProgress,
+  practiceTotalRounds = 1,
+  onOpenPracticePicker,
   studyStartDate: serverStudyStartDate,
   todayDayNumber: serverTodayDayNumber,
   kstTodayStr,
@@ -159,7 +171,7 @@ export function QuizView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dayPickerOpen]);
 
-  useBackAction(90, dayPickerOpen && category === "essential", () => {
+  useBackAction(90, dayPickerOpen && (category === "essential" || category === "practice"), () => {
     setDayPickerOpen(false);
     return true;
   });
@@ -292,7 +304,11 @@ export function QuizView({
     }
   }
 
-  const nextDay = day < 365 ? day + 1 : 1;
+  const safePracticeTotalRounds = Math.max(1, Math.min(365, Math.floor(practiceTotalRounds) || 1));
+  const nextDay =
+    category === "practice"
+      ? (day < safePracticeTotalRounds ? day + 1 : 1)
+      : (day < 365 ? day + 1 : 1);
 
   function scrollToTop() {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -371,7 +387,11 @@ export function QuizView({
 
   function openDayPicker() {
     setDayPickerOpen(true);
-    onOpenDayPicker?.();
+    if (category === "practice") {
+      onOpenPracticePicker?.();
+    } else {
+      onOpenDayPicker?.();
+    }
   }
 
   function pickDay(nextDayNumber: number) {
@@ -401,27 +421,39 @@ export function QuizView({
   const isFutureDay = category === "essential" && day > maxAvailableDay;
   const isToday = day === todayDayNumber;
 
-  const currentDayInfo = dayProgress?.days[day];
+  const currentDayInfo = category === "practice" ? practiceProgress?.days[day] : dayProgress?.days[day];
   const isCurrentDayCompleted = Boolean(currentDayInfo?.completed);
 
-  const daySelectControl = category === "essential" && (
+  const daySelectControl = (category === "essential" || category === "practice") && (
     <button
       type="button"
-      className={`day-select-wrap day-select-trigger${isToday ? " is-today" : ""}${isCurrentDayCompleted ? " is-completed" : ""}`}
+      className={`day-select-wrap day-select-trigger${category === "essential" && isToday ? " is-today" : ""}${isCurrentDayCompleted ? " is-completed" : ""}`}
       onClick={openDayPicker}
       title={
-        isCurrentDayCompleted
-          ? `${day}일 · 풀이 완료`
-          : isToday
-            ? `오늘 학습 (${day}일차)`
-            : `${day}일 선택`
+        category === "practice"
+          ? isCurrentDayCompleted
+            ? `${day}회 · 풀이 완료`
+            : `${day}회 선택`
+          : isCurrentDayCompleted
+            ? `${day}일 · 풀이 완료`
+            : isToday
+              ? `오늘 학습 (${day}일차)`
+              : `${day}일 선택`
       }
-      aria-label={`일차 선택 (${day}일${isCurrentDayCompleted ? ", 완료" : ""})`}
+      aria-label={
+        category === "practice"
+          ? `회차 선택 (${day}회${isCurrentDayCompleted ? ", 완료" : ""})`
+          : `일차 선택 (${day}일${isCurrentDayCompleted ? ", 완료" : ""})`
+      }
       aria-haspopup="dialog"
       aria-expanded={dayPickerOpen}
     >
-      <Calendar size={12} className="day-select-icon" aria-hidden="true" />
-      <span className="day-select-value">{day}일</span>
+      {category === "practice" ? (
+        <Layers size={12} className="day-select-icon" aria-hidden="true" />
+      ) : (
+        <Calendar size={12} className="day-select-icon" aria-hidden="true" />
+      )}
+      <span className="day-select-value">{category === "practice" ? `${day}회` : `${day}일`}</span>
       {isCurrentDayCompleted && (
         <Check size={11} strokeWidth={3} className="day-select-check" aria-hidden="true" />
       )}
@@ -429,7 +461,16 @@ export function QuizView({
     </button>
   );
 
-  const dayPickerModal = (
+  const dayPickerModal = category === "practice" ? (
+    <PracticeRoundModal
+      isOpen={dayPickerOpen}
+      currentRound={day}
+      totalRounds={safePracticeTotalRounds}
+      progress={practiceProgress}
+      onClose={() => setDayPickerOpen(false)}
+      onPickRound={pickDay}
+    />
+  ) : (
     <DayPickerModal
       isOpen={dayPickerOpen && category === "essential"}
       currentDay={day}
@@ -451,7 +492,13 @@ export function QuizView({
     return (
       <section className="q-card loading-card">
         <LoaderCircle className="spin" size={26} />
-        <p>{category === "essential" ? `${day}일` : "문항을"} 불러오는 중...</p>
+        <p>
+          {category === "essential"
+            ? `${day}일 불러오는 중...`
+            : category === "practice"
+              ? `${day}회 불러오는 중...`
+              : "문항을 불러오는 중..."}
+        </p>
       </section>
     );
   }
@@ -628,7 +675,7 @@ export function QuizView({
                   type="button"
                   className="reset-day-btn grade-summary-reset-btn"
                   onClick={() => setConfirmReset(true)}
-                  title="현재 일차 다시풀기"
+                  title={category === "practice" ? "현재 회차 다시풀기" : "현재 일차 다시풀기"}
                 >
                   <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
                   <span>다시풀기</span>

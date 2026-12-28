@@ -226,6 +226,11 @@ export default function App() {
     const saved = Number.parseInt(localStorage.getItem("auction_quiz_active_day_v1") || "1", 10);
     return Number.isInteger(saved) && saved >= 1 && saved <= 365 ? saved : 1;
   });
+  const [practiceRound, setPracticeRound] = useState(() => {
+    const saved = Number.parseInt(localStorage.getItem("auction_quiz_active_practice_round_v1") || "1", 10);
+    return Number.isInteger(saved) && saved >= 1 && saved <= 365 ? saved : 1;
+  });
+  const [practiceQuestionCount, setPracticeQuestionCount] = useState(0);
   const [selectedIndexes, setSelectedIndexes] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -312,7 +317,8 @@ export default function App() {
   const activeUserKey = session?.user.id ?? "";
   const [syncedSubmissionsUserKey, setSyncedSubmissionsUserKey] = useState("");
   const [solveModeMap, setSolveModeMap] = useState<Record<string, QuizSolveMode>>({});
-  const currentSetKey = category === "favorites" ? "favorites" : category === "wrong" ? "wrong" : `${category}:${day}`;
+  const activeDay = category === "practice" ? practiceRound : day;
+  const currentSetKey = category === "favorites" ? "favorites" : category === "wrong" ? "wrong" : `${category}:${activeDay}`;
   const currentSolveMode: QuizSolveMode = solveModeMap[currentSetKey] ?? "normal";
   const effectiveSolveMode: QuizSolveMode = category === "wrong" ? "review" : currentSolveMode;
 
@@ -1155,7 +1161,7 @@ export default function App() {
     refreshDayProgressRef.current();
   }, []);
   const { questions, setQuestions, loading, rankDifficulty, serverMeta } = useQuizQuestions({
-    day,
+    day: activeDay,
     category,
     difficulty,
     session,
@@ -1274,6 +1280,43 @@ export default function App() {
   });
   refreshDayProgressRef.current = refreshDayProgress;
 
+  const {
+    days: practiceProgressDays,
+    solvedDayCount: practiceSolvedCount,
+    completedDayCount: practiceCompletedCount,
+    refreshProgress: refreshPracticeProgress,
+  } = useDayProgress({
+    session,
+    userKey: activeUserKey,
+    category: "practice",
+    enabled: canAccessQuiz && category === "practice",
+  });
+
+  useEffect(() => {
+    if (!canAccessQuiz) return;
+    let active = true;
+    void getLocalQuestions().then((items) => {
+      if (!active) return;
+      const count = items.filter((item) => item.category === "practice").length;
+      setPracticeQuestionCount(count);
+    });
+    return () => {
+      active = false;
+    };
+  }, [canAccessQuiz, bankMeta?.lastSyncedAt, bankMeta?.total, quizReloadKey]);
+
+  const practiceTotalRounds = Math.max(
+    1,
+    Math.min(
+      365,
+      Math.max(
+        Math.ceil(practiceQuestionCount / 5),
+        ...Object.keys(practiceProgressDays).map((key) => Number.parseInt(key, 10) || 0),
+        practiceRound,
+      ),
+    ),
+  );
+
   useEffect(() => {
     if (progressStudyStartDate) {
       setStudyStartDate(progressStudyStartDate);
@@ -1381,7 +1424,7 @@ export default function App() {
   const { submitting, submitAnswers } = useSubmitAnswers({
     questions,
     selectedIndexes,
-    day,
+    day: activeDay,
     category,
     difficulty,
     solveMode: effectiveSolveMode,
@@ -1455,7 +1498,11 @@ export default function App() {
     },
     onSubmitted: () => {
       updateSetSolveMode(currentSetKey, null);
-      refreshDayProgress();
+      if (category === "practice") {
+        refreshPracticeProgress();
+      } else {
+        refreshDayProgress();
+      }
     },
   });
   const { resettingUserKey, resetUserActivity, deletingUserKey, deleteUser } = useResetUserActivity({
@@ -1479,11 +1526,19 @@ export default function App() {
       ));
       setQuizReloadKey((current) => current + 1);
       refreshDayProgress();
+      refreshPracticeProgress();
     },
   });
 
   function changeDay(nextDay: number, targetCategory: QuizCategory = category) {
     const normalized = Number.isFinite(nextDay) ? nextDay : 1;
+    if (targetCategory === "practice") {
+      const nextRound = normalized < 1 ? practiceTotalRounds : normalized > practiceTotalRounds ? 1 : normalized;
+      setPracticeRound(nextRound);
+      setWrongAddedDelta(0);
+      localStorage.setItem("auction_quiz_active_practice_round_v1", String(nextRound));
+      return;
+    }
     let next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
     if (targetCategory === "essential" && hasKnownTodayLimit && next > maxEssentialDay) {
       next = maxEssentialDay;
@@ -1517,13 +1572,13 @@ export default function App() {
         const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
         const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
         questions.forEach((question, index) => {
-          const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
-          const legacyKey = `${day}_${index}`;
+          const storageKey = category === "favorites" ? `fav_${question.id}` : `${activeDay}_${question.id}`;
+          const legacyKey = `${activeDay}_${index}`;
           delete answers[storageKey];
           if (category !== "favorites") delete answers[legacyKey];
         });
         Object.keys(answers).forEach((key) => {
-          if (category === "favorites" ? key.startsWith("fav_") : (key === String(day) || key.startsWith(`${day}_`))) {
+          if (category === "favorites" ? key.startsWith("fav_") : (key === String(activeDay) || key.startsWith(`${activeDay}_`))) {
             delete answers[key];
           }
         });
@@ -1546,8 +1601,8 @@ export default function App() {
       const submitted = JSON.parse(localStorage.getItem(submittedKey) || "{}");
       const graded = JSON.parse(localStorage.getItem(gradedKey) || "{}");
       questions.forEach((question, index) => {
-        const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
-        const legacyKey = `${day}_${index}`;
+        const storageKey = category === "favorites" ? `fav_${question.id}` : `${activeDay}_${question.id}`;
+        const legacyKey = `${activeDay}_${index}`;
         [answers, submitted, graded].forEach((records) => {
           delete records[storageKey];
           if (category !== "favorites") delete records[legacyKey];
@@ -1555,7 +1610,7 @@ export default function App() {
       });
       [answers, submitted, graded].forEach((records) => {
         Object.keys(records).forEach((key) => {
-          if (category === "favorites" ? key.startsWith("fav_") : (key === String(day) || key.startsWith(`${day}_`))) {
+          if (category === "favorites" ? key.startsWith("fav_") : (key === String(activeDay) || key.startsWith(`${activeDay}_`))) {
             delete records[key];
           }
         });
@@ -1589,7 +1644,7 @@ export default function App() {
             ...(!session?.access_token && userKey ? { userKey } : {}),
           }
           : {
-            day,
+            day: activeDay,
             category,
             ...(!session?.access_token && userKey ? { userKey } : {}),
           };
@@ -1597,10 +1652,18 @@ export default function App() {
         accessToken: session?.access_token,
         payload,
       });
-      refreshDayProgress();
+      if (category === "practice") {
+        refreshPracticeProgress();
+      } else {
+        refreshDayProgress();
+      }
       setNotice(res.message || "제출한 답안이 초기화되었습니다. 문제를 다시 풀 수 있습니다.");
     } catch (caught) {
-      refreshDayProgress();
+      if (category === "practice") {
+        refreshPracticeProgress();
+      } else {
+        refreshDayProgress();
+      }
       setError(
         caught instanceof Error
           ? `서버 답안 초기화에 실패했습니다: ${caught.message}`
@@ -1619,7 +1682,7 @@ export default function App() {
     if (category === "wrong") return;
     try {
       const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
-      const storageKey = category === "favorites" ? `fav_${question.id}` : `${day}_${question.id}`;
+      const storageKey = category === "favorites" ? `fav_${question.id}` : `${activeDay}_${question.id}`;
       const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
       answers[storageKey] = index;
       localStorage.setItem(answersKey, JSON.stringify(answers));
@@ -2049,7 +2112,7 @@ export default function App() {
           />
         ) : (
           <QuizView
-            day={day}
+            day={activeDay}
             category={category}
             loading={loading}
             submitting={submitting}
@@ -2083,6 +2146,13 @@ export default function App() {
               solvedDayCount,
               completedDayCount,
             }}
+            practiceProgress={{
+              days: practiceProgressDays,
+              solvedDayCount: practiceSolvedCount,
+              completedDayCount: practiceCompletedCount,
+            }}
+            practiceTotalRounds={practiceTotalRounds}
+            onOpenPracticePicker={refreshPracticeProgress}
             studyStartDate={studyStartDate}
             todayDayNumber={todayDayNumber}
             kstTodayStr={kstTodayStr}
