@@ -1345,6 +1345,10 @@ export default function App() {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(target)) {
         throw new Error("올바른 날짜 형식이 아닙니다.");
       }
+      const todayKst = getKstDateString();
+      if (target > todayKst) {
+        throw new Error("학습 시작일은 미래 날짜로 설정할 수 없습니다.");
+      }
       if (!session?.access_token) {
         setStudyStartDate(target);
         setStoredStartDate(target, userKey);

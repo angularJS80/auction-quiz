@@ -268,7 +268,7 @@ export function DayPickerModal({
   async function handleApplyStartDate(targetDate: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || savingStartDate) return;
     if (targetDate > todayStr) {
-      setStartDateError("학습 시작일은 오늘 이후로 설정할 수 없습니다.");
+      setStartDateError("학습 시작일은 미래 날짜로 설정할 수 없습니다.");
       return;
     }
 
