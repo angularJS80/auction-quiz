@@ -7776,43 +7776,6 @@ html.android-wv {
   font-variant-numeric: tabular-nums;
 }
 
-.grade-summary-next-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.grade-summary-next-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.grade-summary-next-copy strong {
-  font-size: 0.82rem;
-  color: var(--text-strong);
-}
-
-.grade-summary-next-copy span {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-.grade-summary-next-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 12px;
-  font-size: 0.78rem;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 .ad-prep-overlay {
   position: fixed;
   inset: 0;

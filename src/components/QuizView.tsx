@@ -241,7 +241,6 @@ export function QuizView({
 
   const submittedQuestions = questions.filter((q) => q.isSubmitted);
   const hasSubmitted = submittedQuestions.length > 0;
-  const allSubmitted = questions.length > 0 && submittedQuestions.length === questions.length;
   const correctCount = submittedQuestions.filter((q) => q.submissionIsCorrect).length;
   const wrongSubmittedCount = submittedQuestions.length - correctCount;
 
@@ -599,9 +598,9 @@ export function QuizView({
                 채점 결과 <span className="accent-num">{correctCount} / {submittedQuestions.length}</span>{" "}
                 <span className="grade-summary-rate">({submittedRate}%)</span>
               </strong>
-              <span className="grade-summary-hint">
-                {wrongSubmittedCount > 0 ? "번호 클릭 시 해설" : "모든 문항 정답"}
-              </span>
+              {wrongSubmittedCount === 0 && (
+                <span className="grade-summary-hint">모든 문항 정답</span>
+              )}
             </div>
             {onResetDay && (
               confirmReset ? (
@@ -663,24 +662,6 @@ export function QuizView({
               );
             })}
           </div>
-          {category === "essential" && day >= maxAvailableDay && allSubmitted && (
-            <div className="grade-summary-next-cta">
-              <div className="grade-summary-next-copy">
-                <strong>오늘의 일일 문제를 완료했어요!</strong>
-                <span>이어서 연습 문제로 실력을 다져보세요.</span>
-              </div>
-              <button
-                type="button"
-                className="btn-primary grade-summary-next-btn"
-                onClick={goToPractice}
-                disabled={adBusy}
-              >
-                {adBusy ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : null}
-                <span>{adBusy ? "문제 준비중..." : "연습 문제 풀기"}</span>
-                {!adBusy && <ChevronRight size={15} aria-hidden="true" />}
-              </button>
-            </div>
-          )}
         </section>
       )}
 
@@ -1030,7 +1011,7 @@ export function QuizView({
         ) : (
           <button type="button" className="nav-next-btn" onClick={goToNextDay} disabled={adBusy}>
             {adBusy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
-            <span>{adBusy ? "문제 준비중..." : `다음 일차 (${nextDay}일)`}</span>
+            <span>{adBusy ? "문제 준비중..." : category === "practice" ? "다음 연습" : `다음 일차 (${nextDay}일)`}</span>
             {!adBusy && <ChevronRight size={16} aria-hidden="true" />}
           </button>
         )}
