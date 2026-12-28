@@ -691,20 +691,49 @@ export function QuizView({
                 : q.submissionIsCorrect
                   ? "is-ok"
                   : "is-bad";
-              const mark = !q.isSubmitted ? "-" : q.submissionIsCorrect ? "O" : "X";
+              const statusLabel = !q.isSubmitted ? "미제출" : q.submissionIsCorrect ? "정답" : "오답";
               return (
                 <button
                   type="button"
                   key={q.id}
                   className={`grade-chip ${statusClass}${isCurrent ? " is-active" : ""}`}
+                  aria-label={`${idx + 1}번 ${statusLabel}`}
+                  aria-current={isCurrent ? "true" : undefined}
                   onClick={() => {
                     setFlipped(false);
                     setValidationMsg("");
                     setCurrentIndex(idx);
                   }}
                 >
-                  <span>{idx + 1}</span>
-                  <span>{mark}</span>
+                  <span className="grade-chip-num">{idx + 1}</span>
+                  {q.isSubmitted && (
+                    <svg
+                      className="grade-chip-mark-svg"
+                      viewBox="0 0 32 32"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      {q.submissionIsCorrect ? (
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="11.5"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                        />
+                      ) : (
+                        <line
+                          x1="24"
+                          y1="7.5"
+                          x2="8"
+                          y2="24.5"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                        />
+                      )}
+                    </svg>
+                  )}
                 </button>
               );
             })}
