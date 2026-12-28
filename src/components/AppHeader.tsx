@@ -1,5 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
-import { Activity, Check, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
+import { Activity, Check, Lock, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
 import type { QuizCategory } from "../types";
 import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
@@ -50,6 +50,7 @@ type AppHeaderProps = {
   onAdminAdModeChanged?: () => void;
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
+  diagnosisLocked?: boolean;
 };
 
 export function AppHeader({
@@ -83,6 +84,7 @@ export function AppHeader({
   onAdminAdModeChanged,
   onAccountWithdrawn,
   isAuthenticated = true,
+  diagnosisLocked = false,
 }: AppHeaderProps) {
   const resolvedRank = resolveRankTierState(rankMe, rankRules);
   const tierLabel =
@@ -289,12 +291,16 @@ export function AppHeader({
             )}
             <button
               type="button"
-              className="category-seg-btn diagnosis-trigger-btn"
+              className={`category-seg-btn diagnosis-trigger-btn${diagnosisLocked ? " is-locked" : ""}`}
               onClick={() => onViewChange("diagnosis")}
-              title="권리별 학습진단 보기"
-              aria-label="학습진단"
+              title={diagnosisLocked ? "레벨 3 이상부터 이용 가능합니다" : "권리별 학습진단 보기"}
+              aria-label={diagnosisLocked ? "학습진단 (레벨 3 이상 이용 가능)" : "학습진단"}
             >
-              <Activity size={12} strokeWidth={2.5} aria-hidden="true" />
+              {diagnosisLocked ? (
+                <Lock size={12} strokeWidth={2.5} aria-hidden="true" />
+              ) : (
+                <Activity size={12} strokeWidth={2.5} aria-hidden="true" />
+              )}
               <span>학습진단</span>
             </button>
             <button

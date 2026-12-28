@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Flag,
   LoaderCircle,
+  Lock,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -133,7 +134,7 @@ export function DayPickerModal({
   });
 
   const [localStartDate, setLocalStartDate] = useState<string>(() =>
-    getStoredStartDate(userCreatedAt, currentDay, userKey),
+    getStoredStartDate(userCreatedAt, 1, userKey),
   );
   const startDateStr =
     serverStudyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(serverStudyStartDate)
@@ -406,6 +407,7 @@ export function DayPickerModal({
   if (!isOpen) return null;
 
   const [rangeStart, rangeEnd] = DAY_RANGES[dayRangeIndex] ?? DAY_RANGES[0];
+  const maxAvailableDay = Math.max(1, Math.min(365, todayDayNumber));
   const solvedDayCount = dayProgress?.solvedDayCount ?? 0;
   const completedDayCount = dayProgress?.completedDayCount ?? 0;
   const activeDateFormatted = formatDateKorean(getDateFromCurriculumDay(startDateStr, currentDay));
@@ -479,6 +481,10 @@ export function DayPickerModal({
             <span className="day-legend-item">
               <span className="day-legend-dot is-partial" />
               <span>풀이 중</span>
+            </span>
+            <span className="day-legend-item">
+              <Lock size={10} strokeWidth={2.6} className="day-legend-lock" />
+              <span>예정</span>
             </span>
             <span className="day-legend-item">
               <span className="day-legend-today-pill">오늘</span>
@@ -632,12 +638,15 @@ export function DayPickerModal({
                 {calendarCells.map((cell, idx) => {
                   const isValidCurriculumDay = cell.curriculumDay >= 1 && cell.curriculumDay <= 365;
                   const isPreStart = cell.curriculumDay < 1;
+                  const isFutureDate = cell.dateStr > todayStr || cell.curriculumDay > maxAvailableDay;
+                  const isLockedFuture = isValidCurriculumDay && isFutureDate;
 
                   let cellClass = "calendar-day-cell";
                   if (!cell.isCurrentMonth) cellClass += " is-other-month";
-                  if (cell.isSelected) cellClass += " is-selected";
+                  if (cell.isSelected && !isLockedFuture) cellClass += " is-selected";
                   if (cell.isToday) cellClass += " is-today";
-                  if (cell.status === "completed") cellClass += " is-completed";
+                  if (isLockedFuture) cellClass += " is-future";
+                  else if (cell.status === "completed") cellClass += " is-completed";
                   else if (cell.status === "partial") cellClass += " is-partial";
 
                   return (
@@ -646,6 +655,7 @@ export function DayPickerModal({
                       key={`${cell.dateStr}-${idx}`}
                       className={cellClass}
                       onClick={() => {
+                        if (isLockedFuture) return;
                         if (isValidCurriculumDay) {
                           onPickDay(cell.curriculumDay);
                         } else if (isPreStart && cell.dateStr <= todayStr) {
@@ -654,15 +664,17 @@ export function DayPickerModal({
                           }
                         }
                       }}
-                      disabled={!cell.isCurrentMonth && !isValidCurriculumDay}
+                      disabled={isLockedFuture || (!cell.isCurrentMonth && !isValidCurriculumDay)}
                       title={
-                        isValidCurriculumDay
-                          ? `${cell.dateStr} · ${cell.curriculumDay}일차${cell.status === "completed" ? ` (완료 ${cell.answeredCount ?? 5}/${cell.totalCount ?? 5})` : cell.status === "partial" ? ` (풀이 중 ${cell.answeredCount ?? 0}/${cell.totalCount ?? 5})` : ""}`
-                          : isPreStart
-                            ? `${cell.dateStr} · 학습 시작 전`
-                            : `${cell.dateStr} · 365일 완주 후`
+                        isLockedFuture
+                          ? `${cell.dateStr} · ${cell.curriculumDay}일차 (미래 날짜 · 오픈 예정)`
+                          : isValidCurriculumDay
+                            ? `${cell.dateStr} · ${cell.curriculumDay}일차${cell.status === "completed" ? ` (완료 ${cell.answeredCount ?? 5}/${cell.totalCount ?? 5})` : cell.status === "partial" ? ` (풀이 중 ${cell.answeredCount ?? 0}/${cell.totalCount ?? 5})` : ""}`
+                            : isPreStart
+                              ? `${cell.dateStr} · 학습 시작 전`
+                              : `${cell.dateStr} · 365일 완주 후`
                       }
-                      aria-label={`${cell.dateStr}, ${isValidCurriculumDay ? `${cell.curriculumDay}일차` : "미지정"}${cell.status === "completed" ? ", 완료" : ""}`}
+                      aria-label={`${cell.dateStr}, ${isValidCurriculumDay ? `${cell.curriculumDay}일차` : "미지정"}${isLockedFuture ? ", 아직 열리지 않음" : cell.status === "completed" ? ", 완료" : ""}`}
                     >
                       <div className="cal-day-top">
                         <span className="cal-date-number">{cell.dayOfMonth}</span>
@@ -671,10 +683,12 @@ export function DayPickerModal({
 
                       <div className="cal-day-bottom">
                         {isValidCurriculumDay ? (
-                          <span className={`cal-curriculum-badge${cell.status === "completed" ? " is-done" : ""}`}>
-                            {cell.status === "completed" && (
+                          <span className={`cal-curriculum-badge${isLockedFuture ? " is-future" : cell.status === "completed" ? " is-done" : ""}`}>
+                            {isLockedFuture ? (
+                              <Lock size={9} strokeWidth={2.6} className="cal-badge-lock" aria-hidden="true" />
+                            ) : cell.status === "completed" ? (
                               <Check size={9} strokeWidth={3} className="cal-badge-check" aria-hidden="true" />
-                            )}
+                            ) : null}
                             {cell.curriculumDay}일
                           </span>
                         ) : isPreStart ? (
@@ -725,41 +739,54 @@ export function DayPickerModal({
 
             <div className="day-picker-grid">
               {Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i).map((dayNumber) => {
-                const isSelected = dayNumber === currentDay;
+                const isFutureDay = dayNumber > maxAvailableDay;
+                const isSelected = !isFutureDay && dayNumber === currentDay;
                 const isTodayDay = dayNumber === todayDayNumber;
                 const info = dayProgress?.days[dayNumber];
-                const isCompleted = Boolean(info?.completed);
-                const isPartial = Boolean(info && !info.completed && info.answeredCount > 0);
+                const isCompleted = !isFutureDay && Boolean(info?.completed);
+                const isPartial = !isFutureDay && Boolean(info && !info.completed && info.answeredCount > 0);
                 const dayDate = getDateFromCurriculumDay(startDateStr, dayNumber);
                 const dateShort = dayDate.slice(5).replace("-", "/");
 
-                const statusLabel = isCompleted
-                  ? `완료 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5}${typeof info?.scoreRate === "number" ? `, ${info.scoreRate}%` : ""})`
-                  : isPartial
-                    ? `풀이 중 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5})`
-                    : "";
+                const statusLabel = isFutureDay
+                  ? "아직 열리지 않음"
+                  : isCompleted
+                    ? `완료 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5}${typeof info?.scoreRate === "number" ? `, ${info.scoreRate}%` : ""})`
+                    : isPartial
+                      ? `풀이 중 (${info?.answeredCount ?? 0}/${info?.totalCount ?? 5})`
+                      : "";
 
                 return (
                   <button
                     type="button"
                     key={dayNumber}
+                    disabled={isFutureDay}
                     className={[
                       "day-grid-btn",
+                      isFutureDay ? "is-future" : "",
                       isSelected ? "is-active" : "",
                       isCompleted && !isSelected ? "is-completed" : "",
                       isPartial && !isSelected ? "is-partial" : "",
                       isTodayDay && !isSelected && !isCompleted && !isPartial ? "is-today" : "",
                     ].filter(Boolean).join(" ")}
-                    onClick={() => onPickDay(dayNumber)}
+                    onClick={() => {
+                      if (!isFutureDay) onPickDay(dayNumber);
+                    }}
                     title={statusLabel ? `${dayNumber}일 (${dateShort}) · ${statusLabel}` : `${dayNumber}일 (${dateShort})`}
                     aria-label={statusLabel ? `${dayNumber}일, ${statusLabel}` : `${dayNumber}일`}
                   >
                     <span className="day-grid-main">{dayNumber}일</span>
                     <span className="day-grid-subdate">{dateShort}</span>
-                    {isCompleted && (
-                      <Check size={10} strokeWidth={3} className="day-grid-mark" aria-hidden="true" />
+                    {isFutureDay ? (
+                      <Lock size={9} strokeWidth={2.6} className="day-grid-lock" aria-hidden="true" />
+                    ) : (
+                      <>
+                        {isCompleted && (
+                          <Check size={10} strokeWidth={3} className="day-grid-mark" aria-hidden="true" />
+                        )}
+                        {isPartial && <span className="day-grid-dot" aria-hidden="true" />}
+                      </>
                     )}
-                    {isPartial && <span className="day-grid-dot" aria-hidden="true" />}
                   </button>
                 );
               })}

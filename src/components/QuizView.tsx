@@ -11,6 +11,7 @@ import {
   CircleAlert,
   FileText,
   LoaderCircle,
+  Lock,
   MessageSquare,
   Pencil,
   Plus,
@@ -24,7 +25,9 @@ import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
 import { DayPickerModal } from "./DayPickerModal";
 import {
+  formatDateKorean,
   getCurriculumDayFromDate,
+  getDateFromCurriculumDay,
   getKstDateString,
   getStoredStartDate,
 } from "../utils/dateUtils";
@@ -301,6 +304,7 @@ export function QuizView({
 
   function goToNextDay() {
     if (adBusy) return;
+    if (category === "essential" && day >= maxAvailableDay) return;
     blurActiveElement();
     const proceed = () => {
       setFlipped(false);
@@ -365,7 +369,7 @@ export function QuizView({
   const effectiveStartDate =
     serverStudyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(serverStudyStartDate)
       ? serverStudyStartDate
-      : getStoredStartDate(userCreatedAt, day, userKey);
+      : getStoredStartDate(userCreatedAt, 1, userKey);
   const todayDayNumber = useMemo(() => {
     if (
       typeof serverTodayDayNumber === "number" &&
@@ -376,6 +380,8 @@ export function QuizView({
     }
     return getCurriculumDayFromDate(effectiveStartDate, todayStr);
   }, [serverTodayDayNumber, serverStudyStartDate, effectiveStartDate, todayStr]);
+  const maxAvailableDay = Math.max(1, Math.min(365, todayDayNumber));
+  const isFutureDay = category === "essential" && day > maxAvailableDay;
   const isToday = day === todayDayNumber;
 
   const currentDayInfo = dayProgress?.days[day];
@@ -433,6 +439,39 @@ export function QuizView({
     );
   }
 
+  if (isFutureDay) {
+    const targetDateFormatted = formatDateKorean(getDateFromCurriculumDay(effectiveStartDate, day));
+    return (
+      <>
+        <section className="q-card empty-card future-day-lock-card">
+          <div className="q-card-meta-row">
+            <button
+              type="button"
+              className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
+              onClick={onOpenWrongNotes}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>오답</span>
+              <span className="wrong-note-count-badge">{wrongCount}</span>
+            </button>
+            {daySelectControl}
+          </div>
+          <span className="diag-lock-icon-wrap" aria-hidden="true">
+            <Lock size={24} />
+          </span>
+          <strong className="future-day-lock-title">{day}일차 문제는 아직 열리지 않았습니다</strong>
+          <p className="empty-card-msg">
+            일일 문제는 오늘({maxAvailableDay}일차)까지만 풀 수 있습니다. {day}일차는 {targetDateFormatted}에 공개됩니다.
+          </p>
+          <button type="button" className="btn-primary" onClick={() => pickDay(maxAvailableDay)}>
+            오늘({maxAvailableDay}일차) 문제 풀기
+          </button>
+        </section>
+        {dayPickerModal}
+      </>
+    );
+  }
+
   if (!question) {
     return (
       <>
@@ -467,6 +506,10 @@ export function QuizView({
             <button type="button" className="btn-primary" onClick={() => onOpenCreate?.()}>
               <Plus size={15} aria-hidden="true" />
               <span>첫 누구나 문제 등록하기</span>
+            </button>
+          ) : category === "essential" && day >= maxAvailableDay ? (
+            <button type="button" className="btn-primary" onClick={() => onSwitchCategory("practice")}>
+              연습 문제 풀기
             </button>
           ) : (
             <button type="button" className="btn-primary" onClick={goToNextDay} disabled={adBusy}>
@@ -921,6 +964,20 @@ export function QuizView({
           >
             {questions.length > 1 ? <RotateCcw size={15} aria-hidden="true" /> : null}
             <span>{questions.length > 1 ? "처음으로" : "채점 완료"}</span>
+          </button>
+        ) : category === "essential" && day >= maxAvailableDay ? (
+          <button
+            type="button"
+            className="nav-next-btn is-locked"
+            disabled
+            title={
+              day >= 365
+                ? "365일 일일 문제 과정을 모두 완료했습니다"
+                : `내일(${nextDay}일차) 공개 예정입니다`
+            }
+          >
+            <Lock size={14} aria-hidden="true" />
+            <span>{day >= 365 ? "365일 완료" : `내일 ${nextDay}일 오픈`}</span>
           </button>
         ) : (
           <button type="button" className="nav-next-btn" onClick={goToNextDay} disabled={adBusy}>

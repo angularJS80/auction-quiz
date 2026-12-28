@@ -7561,4 +7561,116 @@ html.android-wv {
   line-height: 1.45;
 }
 
+.diagnosis-trigger-btn.is-locked {
+  border-color: var(--border);
+  color: var(--muted);
+}
 
+.diagnosis-trigger-btn.is-locked svg {
+  color: var(--muted);
+}
+
+.diag-lock-card {
+  gap: 12px;
+}
+
+.diag-lock-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.diag-lock-title {
+  font-size: 0.98rem;
+  color: var(--text-strong);
+}
+
+.diag-lock-progress {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  max-width: 340px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  text-align: left;
+}
+
+.diag-lock-progress-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-lock-remaining {
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-legend-lock {
+  color: var(--muted);
+}
+
+.calendar-day-cell.is-future {
+  opacity: 0.45;
+  background: var(--surface);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.cal-curriculum-badge.is-future {
+  background: transparent;
+  color: var(--muted);
+}
+
+.cal-badge-lock {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.day-grid-btn.is-future {
+  opacity: 0.45;
+  background: var(--surface);
+  border-style: dashed;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.day-grid-lock {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.nav-next-btn.is-locked {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 0.85;
+  cursor: default;
+}
+
+.future-day-lock-card {
+  gap: 10px;
+}
+
+.future-day-lock-title {
+  font-size: 0.96rem;
+  color: var(--text-strong);
+}

@@ -5,14 +5,22 @@ import {
   ArrowUpDown,
   CheckCircle2,
   LoaderCircle,
+  Lock,
   RefreshCw,
 } from "lucide-react";
 import { getDiagnosisStats } from "../api";
 import type { DiagnosisApiResponse, TopicDiagnosisItem } from "../types";
 
+const MIN_DIAGNOSIS_LEVEL = 3;
+
 type DiagnosisViewProps = {
   accessToken?: string;
   userKey?: string;
+  currentLevel: number | null;
+  currentPoints?: number;
+  currentTierLabel?: string;
+  lv3MinPoints?: number | null;
+  rankLoading?: boolean;
   onStartDailyQuiz: () => void;
 };
 
@@ -88,6 +96,11 @@ function classifyTopic(hitCount: number, totalCount: number): { rate: number; le
 export function DiagnosisView({
   accessToken,
   userKey,
+  currentLevel,
+  currentPoints = 0,
+  currentTierLabel,
+  lv3MinPoints = null,
+  rankLoading = false,
   onStartDailyQuiz,
 }: DiagnosisViewProps) {
   const [loading, setLoading] = useState(false);
@@ -98,7 +111,11 @@ export function DiagnosisView({
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sort, setSort] = useState<SortKey>("weak_first");
 
+  const isUnlocked = currentLevel !== null && currentLevel >= MIN_DIAGNOSIS_LEVEL;
+  const isLocked = currentLevel !== null && currentLevel < MIN_DIAGNOSIS_LEVEL;
+
   const loadDiagnosis = useCallback(async () => {
+    if (!isUnlocked) return;
     if (!accessToken && !userKey) {
       setError("로그인 또는 사용자 정보를 확인한 뒤 다시 시도해 주세요.");
       return;
@@ -135,11 +152,12 @@ export function DiagnosisView({
     } finally {
       setLoading(false);
     }
-  }, [accessToken, userKey]);
+  }, [accessToken, userKey, isUnlocked]);
 
   useEffect(() => {
+    if (!isUnlocked) return;
     void loadDiagnosis();
-  }, [loadDiagnosis]);
+  }, [isUnlocked, loadDiagnosis]);
 
   const evaluated = useMemo<EvaluatedTopic[]>(() => {
     return rawItems.map((item) => {
@@ -198,6 +216,14 @@ export function DiagnosisView({
     );
   }
 
+  const safePoints = Math.max(0, Math.floor(Number(currentPoints) || 0));
+  const remainingToLv3 = lv3MinPoints !== null && lv3MinPoints > 0
+    ? Math.max(0, lv3MinPoints - safePoints)
+    : null;
+  const lv3ProgressPct = lv3MinPoints !== null && lv3MinPoints > 0
+    ? Math.max(0, Math.min(100, Math.floor((safePoints / lv3MinPoints) * 100)))
+    : 0;
+
   return (
     <section className="diagnosis-page" aria-label="학습 진단">
       <div className="page-head-card diag-heading">
@@ -209,19 +235,59 @@ export function DiagnosisView({
             </p>
             <h2>권리별 학습 진단</h2>
           </div>
-          <button
-            type="button"
-            className="auth-button diag-refresh-btn"
-            onClick={() => void loadDiagnosis()}
-            disabled={loading}
-          >
-            <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
-            <span>{loading ? "조회 중" : "새로고침"}</span>
-          </button>
+          {isUnlocked && (
+            <button
+              type="button"
+              className="auth-button diag-refresh-btn"
+              onClick={() => void loadDiagnosis()}
+              disabled={loading}
+            >
+              <RefreshCw size={13} className={loading ? "spin" : ""} aria-hidden="true" />
+              <span>{loading ? "조회 중" : "새로고침"}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {loading && evaluated.length === 0 ? (
+      {!isUnlocked && (rankLoading || currentLevel === null) ? (
+        <section className="q-card loading-card">
+          <LoaderCircle className="spin" size={26} />
+          <p>레벨 정보를 확인하는 중...</p>
+        </section>
+      ) : isLocked ? (
+        <section className="q-card empty-card diag-state-card diag-lock-card">
+          <span className="diag-lock-icon-wrap" aria-hidden="true">
+            <Lock size={24} />
+          </span>
+          <strong className="diag-lock-title">레벨 {MIN_DIAGNOSIS_LEVEL} 이상에서 이용 가능합니다</strong>
+          <p className="empty-card-msg">
+            학습 진단은 풀이 기록이 충분히 쌓인 레벨 {MIN_DIAGNOSIS_LEVEL}부터 제공됩니다.
+          </p>
+          <div className="diag-lock-progress">
+            <div className="diag-lock-progress-labels">
+              <span>현재 {currentTierLabel || `Lv${currentLevel}`} · {safePoints.toLocaleString("ko-KR")}P</span>
+              {lv3MinPoints !== null && (
+                <span>목표 Lv{MIN_DIAGNOSIS_LEVEL} · {lv3MinPoints.toLocaleString("ko-KR")}P</span>
+              )}
+            </div>
+            {lv3MinPoints !== null && lv3MinPoints > 0 && (
+              <>
+                <div className="diag-progress-track" aria-hidden="true">
+                  <div className="diag-progress-fill is-average" style={{ width: `${Math.max(3, lv3ProgressPct)}%` }} />
+                </div>
+                <span className="diag-lock-remaining">
+                  {remainingToLv3 !== null && remainingToLv3 > 0
+                    ? `Lv${MIN_DIAGNOSIS_LEVEL}까지 ${remainingToLv3.toLocaleString("ko-KR")}P 남음 (${lv3ProgressPct}%)`
+                    : `잠금 해제 조건 달성 (${lv3ProgressPct}%)`}
+                </span>
+              </>
+            )}
+          </div>
+          <button type="button" className="btn-primary" onClick={onStartDailyQuiz}>
+            일일 문제 풀기
+          </button>
+        </section>
+      ) : loading && evaluated.length === 0 ? (
         <section className="q-card loading-card">
           <LoaderCircle className="spin" size={26} />
           <p>학습 진단 데이터를 불러오는 중...</p>

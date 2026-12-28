@@ -36,6 +36,7 @@ import { TierUpModal } from "./components/TierUpModal";
 import { PointGainToast } from "./components/PointGainToast";
 import { WrongNotesModal, type WrongNoteItem } from "./components/WrongNotesModal";
 import {
+  extractLevelNumber,
   normalizeRankTiers,
   resolveRankTierState,
   stripLevelPrefix,
@@ -54,7 +55,12 @@ import {
   updateStudyStartDate,
   type AdModeResponse,
 } from "./api";
-import { getKstDateString, setStoredStartDate } from "./utils/dateUtils";
+import {
+  getCurriculumDayFromDate,
+  getKstDateString,
+  getStoredStartDate,
+  setStoredStartDate,
+} from "./utils/dateUtils";
 import { supabase, useSupabaseAuth } from "./hooks/useSupabaseSession";
 import { useQuizQuestions } from "./hooks/useQuizQuestions";
 import { useLeaderboard } from "./hooks/useLeaderboard";
@@ -1258,6 +1264,7 @@ export default function App() {
     completedDayCount,
     studyStartDate: progressStudyStartDate,
     todayDayNumber: progressTodayDayNumber,
+    loading: dayProgressLoading,
     refreshProgress: refreshDayProgress,
   } = useDayProgress({
     session,
@@ -1279,6 +1286,31 @@ export default function App() {
       setTodayDayNumber(progressTodayDayNumber);
     }
   }, [progressTodayDayNumber]);
+
+  const effectiveStartDateForApp =
+    studyStartDate && /^\d{4}-\d{2}-\d{2}$/.test(studyStartDate)
+      ? studyStartDate
+      : getStoredStartDate(session?.user?.created_at, 1, activeUserKey || userKey);
+  const computedTodayDayNumber =
+    typeof todayDayNumber === "number" &&
+    Number.isFinite(todayDayNumber) &&
+    (!studyStartDate || studyStartDate === effectiveStartDateForApp)
+      ? todayDayNumber
+      : getCurriculumDayFromDate(effectiveStartDateForApp, kstTodayStr);
+  const maxEssentialDay = Math.max(1, Math.min(365, computedTodayDayNumber));
+  const hasKnownTodayLimit =
+    studyStartDate !== null ||
+    todayDayNumber !== null ||
+    !dayProgressLoading;
+
+  useEffect(() => {
+    if (!canAccessQuiz || category !== "essential" || !hasKnownTodayLimit) return;
+    if (day > maxEssentialDay) {
+      setDay(maxEssentialDay);
+      setWrongAddedDelta(0);
+      localStorage.setItem("auction_quiz_active_day_v1", String(maxEssentialDay));
+    }
+  }, [canAccessQuiz, category, day, maxEssentialDay, hasKnownTodayLimit]);
 
   // KST (Asia/Seoul) midnight rollover check on foreground resume & minute tick
   useEffect(() => {
@@ -1446,9 +1478,13 @@ export default function App() {
     },
   });
 
-  function changeDay(nextDay: number) {
+  function changeDay(nextDay: number, targetCategory: QuizCategory = category) {
     const normalized = Number.isFinite(nextDay) ? nextDay : 1;
-    const next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
+    let next = normalized < 1 ? 365 : normalized > 365 ? 1 : normalized;
+    if (targetCategory === "essential" && hasKnownTodayLimit && next > maxEssentialDay) {
+      next = maxEssentialDay;
+      setNotice(`일일 문제는 오늘(${maxEssentialDay}일차)까지만 풀 수 있습니다.`);
+    }
     setDay(next);
     setWrongAddedDelta(0);
     localStorage.setItem("auction_quiz_active_day_v1", String(next));
@@ -1670,7 +1706,7 @@ export default function App() {
       setCategory(intent.category);
       setWrongAddedDelta(0);
       if (typeof intent.day === "number") {
-        changeDay(intent.day);
+        changeDay(intent.day, intent.category);
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -1681,7 +1717,7 @@ export default function App() {
       setWrongAddedDelta(0);
     }
     if (typeof intent.day === "number") {
-      changeDay(intent.day);
+      changeDay(intent.day, intent.category ?? category);
     }
 
     try {
@@ -1761,9 +1797,19 @@ export default function App() {
     setPushBanner({ id: message.id, intent });
   });
 
+  const resolvedHeaderRank = resolveRankTierState(rankMe, rankRules);
+  const currentUserLevel = resolvedHeaderRank ? resolvedHeaderRank.levelNumber : null;
+  const diagnosisLocked = currentUserLevel !== null && currentUserLevel < 3;
+  const lv3MinPoints = (() => {
+    const tiers = normalizeRankTiers(rankRules);
+    const lv3Rule = tiers.find((tier, idx) => extractLevelNumber(tier.key, idx) === 3);
+    return lv3Rule && typeof lv3Rule.minPoints === "number" ? lv3Rule.minPoints : null;
+  })();
+
   return (
     <div className="app-shell">
       <AppHeader
+        diagnosisLocked={diagnosisLocked}
         view={view}
         category={category}
         difficulty={difficulty}
@@ -1958,6 +2004,11 @@ export default function App() {
           <DiagnosisView
             accessToken={session?.access_token}
             userKey={activeUserKey || userKey}
+            currentLevel={currentUserLevel}
+            currentPoints={rankMe?.totalPoints ?? 0}
+            currentTierLabel={resolvedHeaderRank?.tierLabel}
+            lv3MinPoints={lv3MinPoints}
+            rankLoading={canAccessQuiz && rankMe === null}
             onStartDailyQuiz={() => {
               setCategory("essential");
               setView("quiz");
