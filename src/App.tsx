@@ -279,7 +279,7 @@ export default function App() {
   const recentPushRef = useRef<Map<string, number>>(new Map());
   const [wrongNotes, setWrongNotes] = useState<WrongNoteItem[]>([]);
   const [wrongAddedDelta, setWrongAddedDelta] = useState(0);
-  const { session, authSyncing, authReady } = useSupabaseAuth();
+  const { session, authSyncing, authReady, authError } = useSupabaseAuth();
   const fcm = useAndroidFcm(session);
   const [anonymousUserKey] = useState(getAnonymousUserKey);
   const [savedGuestNickname, setSavedGuestNickname] = useState(getSavedGuestNickname);
@@ -1172,7 +1172,7 @@ export default function App() {
   questionsRef.current = questions;
 
   useAppVersionCheck({
-    disabled: view === "version",
+    disabled: view === "version" || authSyncing,
   });
 
   useWebAppReady({
@@ -1859,6 +1859,7 @@ export default function App() {
           onSync: () => void handleManualBankUpdate(),
         }}
         authSyncing={authSyncing}
+        oauthError={authError}
         loginOpenSignal={loginOpenSignal}
         requireAuth={requireAuth}
         requireNicknameEdit={needsOnboardingNickname}

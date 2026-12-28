@@ -13,9 +13,15 @@ export const supabase: SupabaseClient | null =
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
-export function useSupabaseAuth(): { session: Session | null; authSyncing: boolean; authReady: boolean } {
+export function useSupabaseAuth(): {
+  session: Session | null;
+  authSyncing: boolean;
+  authReady: boolean;
+  authError: string;
+} {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(() => !supabase);
+  const [authError, setAuthError] = useState("");
   const [authSyncing, setAuthSyncing] = useState(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
@@ -37,38 +43,86 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
       const authCode = searchParams.get("code");
       const hashAccessToken = hashParams.get("access_token");
       const hashRefreshToken = hashParams.get("refresh_token");
+      const urlError =
+        searchParams.get("error_description") ||
+        hashParams.get("error_description") ||
+        searchParams.get("error") ||
+        hashParams.get("error") ||
+        "";
 
       try {
-        if (authCode) {
-          await client.auth.exchangeCodeForSession(authCode);
-        } else if (hashAccessToken) {
-          await client.auth.setSession({
+        // Wait for Supabase's internal _initialize() (detectSessionInUrl) first
+        // so single-use PKCE codes or implicit hash tokens are not exchanged twice.
+        let { data } = await client.auth.getSession();
+
+        if (!data.session && authCode) {
+          const { data: exchanged, error: exchangeError } = await client.auth.exchangeCodeForSession(authCode);
+          if (exchangeError) {
+            if (!disposed && !urlError) {
+              setAuthError(exchangeError.message || "소셜 로그인 인증 코드 확인에 실패했습니다.");
+            }
+          } else if (exchanged.session) {
+            data = { session: exchanged.session };
+          }
+        } else if (!data.session && hashAccessToken) {
+          const { data: restored, error: setSessionError } = await client.auth.setSession({
             access_token: hashAccessToken,
             refresh_token: hashRefreshToken || "",
           });
+          if (setSessionError) {
+            if (!disposed && !urlError) {
+              setAuthError(setSessionError.message || "소셜 로그인 세션을 복원하지 못했습니다.");
+            }
+          } else if (restored.session) {
+            data = { session: restored.session };
+          }
         }
 
-        if (authCode || hashAccessToken) {
+        if (urlError && !data.session && !disposed) {
+          setAuthError(urlError);
+        }
+
+        if (authCode || hashAccessToken || urlError) {
           const cleanSearch = new URLSearchParams(window.location.search);
           cleanSearch.delete("code");
           cleanSearch.delete("error");
           cleanSearch.delete("error_code");
           cleanSearch.delete("error_description");
           const search = cleanSearch.toString();
-          const cleanHash = hashAccessToken ? "" : window.location.hash;
-          window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}${cleanHash}`);
+          const hasAuthHash = Boolean(
+            hashAccessToken || hashParams.get("error") || hashParams.get("error_description"),
+          );
+          const cleanHash = hasAuthHash ? "" : window.location.hash;
+          window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${search ? `?${search}` : ""}${cleanHash}`,
+          );
         }
 
-        const { data } = await client.auth.getSession();
+        if (!data.session) {
+          const refreshed = await client.auth.getSession();
+          data = refreshed.data;
+        }
+
         if (disposed) return;
-          if (data.session) {
+        if (data.session) {
           setSession(data.session);
+          setAuthError("");
           try {
             localStorage.removeItem("auction_quiz_auth_session_v1");
             sessionStorage.removeItem("auction_quiz_auth_session_v1");
           } catch {}
           setAuthReady(true);
           return;
+        }
+      } catch (caught) {
+        if (!disposed) {
+          setAuthError(
+            caught instanceof Error
+              ? caught.message
+              : urlError || "소셜 로그인 처리 중 오류가 발생했습니다.",
+          );
         }
       } finally {
         if (!disposed) setAuthSyncing(false);
@@ -104,6 +158,7 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
     const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       if (nextSession) {
+        setAuthError("");
         try {
           localStorage.removeItem("auction_quiz_auth_session_v1");
           sessionStorage.removeItem("auction_quiz_auth_session_v1");
@@ -117,5 +172,5 @@ export function useSupabaseAuth(): { session: Session | null; authSyncing: boole
     };
   }, []);
 
-  return { session, authSyncing, authReady };
+  return { session, authSyncing, authReady, authError };
 }

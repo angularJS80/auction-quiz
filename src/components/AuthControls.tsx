@@ -44,6 +44,9 @@ export function translateAuthError(message: string): string {
   if (lower.includes("invalid refresh token") || lower.includes("refresh token not found")) {
     return "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.";
   }
+  if (lower.includes("access_denied") || lower.includes("cancel") || lower.includes("denied")) {
+    return "소셜 로그인이 취소되었거나 권한 동의가 완료되지 않았습니다.";
+  }
   return message;
 }
 
@@ -52,6 +55,7 @@ type AuthModalMode = "login" | "signup" | "recovery";
 type AuthControlsProps = {
   session: Session | null;
   authSyncing?: boolean;
+  oauthError?: string;
   openSignal?: number;
   requireAuth?: boolean;
   requireNicknameEdit?: boolean;
@@ -62,6 +66,7 @@ type AuthControlsProps = {
 export function AuthControls({
   session,
   authSyncing,
+  oauthError = "",
   openSignal = 0,
   requireAuth = false,
   requireNicknameEdit = false,
@@ -104,6 +109,36 @@ export function AuthControls({
     window.addEventListener("pageshow", resetConnecting);
     return () => window.removeEventListener("pageshow", resetConnecting);
   }, []);
+
+  useEffect(() => {
+    if (!connectingProvider) return;
+    const startedAt = Date.now();
+    const safetyTimer = window.setTimeout(() => {
+      setConnectingProvider(null);
+      setBusy(false);
+      setMessage("소셜 로그인 화면 전환이 지연되고 있습니다. 다시 시도해 주세요.");
+    }, 12000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - startedAt < 1200) return;
+      setConnectingProvider(null);
+      setBusy(false);
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearTimeout(safetyTimer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [connectingProvider]);
+
+  useEffect(() => {
+    if (!oauthError) return;
+    setMessage(translateAuthError(oauthError));
+    setConnectingProvider(null);
+    setBusy(false);
+  }, [oauthError]);
 
   useEffect(() => {
     if (openSignal <= 0 || openSignal === lastHandledOpenSignalRef.current) return;
@@ -334,11 +369,19 @@ export function AuthControls({
     setMessage("");
     try {
       localStorage.setItem("auction_quiz_auth_remember_v1", String(rememberMe));
-      const { error } = await supabase.auth.signInWithOAuth({
+      const redirectTo = `${window.location.origin}${window.location.pathname}`;
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+        },
       });
       if (error) throw error;
+      if (!data?.url) {
+        throw new Error("소셜 로그인 인증 주소를 받지 못했습니다.");
+      }
+      window.location.assign(data.url);
     } catch (caught) {
       setMessage(translateAuthError(caught instanceof Error ? caught.message : "OAuth 로그인에 실패했습니다."));
       setConnectingProvider(null);

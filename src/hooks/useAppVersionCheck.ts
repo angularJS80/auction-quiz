@@ -53,7 +53,7 @@ function compareVersionStrings(a: string, b: string): number | null {
 function isOAuthCallbackUrl(): boolean {
   if (typeof window === "undefined") return false;
   const combined = `${window.location.search}${window.location.hash}`;
-  return /(?:^|[?&#])(code|access_token|refresh_token)=/.test(combined);
+  return /(?:^|[?&#])(code|access_token|refresh_token|error_code|error_description)=/.test(combined);
 }
 
 function readStoredSignature(): StoredVersionSignature | null {

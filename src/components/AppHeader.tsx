@@ -41,6 +41,7 @@ type AppHeaderProps = {
   fcm?: MenuFcmState;
   questionBank?: MenuQuestionBankState;
   authSyncing?: boolean;
+  oauthError?: string;
   loginOpenSignal?: number;
   requireAuth?: boolean;
   requireNicknameEdit?: boolean;
@@ -75,6 +76,7 @@ export function AppHeader({
   fcm,
   questionBank,
   authSyncing,
+  oauthError,
   loginOpenSignal,
   requireAuth,
   requireNicknameEdit,
@@ -192,6 +194,7 @@ export function AppHeader({
           <AuthControls
             session={session}
             authSyncing={authSyncing}
+            oauthError={oauthError}
             openSignal={loginOpenSignal}
             requireAuth={requireAuth}
             requireNicknameEdit={requireNicknameEdit}
