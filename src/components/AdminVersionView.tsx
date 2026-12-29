@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, History, LoaderCircle, RefreshCw, Smartphone
 import { apiRequest } from "../api";
 import { formatNativeAppVersion, type AndroidDeviceInfo } from "../hooks/useAndroidFcm";
 import { AdminVersionSection, type AppVersionItem } from "./admin/AdminVersionSection";
+import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
 
 type AdminVersionViewProps = {
   accessToken?: string;
@@ -141,6 +142,8 @@ export function AdminVersionView({
           </div>
         );
       })()}
+
+      {accessToken && <KakaoIntentTestCard isBridgeAvailable={isBridgeAvailable} />}
 
       <AdminVersionSection
         accessToken={accessToken}

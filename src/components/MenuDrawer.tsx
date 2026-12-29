@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Clock,
   Flame,
+  FlaskConical,
   Gauge,
   HeartHandshake,
   KeyRound,
@@ -43,6 +44,7 @@ import { openExternalUrl } from "../utils/externalLink";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 import { DeveloperInfoModal } from "./DeveloperInfoModal";
 import { WithdrawAccountModal } from "./WithdrawAccountModal";
+import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
 
 type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -214,6 +216,7 @@ export function MenuDrawer({
   const [globalAdBusy, setGlobalAdBusy] = useState(false);
   const [globalAdMessage, setGlobalAdMessage] = useState("");
   const [globalAdError, setGlobalAdError] = useState("");
+  const [intentTestOpen, setIntentTestOpen] = useState(false);
   const globalAdEnabled = adminAdMode ? Boolean(adminAdMode.globalEnabled ?? adminAdMode.enabled) : null;
 
   useBackAction(80, open, () => {
@@ -911,7 +914,22 @@ export function MenuDrawer({
                     {kvRefreshing ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
                     <span>{kvRefreshing ? "KV 캐시 적재 중..." : "KV 캐시 갱신"}</span>
                   </button>
+                  <button
+                    type="button"
+                    className={`drawer-admin-btn is-span-full${intentTestOpen ? " is-active" : ""}`}
+                    aria-expanded={intentTestOpen}
+                    onClick={() => setIntentTestOpen((current) => !current)}
+                  >
+                    <FlaskConical size={14} aria-hidden="true" />
+                    <span>카카오 intent:// 열기 테스트</span>
+                    <ChevronDown size={13} className="drawer-collapse-chevron" aria-hidden="true" />
+                  </button>
                 </div>
+                {intentTestOpen && (
+                  <div className="drawer-admin-intent-wrap">
+                    <KakaoIntentTestCard isBridgeAvailable={fcm?.isBridgeAvailable} compact />
+                  </div>
+                )}
                 {kvStatus && (
                   <p className="drawer-kv-meta">
                     {kvStatus.kvBound === false

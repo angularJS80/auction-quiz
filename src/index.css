@@ -7862,4 +7862,204 @@ html.android-wv {
   color: var(--on-primary);
 }
 
+.drawer-admin-intent-wrap {
+  margin-top: 8px;
+}
+
+.admin-intent-test-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.admin-intent-test-card.is-compact {
+  padding: 10px;
+  gap: 8px;
+  background: var(--surface-elevated);
+}
+
+.admin-intent-test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-intent-test-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+
+.admin-intent-test-title svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.admin-intent-test-desc {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.admin-intent-test-desc code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+}
+
+.admin-intent-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-intent-preset-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.admin-intent-test-card.is-compact .admin-intent-preset-btn {
+  background: var(--card);
+}
+
+.admin-intent-preset-btn.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.admin-intent-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-intent-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+}
+
+.admin-intent-test-card.is-compact .admin-intent-input {
+  background: var(--card);
+}
+
+.admin-intent-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+  flex-shrink: 0;
+}
+
+.admin-intent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-intent-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.admin-intent-test-card.is-compact .admin-intent-action-btn:not(.is-primary) {
+  background: var(--card);
+}
+
+.admin-intent-action-btn:hover {
+  border-color: var(--primary);
+}
+
+.admin-intent-action-btn.is-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.admin-intent-result {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: 0.73rem;
+  line-height: 1.4;
+}
+
+.admin-intent-result.is-ok {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.admin-intent-result.is-warn {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+}
+
+.admin-intent-result.is-err {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.admin-intent-result-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.7rem;
+}
+
+.admin-intent-result p {
+  margin: 0;
+}
+
+
 
