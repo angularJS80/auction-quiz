@@ -492,6 +492,8 @@ export function MenuDrawer({
                   <span className="drawer-collapse-right">
                     {!notifOpen && (
                       <span
+                        role={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? "button" : undefined}
+                        tabIndex={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? 0 : undefined}
                         className={`drawer-fcm-status${
                           fcm.masterEnabled
                             ? " is-ready"
@@ -499,6 +501,13 @@ export function MenuDrawer({
                               ? " is-pending"
                               : ""
                         }`}
+                        onClick={(event) => {
+                          if (fcm.isBridgeAvailable && fcm.canOpenAppSettings) {
+                            event.stopPropagation();
+                            fcm.openAppNotificationSettings();
+                          }
+                        }}
+                        title={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? "터치하여 기기 알림 설정 열기" : undefined}
                       >
                         {fcm.masterEnabled
                           ? "알림 켜짐"
