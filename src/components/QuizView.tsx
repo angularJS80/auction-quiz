@@ -26,7 +26,6 @@ import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { GlossaryLoupe } from "./GlossaryLoupe";
 import { DayPickerModal } from "./DayPickerModal";
 import { PracticeRoundModal } from "./PracticeRoundModal";
-import { QuizSpeechPlayer } from "./QuizSpeechPlayer";
 import {
   formatDateKorean,
   getCurriculumDayFromDate,
@@ -830,15 +829,6 @@ export function QuizView({
                 <span className="topic-badge" data-glossary-text="true">🏠 {question.topic}</span>
               </div>
             )}
-
-            <QuizSpeechPlayer
-              question={question}
-              questionNumber={safeIndex + 1}
-              onVoiceAnswer={(optionIndex) => {
-                setValidationMsg("");
-                onSelectOption(question, optionIndex);
-              }}
-            />
 
             <h2 ref={questionTextRef} className="q-text" data-glossary-text="true">{question.q}</h2>
 
