@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+// [임시 비활성화: 오답 지우기/비우기 재활성화 시 useEffect, useState, Trash2 주석 해제]
+// import { useEffect, useState } from "react";
+// import { Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { Trash2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 export type WrongNoteItem = {
@@ -15,22 +17,24 @@ export type WrongNoteItem = {
 
 type WrongNotesModalProps = {
   notes: WrongNoteItem[];
-  onDeleteNote: (index: number) => void;
+  onDeleteNote?: (index: number) => void;
   onDeleteSelected?: (indices: number[]) => void;
-  onClearAll: () => void;
+  onClearAll?: () => void;
   onClose: () => void;
 };
 
 export function WrongNotesModal({
   notes,
+  /* [임시 비활성화: 오답 지우기 / 오답 비우기 기능 - 나중에 재활성화 시 복원]
   onDeleteNote,
   onDeleteSelected,
   onClearAll,
+  */
   onClose,
 }: WrongNotesModalProps) {
+  /* [임시 비활성화: 오답 비우기 확인 및 선택 인덱스 상태 - 나중에 재활성화 시 복원]
   const [confirmClear, setConfirmClear] = useState(false);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
-  useBackAction(90, true, onClose);
 
   useEffect(() => {
     setSelectedIndices((current) => current.filter((idx) => idx >= 0 && idx < notes.length));
@@ -43,6 +47,9 @@ export function WrongNotesModal({
         : [...current, sourceIndex],
     );
   }
+  */
+
+  useBackAction(90, true, onClose);
 
   return createPortal(
     <div
@@ -61,6 +68,7 @@ export function WrongNotesModal({
             </span>
           </h2>
           <div className="wrong-notes-head-actions">
+            {/* [임시 비활성화] 선택 삭제 버튼 - 나중에 재활성화 시 복원
             {selectedIndices.length > 0 && onDeleteSelected && (
               <button
                 type="button"
@@ -74,6 +82,8 @@ export function WrongNotesModal({
                 선택 삭제 ({selectedIndices.length})
               </button>
             )}
+            */}
+            {/* [임시 비활성화] 오답 비우기 버튼 - 나중에 재활성화 시 복원
             {notes.length > 0 && (
               confirmClear ? (
                 <span className="inline-confirm">
@@ -96,6 +106,7 @@ export function WrongNotesModal({
                 </button>
               )
             )}
+            */}
             <button type="button" className="auth-button wrong-close-btn" onClick={onClose} aria-label="닫기">
               <X size={14} aria-hidden="true" />
               <span>닫기</span>
@@ -111,13 +122,14 @@ export function WrongNotesModal({
               .map((note, reverseIndex) => {
                 const sourceIndex = notes.length - 1 - reverseIndex;
                 const dayLabel = note.day === "관심" ? "관심" : `${note.day}일`;
-                const isChecked = selectedIndices.includes(sourceIndex);
+                // const isChecked = selectedIndices.includes(sourceIndex);
                 return (
                   <article
-                    className={`wrong-item${isChecked ? " is-selected" : ""}`}
+                    className="wrong-item"
                     key={`${note.questionId || note.no}-${note.day}-${sourceIndex}`}
                   >
                     <div className="wrong-item-top-row">
+                      {/* [임시 비활성화] 오답 선택 체크박스 - 나중에 재활성화 시 복원
                       {onDeleteSelected ? (
                         <label className="wrong-select-label">
                           <input
@@ -131,15 +143,20 @@ export function WrongNotesModal({
                       ) : (
                         <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
                       )}
+                      */}
+                      <span className="wrong-item-tag">[{dayLabel} · #{note.no}]</span>
+
+                      {/* [임시 비활성화] 개별 오답 지우기 버튼 - 나중에 재활성화 시 복원
                       <button
                         type="button"
                         className="wrong-delete-btn"
-                        onClick={() => onDeleteNote(sourceIndex)}
+                        onClick={() => onDeleteNote && onDeleteNote(sourceIndex)}
                         title="이 오답 삭제"
                         aria-label="이 오답 삭제"
                       >
                         <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
                       </button>
+                      */}
                     </div>
                     <p className="wrong-item-q">{note.q}</p>
                     {note.picked && note.picked.trim() !== note.ans.trim() && (
