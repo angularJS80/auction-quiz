@@ -454,6 +454,26 @@ export function useAndroidFcm(session: Session | null) {
   }, [clearMasterWait, completePendingMasterOn, syncFromBridge]);
 
   useEffect(() => {
+    function handleAppResume() {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        const next = syncFromBridge();
+        if (next.hasPermission && next.fcmToken && session?.access_token) {
+          void syncSettingsToServer(true, topicEnabledRef.current, next.fcmToken, true).catch(() => {});
+        }
+      }
+    }
+
+    if (typeof window !== "undefined" && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleAppResume);
+      window.addEventListener("focus", handleAppResume);
+      return () => {
+        document.removeEventListener("visibilitychange", handleAppResume);
+        window.removeEventListener("focus", handleAppResume);
+      };
+    }
+  }, [session?.access_token, syncFromBridge, syncSettingsToServer]);
+
+  useEffect(() => {
     void apiRequest<{ ok?: boolean; topics?: FcmTopicSpec[] }>("/api/fcm/topics?activeOnly=true")
       .then((data) => {
         if (!Array.isArray(data.topics) || !data.topics.length) return;
@@ -715,6 +735,7 @@ export function useAndroidFcm(session: Session | null) {
     topicError,
     toggleMaster,
     openAppNotificationSettings,
+    refreshPermission: syncFromBridge,
     toggleTopic: (topicSpec: FcmTopicSpec, nextChecked: boolean) => void toggleTopic(topicSpec, nextChecked),
   };
 }
