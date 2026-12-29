@@ -481,46 +481,41 @@ export function MenuDrawer({
 
             {fcm && (
               <section>
-                <button
-                  type="button"
-                  className={`drawer-collapse-trigger${notifOpen ? " is-open" : ""}`}
-                  aria-expanded={notifOpen}
-                  onClick={() => setNotifOpen((current) => !current)}
-                >
-                  <h3>알림 설정</h3>
-                  <span className="drawer-collapse-right">
+                <div className={`drawer-notif-head${notifOpen ? " is-open" : ""}`}>
+                  <div className="drawer-notif-head-left">
+                    <button
+                      type="button"
+                      className="drawer-notif-title-btn"
+                      aria-expanded={notifOpen}
+                      onClick={() => setNotifOpen((current) => !current)}
+                    >
+                      <h3>알림 설정</h3>
+                    </button>
+                    {fcm.isBridgeAvailable &&
+                      (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission)) && (
+                        <button
+                          type="button"
+                          className="drawer-notif-settings-btn"
+                          onClick={fcm.openAppNotificationSettings}
+                          title="안드로이드 기기 알림 설정 열기"
+                        >
+                          <Settings size={12} aria-hidden="true" />
+                          <span>기기 설정</span>
+                        </button>
+                      )}
+                  </div>
+                  <button
+                    type="button"
+                    className={`drawer-notif-toggle-btn${notifOpen ? " is-open" : ""}`}
+                    aria-expanded={notifOpen}
+                    aria-label={notifOpen ? "알림 설정 접기" : "알림 설정 펼치기"}
+                    onClick={() => setNotifOpen((current) => !current)}
+                  >
                     {!notifOpen && (
                       <span
-                        role={
-                          fcm.isBridgeAvailable &&
-                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
-                            ? "button"
-                            : undefined
-                        }
-                        tabIndex={
-                          fcm.isBridgeAvailable &&
-                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
-                            ? 0
-                            : undefined
-                        }
                         className={`drawer-fcm-status${
                           fcm.isBridgeAvailable && fcm.hasPermission ? " is-ready" : ""
                         }`}
-                        onClick={(event) => {
-                          if (
-                            fcm.isBridgeAvailable &&
-                            (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
-                          ) {
-                            event.stopPropagation();
-                            fcm.openAppNotificationSettings();
-                          }
-                        }}
-                        title={
-                          fcm.isBridgeAvailable &&
-                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
-                            ? "터치하여 기기 알림 설정 열기"
-                            : undefined
-                        }
                       >
                         {!fcm.isBridgeAvailable
                           ? "앱 전용"
@@ -530,8 +525,8 @@ export function MenuDrawer({
                       </span>
                     )}
                     <ChevronDown size={15} className="drawer-collapse-chevron" aria-hidden="true" />
-                  </span>
-                </button>
+                  </button>
+                </div>
 
                 {notifOpen && (
                   <div className="drawer-collapse-body">
@@ -567,7 +562,7 @@ export function MenuDrawer({
                                     : !fcm.hasFcmToken
                                       ? "기기 알림이 허용되어 있습니다. 푸시 토큰 확인 시 서버에 자동 동기화됩니다."
                                       : "기기 알림이 허용되어 있습니다. 로그인 시 서버와 자동 동기화됩니다."
-                                : "기기 알림이 꺼져 있습니다. 아래 버튼으로 안드로이드 기기 알림 설정을 열어 허용해 주세요."}
+                                : "기기 알림이 꺼져 있습니다. 상단 '기기 설정'에서 안드로이드 알림을 허용해 주세요."}
                           </span>
                         </div>
                         <div className="drawer-master-control">
@@ -608,20 +603,6 @@ export function MenuDrawer({
                           })}
                         </div>
                       )}
-
-                      {fcm.isBridgeAvailable &&
-                        (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission)) && (
-                          <div className="drawer-notif-actions">
-                            <button
-                              type="button"
-                              className="drawer-settings-link-btn"
-                              onClick={fcm.openAppNotificationSettings}
-                            >
-                              <Settings size={13} aria-hidden="true" />
-                              <span>기기 알림 설정 열기</span>
-                            </button>
-                          </div>
-                        )}
                     </div>
 
                     {fcm.topicError && <p className="drawer-fcm-feedback is-err">{fcm.topicError}</p>}
