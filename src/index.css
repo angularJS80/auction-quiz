@@ -8173,6 +8173,63 @@ html.android-wv {
   }
 }
 
+.quiz-speech-buttons-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quiz-speech-btn.is-mic {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.quiz-speech-btn.is-mic:hover {
+  border-color: var(--emerald);
+  background: var(--emerald);
+  color: #ffffff;
+}
+
+.quiz-speech-btn.is-listening {
+  border-color: var(--emerald);
+  background: var(--emerald);
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
+}
+
+.pulse-mic {
+  animation: micPulse 1s infinite ease-in-out;
+}
+
+@keyframes micPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.7;
+  }
+}
+
+.speech-status-badge.is-listening {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.speech-pulse-dot.is-mic-dot {
+  background: var(--emerald);
+}
+
+.quiz-speech-error {
+  margin-top: 4px;
+  font-size: 0.72rem;
+}
+
+
 
 
 

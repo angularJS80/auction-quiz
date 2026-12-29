@@ -831,7 +831,14 @@ export function QuizView({
               </div>
             )}
 
-            <QuizSpeechPlayer question={question} questionNumber={safeIndex + 1} />
+            <QuizSpeechPlayer
+              question={question}
+              questionNumber={safeIndex + 1}
+              onVoiceAnswer={(optionIndex) => {
+                setValidationMsg("");
+                onSelectOption(question, optionIndex);
+              }}
+            />
 
             <h2 ref={questionTextRef} className="q-text" data-glossary-text="true">{question.q}</h2>
 
