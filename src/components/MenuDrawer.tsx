@@ -26,7 +26,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { formatNativeAppVersion, type AndroidDeviceInfo } from "../hooks/useAndroidFcm";
+import { formatNativeAppVersion, type AndroidDeviceInfo, type FcmTopicSpec } from "../hooks/useAndroidFcm";
 import {
   formatKvSyncSummary,
   getAdminAdMode,
@@ -134,6 +134,9 @@ export type MenuFcmState = {
   hasPermission: boolean;
   masterEnabled: boolean;
   backendSynced?: boolean;
+  hasChannelStatus?: boolean;
+  topics?: FcmTopicSpec[];
+  topicEnabled?: Record<string, boolean>;
   topicMessage: string;
   topicError: string;
   openAppNotificationSettings: () => void;
@@ -581,6 +584,30 @@ export function MenuDrawer({
                           </span>
                         </div>
                       </div>
+
+                      {fcm.isBridgeAvailable && fcm.hasChannelStatus && fcm.topics && fcm.topics.length > 0 && (
+                        <div className="drawer-channel-list" aria-label="안드로이드 OS 알림 채널 상태">
+                          {fcm.topics.map((topic) => {
+                            const isEnabled = Boolean(
+                              fcm.hasPermission &&
+                                (typeof fcm.topicEnabled?.[topic.code] === "boolean"
+                                  ? fcm.topicEnabled[topic.code]
+                                  : topic.defaultEnabled !== false),
+                            );
+                            return (
+                              <div
+                                key={topic.code}
+                                className={`drawer-channel-item${isEnabled ? "" : " is-off"}`}
+                              >
+                                <span className="drawer-channel-label">{topic.label}</span>
+                                <span className={`drawer-fcm-status${isEnabled ? " is-ready" : ""}`}>
+                                  {isEnabled ? "켜짐" : "꺼짐"}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {fcm.isBridgeAvailable &&
                         (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission)) && (

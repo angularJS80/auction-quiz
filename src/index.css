@@ -4996,6 +4996,33 @@ html.android-wv {
   outline-offset: 2px;
 }
 
+.drawer-channel-list {
+  display: grid;
+  gap: 5px;
+  padding: 0 12px 10px;
+}
+
+.drawer-channel-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.drawer-channel-item.is-off {
+  opacity: 0.72;
+}
+
+.drawer-channel-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
 .drawer-notif-actions {
   display: flex;
   padding: 0 12px 11px;

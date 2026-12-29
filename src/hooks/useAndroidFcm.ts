@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest } from "../api";
 
+export type NotificationChannelStatus = {
+  fcmTopic: string;
+  channelId?: string;
+  name?: string;
+  enabled: boolean;
+  importance?: number;
+};
+
 export type AndroidDeviceInfo = {
   deviceId?: string;
   platform?: string;
@@ -14,6 +22,9 @@ export type AndroidDeviceInfo = {
   fcmToken?: string | null;
   fcmConfigured?: boolean;
   notificationPermission?: string | boolean | null;
+  notificationChannels?: NotificationChannelStatus[] | unknown;
+  isOnline?: boolean;
+  networkType?: string;
 };
 
 export type AuctionQuizNetworkStatus = {
@@ -138,6 +149,9 @@ function mergeDeviceInfo(
   if (!override) return merged;
   for (const [key, value] of Object.entries(override) as Array<[keyof AndroidDeviceInfo, unknown]>) {
     if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value) && value.length === 0 && Array.isArray((merged as Record<string, unknown>)[key]) && ((merged as Record<string, unknown>)[key] as unknown[]).length > 0) {
+      continue;
+    }
     (merged as Record<string, unknown>)[key] = value;
   }
   return merged;
@@ -155,6 +169,109 @@ function parsePermissionFlag(raw: unknown): boolean | null {
     }
   }
   return null;
+}
+
+function normalizeChannelKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function extractChannelEnabledValue(raw: unknown): boolean | null {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") return parsePermissionFlag(raw);
+  if (raw && typeof raw === "object") {
+    const record = raw as Record<string, unknown>;
+    const direct =
+      parsePermissionFlag(record.enabled) ??
+      parsePermissionFlag(record.allowed) ??
+      parsePermissionFlag(record.granted) ??
+      parsePermissionFlag(record.isEnabled);
+    if (direct !== null) return direct;
+    if (typeof record.blocked === "boolean") return !record.blocked;
+    if (typeof record.isBlocked === "boolean") return !record.isBlocked;
+    if (typeof record.importance === "number") return record.importance > 0;
+  }
+  return null;
+}
+
+function matchTopicCode(candidateRaw: string, topics: FcmTopicSpec[]): string | null {
+  const candidate = normalizeChannelKey(candidateRaw);
+  if (!candidate) return null;
+
+  for (const topic of topics) {
+    const codeKey = normalizeChannelKey(topic.code);
+    const fcmKey = normalizeChannelKey(topic.fcmTopic || "");
+    if (candidate === codeKey || (fcmKey && candidate === fcmKey)) {
+      return topic.code;
+    }
+  }
+
+  // Match compound channel IDs (e.g. "auction_quiz_today_question", "channel_comment") longest-key first.
+  const ordered = topics
+    .slice()
+    .sort((a, b) => Math.max(b.code.length, (b.fcmTopic || "").length) - Math.max(a.code.length, (a.fcmTopic || "").length));
+  for (const topic of ordered) {
+    const keys = [normalizeChannelKey(topic.code), normalizeChannelKey(topic.fcmTopic || "")].filter(Boolean);
+    for (const key of keys) {
+      if (
+        candidate.endsWith(`_${key}`) ||
+        candidate.startsWith(`${key}_`) ||
+        candidate.includes(`_${key}_`)
+      ) {
+        return topic.code;
+      }
+    }
+  }
+  return null;
+}
+
+function extractChannelPrefs(rawChannels: unknown, topics: FcmTopicSpec[]): Record<string, boolean> {
+  if (!rawChannels || typeof rawChannels !== "object") return {};
+  const result: Record<string, boolean> = {};
+
+  if (Array.isArray(rawChannels)) {
+    for (const item of rawChannels) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const enabled = extractChannelEnabledValue(record);
+      if (enabled === null) continue;
+      const candidateFields = [
+        record.code,
+        record.topic,
+        record.fcmTopic,
+        record.topicCode,
+        record.channelKey,
+        record.id,
+        record.channelId,
+      ];
+      for (const field of candidateFields) {
+        if (typeof field !== "string") continue;
+        const matched = matchTopicCode(field, topics);
+        if (matched) {
+          result[matched] = enabled;
+          break;
+        }
+      }
+    }
+    return result;
+  }
+
+  for (const [key, value] of Object.entries(rawChannels as Record<string, unknown>)) {
+    const enabled = extractChannelEnabledValue(value);
+    if (enabled === null) continue;
+    let matched = matchTopicCode(key, topics);
+    if (!matched && value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      for (const field of [record.code, record.topic, record.fcmTopic, record.topicCode, record.id, record.channelId]) {
+        if (typeof field !== "string") continue;
+        matched = matchTopicCode(field, topics);
+        if (matched) break;
+      }
+    }
+    if (matched) {
+      result[matched] = enabled;
+    }
+  }
+  return result;
 }
 
 function maskTokenPreview(token: string): string {
@@ -250,7 +367,7 @@ function readBridgeState() {
   if (bridgeDevice && Object.keys(merged).length > 0) {
     window.__AUCTION_QUIZ_DEVICE__ = {
       ...merged,
-      notificationPermission: hasPermission ? "granted" : merged.notificationPermission ?? "denied",
+      notificationPermission: hasPermission ? "granted" : "denied",
     };
   }
 
@@ -260,6 +377,7 @@ function readBridgeState() {
     tokenLen: token.length,
     fcmConfigured: merged.fcmConfigured ?? null,
     notificationPermission: merged.notificationPermission ?? null,
+    notificationChannels: merged.notificationChannels ?? null,
   });
   if (lastReadBridgeLogKey !== summaryLogKey) {
     lastReadBridgeLogKey = summaryLogKey;
@@ -277,6 +395,7 @@ function readBridgeState() {
         fcmTokenPreview: maskTokenPreview(token),
         fcmConfigured: merged.fcmConfigured ?? null,
         notificationPermission: merged.notificationPermission ?? null,
+        notificationChannels: merged.notificationChannels ?? null,
         deviceId: merged.deviceId ?? null,
         appVersion: merged.appVersion ?? null,
         deviceModel: merged.deviceModel ?? null,
@@ -296,6 +415,7 @@ function readBridgeState() {
 
 export function useAndroidFcm(session: Session | null) {
   const initial = readBridgeState();
+  const initialChannelPrefs = extractChannelPrefs(initial.deviceInfo.notificationChannels, DEFAULT_TOPICS);
   const [isBridgeAvailable, setIsBridgeAvailable] = useState(initial.isBridgeAvailable);
   const [canOpenAppSettings, setCanOpenAppSettings] = useState(initial.canOpenAppSettings);
   const [canRequestPermission, setCanRequestPermission] = useState(initial.canRequestPermission);
@@ -304,12 +424,18 @@ export function useAndroidFcm(session: Session | null) {
   const [hasPermission, setHasPermission] = useState(initial.hasPermission);
   const [backendSynced, setBackendSynced] = useState(false);
   const [topics, setTopics] = useState<FcmTopicSpec[]>(DEFAULT_TOPICS);
-  const [topicEnabled, setTopicEnabled] = useState<Record<string, boolean>>(() => readLocalTopicPrefs());
+  const [topicEnabled, setTopicEnabled] = useState<Record<string, boolean>>(() => ({
+    ...readLocalTopicPrefs(),
+    ...initialChannelPrefs,
+  }));
+  const [hasChannelStatus, setHasChannelStatus] = useState(Object.keys(initialChannelPrefs).length > 0);
   const [topicMessage, setTopicMessage] = useState("");
   const [topicError, setTopicError] = useState("");
 
   const syncedTokenKeyRef = useRef("");
   const syncedSettingsKeyRef = useRef("");
+  const lastSyncedBridgeTopicsKeyRef = useRef("");
+  const channelOverridesRef = useRef<Record<string, boolean>>(initialChannelPrefs);
   const openedSettingsRef = useRef(false);
   const resumeTimersRef = useRef<number[]>([]);
   const hasPermissionRef = useRef(initial.hasPermission);
@@ -336,14 +462,18 @@ export function useAndroidFcm(session: Session | null) {
     resumeTimersRef.current = [];
   }, []);
 
-  const buildEffectiveTopics = useCallback((granted: boolean) => {
-    const result: Record<string, boolean> = {};
-    for (const topic of topicsRef.current) {
-      const saved = topicEnabledRef.current[topic.code];
-      result[topic.code] = granted ? (typeof saved === "boolean" ? saved : topic.defaultEnabled !== false) : false;
-    }
-    return result;
-  }, []);
+  const buildEffectiveTopics = useCallback(
+    (granted: boolean, topicPrefsOverride?: Record<string, boolean>) => {
+      const prefs = topicPrefsOverride ?? topicEnabledRef.current;
+      const result: Record<string, boolean> = {};
+      for (const topic of topicsRef.current) {
+        const saved = prefs[topic.code];
+        result[topic.code] = granted ? (typeof saved === "boolean" ? saved : topic.defaultEnabled !== false) : false;
+      }
+      return result;
+    },
+    [],
+  );
 
   const registerTokenIfNeeded = useCallback(async (tokenOverride?: string, modelOverride?: string) => {
     const tokenToUse = tokenOverride ?? fcmTokenRef.current;
@@ -385,6 +515,7 @@ export function useAndroidFcm(session: Session | null) {
       tokenOverride?: string,
       modelOverride?: string,
       force = false,
+      topicPrefsOverride?: Record<string, boolean>,
     ) => {
       const tokenToUse = tokenOverride ?? fcmTokenRef.current;
       const accessToken = sessionTokenRef.current;
@@ -398,7 +529,7 @@ export function useAndroidFcm(session: Session | null) {
         return false;
       }
 
-      const nextTopics = buildEffectiveTopics(granted);
+      const nextTopics = buildEffectiveTopics(granted, topicPrefsOverride);
       const settingsKey = `${userId}:${tokenToUse}:${granted ? "1" : "0"}:${JSON.stringify(nextTopics)}`;
       if (!force && syncedSettingsKeyRef.current === settingsKey) {
         setBackendSynced(true);
@@ -429,7 +560,7 @@ export function useAndroidFcm(session: Session | null) {
         });
         syncedSettingsKeyRef.current = settingsKey;
         setBackendSynced(true);
-        fcmDebugLog("PUT /api/fcm/settings ok", { enabled: granted });
+        fcmDebugLog("PUT /api/fcm/settings ok", { enabled: granted, topics: nextTopics });
         return true;
       } catch (err) {
         setBackendSynced(false);
@@ -443,16 +574,20 @@ export function useAndroidFcm(session: Session | null) {
   );
 
   const syncTopicsOnBridge = useCallback(
-    (granted: boolean) => {
+    (granted: boolean, topicPrefsOverride?: Record<string, boolean>) => {
       const bridge = window.AuctionQuizApp;
       if (!bridge) return;
-      const effective = buildEffectiveTopics(granted);
+      const effective = buildEffectiveTopics(granted, topicPrefsOverride);
+      const nextKey = `${granted ? "1" : "0"}:${JSON.stringify(effective)}`;
+      if (lastSyncedBridgeTopicsKeyRef.current === nextKey) return;
+      lastSyncedBridgeTopicsKeyRef.current = nextKey;
+
       for (const topic of topicsRef.current) {
         const bridgeTopic = topic.fcmTopic || topic.code;
         try {
           if (granted && effective[topic.code]) {
             bridge.subscribeTopic?.(bridgeTopic);
-          } else if (!granted) {
+          } else {
             bridge.unsubscribeTopic?.(bridgeTopic);
           }
         } catch {
@@ -475,6 +610,29 @@ export function useAndroidFcm(session: Session | null) {
         fcmTokenRef.current = next.fcmToken;
       }
 
+      const channelPrefs = extractChannelPrefs(next.deviceInfo.notificationChannels, topicsRef.current);
+      const hasChannels = Object.keys(channelPrefs).length > 0;
+      channelOverridesRef.current = channelPrefs;
+      setHasChannelStatus(hasChannels);
+
+      let mergedTopicPrefs = topicEnabledRef.current;
+      let channelsChanged = false;
+      if (hasChannels) {
+        const updatedPrefs = { ...topicEnabledRef.current };
+        for (const [code, enabled] of Object.entries(channelPrefs)) {
+          if (updatedPrefs[code] !== enabled) {
+            channelsChanged = true;
+          }
+          updatedPrefs[code] = enabled;
+        }
+        mergedTopicPrefs = updatedPrefs;
+        if (channelsChanged) {
+          topicEnabledRef.current = updatedPrefs;
+          setTopicEnabled(updatedPrefs);
+          saveLocalTopicPrefs(updatedPrefs);
+        }
+      }
+
       setIsBridgeAvailable(next.isBridgeAvailable);
       setCanOpenAppSettings(next.canOpenAppSettings);
       setCanRequestPermission(next.canRequestPermission);
@@ -492,6 +650,8 @@ export function useAndroidFcm(session: Session | null) {
         openedSettings: openedSettingsRef.current,
         hasToken: Boolean(next.fcmToken),
         fcmConfigured: next.deviceInfo.fcmConfigured ?? null,
+        channelPrefs: hasChannels ? channelPrefs : null,
+        channelsChanged,
         justGranted,
         justRevoked,
       });
@@ -502,41 +662,45 @@ export function useAndroidFcm(session: Session | null) {
           clearResumeTimers();
         }
         if (next.fcmToken) {
-          syncTopicsOnBridge(true);
+          syncTopicsOnBridge(true, mergedTopicPrefs);
           setTopicError("");
           void syncSettingsToServer(
             true,
             next.fcmToken,
             next.deviceInfo.deviceModel,
             false,
+            mergedTopicPrefs,
           ).then((synced) => {
-            if (justGranted && synced) {
+            if ((justGranted || channelsChanged) && synced) {
               setTopicMessage("안드로이드 OS 알림 설정이 서버와 동기화되었습니다.");
             }
           });
         } else {
           setBackendSynced(false);
           setTopicError("");
-          if (justGranted) {
+          if (justGranted || channelsChanged) {
             setTopicMessage(
               next.deviceInfo.fcmConfigured === false
-                ? "안드로이드 OS 알림이 허용되어 있습니다. (앱 FCM 미설정 상태)"
+                ? "안드로이드 OS 알림 설정이 반영되었습니다. (앱 FCM 미설정 상태)"
                 : "안드로이드 OS 알림이 허용되어 있습니다. 푸시 토큰 확인 시 서버에 동기화됩니다.",
             );
           }
         }
       } else {
-        if (justRevoked) {
-          openedSettingsRef.current = false;
-          clearResumeTimers();
-          syncTopicsOnBridge(false);
+        if (justRevoked || channelsChanged) {
+          if (justRevoked) {
+            openedSettingsRef.current = false;
+            clearResumeTimers();
+          }
+          syncTopicsOnBridge(false, mergedTopicPrefs);
         }
-        if (next.fcmToken && justRevoked) {
+        if (next.fcmToken && (justRevoked || channelsChanged)) {
           void syncSettingsToServer(
             false,
             next.fcmToken,
             next.deviceInfo.deviceModel,
             false,
+            mergedTopicPrefs,
           );
         } else if (!next.fcmToken) {
           setBackendSynced(false);
@@ -567,34 +731,51 @@ export function useAndroidFcm(session: Session | null) {
     }
 
     function handleFcmToken(event: Event) {
-      const detail = (event as CustomEvent<{ fcmToken?: string; device?: AndroidDeviceInfo }>).detail;
+      const detail = (event as CustomEvent<{
+        fcmToken?: string;
+        notificationChannels?: unknown;
+        device?: AndroidDeviceInfo;
+      }>).detail;
       fcmDebugLog("event:auction-quiz-fcm-token", {
         fcmTokenPreview: maskTokenPreview(normalizeToken(detail?.fcmToken)),
         device: detail?.device ?? null,
       });
       const incomingDevice = parseDeviceInfo(detail?.device);
       const nextToken = normalizeToken(detail?.fcmToken ?? incomingDevice?.fcmToken);
-      if (incomingDevice || nextToken) {
+      const nextChannels = detail?.notificationChannels ?? incomingDevice?.notificationChannels;
+      if (incomingDevice || nextToken || nextChannels !== undefined) {
         window.__AUCTION_QUIZ_DEVICE__ = {
           ...(window.__AUCTION_QUIZ_DEVICE__ ?? {}),
           ...(incomingDevice ?? {}),
           ...(nextToken ? { fcmToken: nextToken } : {}),
+          ...(nextChannels !== undefined ? { notificationChannels: nextChannels } : {}),
         };
       }
       syncFromBridge();
     }
 
     function handlePermissionChanged(event: Event) {
-      const detail = (event as CustomEvent<{ granted?: boolean; device?: AndroidDeviceInfo }>).detail;
+      const detail = (event as CustomEvent<{
+        granted?: boolean;
+        notificationPermission?: string | boolean;
+        notificationChannels?: unknown;
+        device?: AndroidDeviceInfo;
+      }>).detail;
       fcmDebugLog("event:auction-quiz-permission-changed", { detail });
       const incomingDevice = parseDeviceInfo(detail?.device);
-      if (incomingDevice || typeof detail?.granted === "boolean") {
+      const grantedFlag =
+        typeof detail?.granted === "boolean"
+          ? detail.granted
+          : parsePermissionFlag(detail?.notificationPermission);
+      const nextChannels = detail?.notificationChannels ?? incomingDevice?.notificationChannels;
+      if (incomingDevice || grantedFlag !== null || nextChannels !== undefined) {
         window.__AUCTION_QUIZ_DEVICE__ = {
           ...(window.__AUCTION_QUIZ_DEVICE__ ?? {}),
           ...(incomingDevice ?? {}),
-          ...(typeof detail?.granted === "boolean"
-            ? { notificationPermission: detail.granted ? "granted" : "denied" }
+          ...(grantedFlag !== null
+            ? { notificationPermission: grantedFlag ? "granted" : "denied" }
             : {}),
+          ...(nextChannels !== undefined ? { notificationChannels: nextChannels } : {}),
         };
       }
       syncFromBridge();
@@ -605,15 +786,23 @@ export function useAndroidFcm(session: Session | null) {
         action?: string;
         topic?: string;
         success?: boolean;
+        error?: string | null;
       }>).detail;
+      if (detail?.success === false) {
+        fcmDebugWarn("event:auction-quiz-topic-changed failed", { detail });
+        return;
+      }
       fcmDebugLog("event:auction-quiz-topic-changed", { detail });
-      if (!detail?.topic || detail.success === false) return;
+      if (!detail?.topic) return;
       if (detail.action === "subscribe" || detail.action === "unsubscribe") {
         const nextChecked = detail.action === "subscribe";
         const matched = topicsRef.current.find(
           (item) => item.fcmTopic === detail.topic || item.code === detail.topic,
         );
         const key = matched?.code ?? detail.topic;
+        if (typeof channelOverridesRef.current[key] === "boolean") {
+          return;
+        }
         setTopicEnabled((prev) => {
           const next = { ...prev, [key]: nextChecked };
           saveLocalTopicPrefs(next);
@@ -683,12 +872,14 @@ export function useAndroidFcm(session: Session | null) {
               .replace(/\s*\(FCM[^)]*\)\s*/gi, "")
               .trim(),
           }));
+        topicsRef.current = sorted;
         setTopics(sorted);
+        syncFromBridge();
       })
       .catch(() => {
         // Keep default topic definitions if offline.
       });
-  }, []);
+  }, [syncFromBridge]);
 
   useEffect(() => {
     if (!session?.access_token) {
@@ -714,7 +905,9 @@ export function useAndroidFcm(session: Session | null) {
           setTopicEnabled((prev) => {
             const next = { ...prev };
             for (const [key, value] of Object.entries(data.topics ?? {})) {
-              if (typeof value === "boolean") next[key] = value;
+              if (typeof value === "boolean" && typeof channelOverridesRef.current[key] !== "boolean") {
+                next[key] = value;
+              }
             }
             saveLocalTopicPrefs(next);
             return next;
@@ -768,6 +961,7 @@ export function useAndroidFcm(session: Session | null) {
     hasPermission,
     masterEnabled,
     backendSynced,
+    hasChannelStatus,
     topics,
     topicEnabled,
     topicMessage,
