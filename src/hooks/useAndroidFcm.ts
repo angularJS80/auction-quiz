@@ -298,8 +298,17 @@ export function useAndroidFcm(session: Session | null) {
     setDeviceInfo(next.deviceInfo);
     setFcmToken(next.fcmToken);
     setHasPermission(next.hasPermission);
+    if (next.hasPermission && next.fcmToken) {
+      if (readLocalMasterPref() === null || readLocalMasterPref() === true) {
+        setMasterPref(true);
+        saveLocalMasterPref(true);
+        if (session?.access_token) {
+          void syncSettingsToServer(true, topicEnabledRef.current, next.fcmToken, true).catch(() => {});
+        }
+      }
+    }
     return next;
-  }, []);
+  }, [session?.access_token, syncSettingsToServer]);
 
   const completePendingMasterOn = useCallback(
     (nextToken: string, nextGranted: boolean) => {

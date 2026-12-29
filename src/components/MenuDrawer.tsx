@@ -573,6 +573,22 @@ export function MenuDrawer({
                         </button>
                       )}
 
+                      {fcm.isBridgeAvailable && (
+                        <button
+                          type="button"
+                          className="drawer-settings-link-btn is-sync"
+                          onClick={() => {
+                            const updated = (fcm as unknown as { refreshPermission?: () => { hasPermission?: boolean } }).refreshPermission?.();
+                            if (updated?.hasPermission) {
+                              fcm.toggleMaster(true);
+                            }
+                          }}
+                        >
+                          <RefreshCw size={13} aria-hidden="true" />
+                          <span>알림 설정 동기화 새로고침</span>
+                        </button>
+                      )}
+
                       <div className="drawer-subtopics" role="group" aria-label="세부 알림 항목">
                         {fcm.topics.map((topic) => {
                           const isBusy = fcm.busyTopicCode === topic.code;
