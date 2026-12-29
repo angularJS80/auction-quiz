@@ -176,6 +176,30 @@ function parsePermissionFlag(raw: unknown): boolean | null {
   return null;
 }
 
+function maskTokenPreview(token: string): string {
+  if (!token) return "";
+  if (token.length <= 16) return `${token} (len=${token.length})`;
+  return `${token.slice(0, 8)}...${token.slice(-6)} (len=${token.length})`;
+}
+
+function fcmDebugLog(stage: string, payload?: unknown) {
+  try {
+    const serialized = payload === undefined ? "" : ` ${JSON.stringify(payload)}`;
+    console.info(`[AuctionQuizFcm] ${stage}${serialized}`);
+  } catch {
+    console.info(`[AuctionQuizFcm] ${stage}`);
+  }
+}
+
+function fcmDebugWarn(stage: string, payload?: unknown) {
+  try {
+    const serialized = payload === undefined ? "" : ` ${JSON.stringify(payload)}`;
+    console.warn(`[AuctionQuizFcm] ${stage}${serialized}`);
+  } catch {
+    console.warn(`[AuctionQuizFcm] ${stage}`);
+  }
+}
+
 export function formatNativeAppVersion(info?: AndroidDeviceInfo | null): string {
   const version = info?.appVersion ? String(info.appVersion).trim() : "";
   const code =
@@ -191,10 +215,13 @@ export function formatNativeAppVersion(info?: AndroidDeviceInfo | null): string 
 function readBridgeState() {
   const bridge = window.AuctionQuizApp;
   const globalDevice = parseDeviceInfo(window.__AUCTION_QUIZ_DEVICE__);
+  let rawBridgeDevice: unknown = null;
   let bridgeDevice: AndroidDeviceInfo | null = null;
   try {
-    bridgeDevice = parseDeviceInfo(bridge?.getDeviceInfo?.());
-  } catch {
+    rawBridgeDevice = bridge?.getDeviceInfo?.() ?? null;
+    bridgeDevice = parseDeviceInfo(rawBridgeDevice);
+  } catch (err) {
+    fcmDebugWarn("bridge.getDeviceInfo error", { message: err instanceof Error ? err.message : String(err) });
     bridgeDevice = null;
   }
 
@@ -209,10 +236,12 @@ function readBridgeState() {
     }
   }
 
+  let bridgeTokenRaw: unknown = null;
   let token = normalizeToken(merged.fcmToken);
   if (!token && bridge?.getFcmToken) {
     try {
-      token = normalizeToken(bridge.getFcmToken());
+      bridgeTokenRaw = bridge.getFcmToken();
+      token = normalizeToken(bridgeTokenRaw);
     } catch {
       token = "";
     }
@@ -225,9 +254,11 @@ function readBridgeState() {
     parsePermissionFlag(rawRecord.granted) ??
     parsePermissionFlag(rawRecord.hasNotificationPermission) ??
     false;
+  let bridgeHasPermissionRaw: unknown = undefined;
   if (bridge?.hasNotificationPermission) {
     try {
-      hasPermission = Boolean(bridge.hasNotificationPermission());
+      bridgeHasPermissionRaw = bridge.hasNotificationPermission();
+      hasPermission = Boolean(bridgeHasPermissionRaw);
     } catch {
       // Keep fallback value.
     }
@@ -239,6 +270,24 @@ function readBridgeState() {
       notificationPermission: hasPermission ? "granted" : merged.notificationPermission ?? "denied",
     };
   }
+
+  fcmDebugLog("readBridgeState", {
+    hasBridge: Boolean(bridge),
+    hasGlobalDevice: Boolean(globalDevice),
+    rawBridgeDevice,
+    bridgeHasPermissionRaw,
+    bridgeTokenPreview: maskTokenPreview(normalizeToken(bridgeTokenRaw)),
+    resolved: {
+      isBridgeAvailable: Boolean(bridge || globalDevice),
+      canOpenAppSettings: Boolean(bridge?.openNotificationSettings),
+      hasPermission,
+      fcmTokenPreview: maskTokenPreview(token),
+      notificationPermission: merged.notificationPermission ?? null,
+      deviceId: merged.deviceId ?? null,
+      appVersion: merged.appVersion ?? null,
+      deviceModel: merged.deviceModel ?? null,
+    },
+  });
 
   return {
     isBridgeAvailable: Boolean(bridge || globalDevice),
@@ -323,6 +372,10 @@ export function useAndroidFcm(session: Session | null) {
     if (syncedTokenKeyRef.current === syncKey) return;
     syncedTokenKeyRef.current = syncKey;
     try {
+      fcmDebugLog("POST /api/fcm/tokens start", {
+        tokenPreview: maskTokenPreview(tokenToUse),
+        deviceLabel: modelOverride || deviceModelRef.current || "Android WebView",
+      });
       await apiRequest<{ ok?: boolean }>("/api/fcm/tokens", {
         method: "POST",
         headers: {
@@ -335,8 +388,12 @@ export function useAndroidFcm(session: Session | null) {
           deviceLabel: modelOverride || deviceModelRef.current || "Android WebView",
         }),
       });
-    } catch {
+      fcmDebugLog("POST /api/fcm/tokens ok");
+    } catch (err) {
       syncedTokenKeyRef.current = "";
+      fcmDebugWarn("POST /api/fcm/tokens failed", {
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
   }, []);
 
@@ -350,23 +407,43 @@ export function useAndroidFcm(session: Session | null) {
     ) => {
       const tokenToUse = tokenOverride ?? fcmTokenRef.current;
       const accessToken = sessionTokenRef.current;
-      if (!accessToken || !tokenToUse) return;
+      if (!accessToken || !tokenToUse) {
+        fcmDebugWarn("PUT /api/fcm/settings skipped", {
+          hasAccessToken: Boolean(accessToken),
+          hasToken: Boolean(tokenToUse),
+          nextMaster,
+        });
+        return;
+      }
       await registerTokenIfNeeded(tokenToUse, modelOverride);
-      await apiRequest<{ ok?: boolean }>("/api/fcm/settings", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          fcmToken: tokenToUse,
-          platform: "android",
-          deviceLabel: modelOverride || deviceModelRef.current || "Android WebView",
-          enabled: nextMaster,
-          permissionStatus: (permissionOverride ?? hasPermissionRef.current) ? "granted" : "default",
-          topics: nextTopics,
-        }),
+      const payload = {
+        fcmToken: tokenToUse,
+        platform: "android",
+        deviceLabel: modelOverride || deviceModelRef.current || "Android WebView",
+        enabled: nextMaster,
+        permissionStatus: (permissionOverride ?? hasPermissionRef.current) ? "granted" : "default",
+        topics: nextTopics,
+      };
+      fcmDebugLog("PUT /api/fcm/settings start", {
+        ...payload,
+        fcmToken: maskTokenPreview(tokenToUse),
       });
+      try {
+        await apiRequest<{ ok?: boolean }>("/api/fcm/settings", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        fcmDebugLog("PUT /api/fcm/settings ok", { enabled: nextMaster });
+      } catch (err) {
+        fcmDebugWarn("PUT /api/fcm/settings failed", {
+          message: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
     },
     [registerTokenIfNeeded],
   );
@@ -406,6 +483,18 @@ export function useAndroidFcm(session: Session | null) {
       const justGranted =
         next.hasPermission && (!prevGranted || openedSettingsRef.current || Boolean(options?.fromManual));
       const justRevoked = !next.hasPermission && prevGranted;
+
+      fcmDebugLog("syncFromBridge", {
+        options: options ?? {},
+        prevGranted,
+        nowGranted: next.hasPermission,
+        openedSettings: openedSettingsRef.current,
+        localMasterPref: readLocalMasterPref(),
+        masterPrefRef: masterPrefRef.current,
+        hasToken: Boolean(next.fcmToken),
+        justGranted,
+        justRevoked,
+      });
 
       if (justGranted) {
         if (next.fcmToken) {
@@ -506,6 +595,7 @@ export function useAndroidFcm(session: Session | null) {
 
     function handleDeviceReady(event: Event) {
       const detail = (event as CustomEvent<unknown>).detail;
+      fcmDebugLog("event:auction-quiz-device-ready", { detail });
       const directDetail = parseDeviceInfo(detail);
       const nestedDevice = parseDeviceInfo((detail as { device?: unknown } | undefined)?.device);
       const incoming = mergeDeviceInfo(directDetail, nestedDevice);
@@ -523,6 +613,10 @@ export function useAndroidFcm(session: Session | null) {
 
     function handleFcmToken(event: Event) {
       const detail = (event as CustomEvent<{ fcmToken?: string; device?: AndroidDeviceInfo }>).detail;
+      fcmDebugLog("event:auction-quiz-fcm-token", {
+        fcmTokenPreview: maskTokenPreview(normalizeToken(detail?.fcmToken)),
+        device: detail?.device ?? null,
+      });
       const incomingDevice = parseDeviceInfo(detail?.device);
       const nextToken = normalizeToken(detail?.fcmToken ?? incomingDevice?.fcmToken);
       if (incomingDevice || nextToken) {
@@ -544,6 +638,7 @@ export function useAndroidFcm(session: Session | null) {
 
     function handlePermissionChanged(event: Event) {
       const detail = (event as CustomEvent<{ granted?: boolean; device?: AndroidDeviceInfo }>).detail;
+      fcmDebugLog("event:auction-quiz-permission-changed", { detail });
       const incomingDevice = parseDeviceInfo(detail?.device);
       if (incomingDevice || typeof detail?.granted === "boolean") {
         window.__AUCTION_QUIZ_DEVICE__ = {
@@ -581,6 +676,7 @@ export function useAndroidFcm(session: Session | null) {
         success?: boolean;
         error?: string;
       }>).detail;
+      fcmDebugLog("event:auction-quiz-topic-changed", { detail });
       if (!detail?.topic) return;
 
       const pending = pendingTopicRef.current;
@@ -622,14 +718,20 @@ export function useAndroidFcm(session: Session | null) {
   }, [clearMasterWait, completePendingMasterOn, syncFromBridge]);
 
   useEffect(() => {
-    function handleAppResume() {
+    function handleAppResume(event: Event) {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      fcmDebugLog("handleAppResume", {
+        eventType: event.type,
+        visibilityState: typeof document !== "undefined" ? document.visibilityState : "unknown",
+        openedSettings: openedSettingsRef.current,
+      });
       const next = syncFromBridge({ fromResume: true });
       if (openedSettingsRef.current || (!next.hasPermission || !next.fcmToken)) {
         clearResumeTimers();
         for (const delay of [350, 1200]) {
           const timerId = window.setTimeout(() => {
             if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+            fcmDebugLog("handleAppResume:delayedPoll", { delayMs: delay });
             syncFromBridge({ fromResume: true });
           }, delay);
           resumeTimersRef.current.push(timerId);
@@ -680,6 +782,12 @@ export function useAndroidFcm(session: Session | null) {
       headers: { Authorization: `Bearer ${session.access_token}` },
     })
       .then((data) => {
+        fcmDebugLog("GET /api/fcm/settings ok", {
+          enabled: data.enabled,
+          topics: data.topics,
+          skippedMasterOverwrite:
+            userSyncedInSessionRef.current || openedSettingsRef.current || pendingMasterOnRef.current,
+        });
         if (
           typeof data.enabled === "boolean" &&
           !userSyncedInSessionRef.current &&
@@ -701,8 +809,10 @@ export function useAndroidFcm(session: Session | null) {
           });
         }
       })
-      .catch(() => {
-        // Keep local preferences if settings fetch fails.
+      .catch((err) => {
+        fcmDebugWarn("GET /api/fcm/settings failed", {
+          message: err instanceof Error ? err.message : String(err),
+        });
       });
   }, [session?.access_token]);
 
@@ -818,6 +928,7 @@ export function useAndroidFcm(session: Session | null) {
   function openAppNotificationSettings() {
     setTopicError("");
     const bridge = window.AuctionQuizApp;
+    fcmDebugLog("openAppNotificationSettings", { hasMethod: Boolean(bridge?.openNotificationSettings) });
     if (!bridge?.openNotificationSettings) return;
     openedSettingsRef.current = true;
     try {
