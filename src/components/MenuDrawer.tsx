@@ -149,6 +149,10 @@ export type MenuFcmState = {
   topicError: string;
   toggleMaster: (nextChecked: boolean) => void;
   openAppNotificationSettings: () => void;
+  refreshPermission?: (options?: { fromResume?: boolean; fromManual?: boolean }) => {
+    hasPermission?: boolean;
+    fcmToken?: string;
+  };
   toggleTopic: (topicSpec: FcmTopicSpec, nextChecked: boolean) => void;
 };
 
@@ -230,6 +234,11 @@ export function MenuDrawer({
     setTheme(initial);
     document.documentElement.setAttribute("data-theme", initial);
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    fcm?.refreshPermission?.({ fromResume: true });
+  }, [open]);
 
   useEffect(() => {
     if (!open || !isAdmin || !session?.access_token) return;
@@ -578,8 +587,8 @@ export function MenuDrawer({
                           type="button"
                           className="drawer-settings-link-btn is-sync"
                           onClick={() => {
-                            const updated = (fcm as unknown as { refreshPermission?: () => { hasPermission?: boolean } }).refreshPermission?.();
-                            if (updated?.hasPermission) {
+                            const updated = fcm.refreshPermission?.({ fromManual: true });
+                            if (updated?.hasPermission && !updated?.fcmToken) {
                               fcm.toggleMaster(true);
                             }
                           }}
