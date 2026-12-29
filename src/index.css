@@ -5184,6 +5184,10 @@ html.android-wv {
   gap: 10px;
 }
 
+.rank-page.has-bottom-banner {
+  padding-bottom: 60px;
+}
+
 .rank-heading-row {
   display: flex;
   align-items: center;
@@ -7339,6 +7343,10 @@ html.android-wv {
 .diagnosis-page {
   display: grid;
   gap: 12px;
+}
+
+.diagnosis-page.has-top-banner {
+  padding-top: 60px;
 }
 
 .diag-heading-row {

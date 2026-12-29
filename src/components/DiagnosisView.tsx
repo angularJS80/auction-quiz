@@ -21,6 +21,7 @@ type DiagnosisViewProps = {
   currentTierLabel?: string;
   lv3MinPoints?: number | null;
   rankLoading?: boolean;
+  hasTopBannerSpacer?: boolean;
   onStartDailyQuiz: () => void;
 };
 
@@ -101,6 +102,7 @@ export function DiagnosisView({
   currentTierLabel,
   lv3MinPoints = null,
   rankLoading = false,
+  hasTopBannerSpacer = false,
   onStartDailyQuiz,
 }: DiagnosisViewProps) {
   const [loading, setLoading] = useState(false);
@@ -225,7 +227,10 @@ export function DiagnosisView({
     : 0;
 
   return (
-    <section className="diagnosis-page" aria-label="학습 진단">
+    <section
+      className={`diagnosis-page${hasTopBannerSpacer ? " has-top-banner" : ""}`}
+      aria-label="학습 진단"
+    >
       <div className="page-head-card diag-heading">
         <div className="diag-heading-row">
           <div>

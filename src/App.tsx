@@ -861,10 +861,37 @@ export default function App() {
   useEffect(() => {
     const prevView = prevViewRef.current;
     prevViewRef.current = view;
-    if (view === "quiz" && (prevView === "automation" || prevView === "rank")) {
+    if (
+      (view === "quiz" || view === "diagnosis" || view === "rank") &&
+      (prevView === "automation" || prevView === "rank")
+    ) {
       setAdModeRefreshKey((current) => current + 1);
     }
   }, [view]);
+
+  const activeBannerConfig =
+    canAccessQuiz && ads.isTypeAllowed("banner")
+      ? view === "diagnosis"
+        ? { placement: "diagnosis_top", position: "top" as const }
+        : view === "rank"
+          ? { placement: "rank_bottom", position: "bottom" as const }
+          : null
+      : null;
+  const activeBannerPlacement = activeBannerConfig?.placement ?? "";
+  const activeBannerPosition = activeBannerConfig?.position ?? "top";
+  const showBanner = ads.showBanner;
+  const hideBanner = ads.hideBanner;
+
+  useEffect(() => {
+    if (!activeBannerPlacement) {
+      hideBanner();
+      return;
+    }
+    showBanner(activeBannerPlacement, activeBannerPosition);
+    return () => {
+      hideBanner(activeBannerPlacement);
+    };
+  }, [activeBannerPlacement, activeBannerPosition, showBanner, hideBanner]);
 
   useEffect(() => {
     if (!canAccessQuiz || !session?.access_token) {
@@ -2081,6 +2108,12 @@ export default function App() {
             currentTierLabel={resolvedHeaderRank?.tierLabel}
             lv3MinPoints={lv3MinPoints}
             rankLoading={canAccessQuiz && rankMe === null}
+            hasTopBannerSpacer={Boolean(
+              activeBannerPlacement === "diagnosis_top" &&
+                ads.bannerState?.visible &&
+                ads.bannerState.overlay &&
+                ads.bannerState.position === "top",
+            )}
             onStartDailyQuiz={() => {
               setCategory("essential");
               setView("quiz");
@@ -2109,6 +2142,12 @@ export default function App() {
             rules={rankRules}
             myRank={myRank}
             todaySummary={rankMe?.today ?? myRank?.today}
+            hasBottomBannerSpacer={Boolean(
+              activeBannerPlacement === "rank_bottom" &&
+                ads.bannerState?.visible &&
+                ads.bannerState.overlay &&
+                ads.bannerState.position === "bottom",
+            )}
           />
         ) : (
           <QuizView

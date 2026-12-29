@@ -26,6 +26,7 @@ type RankViewProps = {
   rules?: Record<string, unknown> | null;
   myRank?: LeaderboardUser | null;
   todaySummary?: RankTodaySummary | null;
+  hasBottomBannerSpacer?: boolean;
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -55,6 +56,7 @@ export function RankView({
   rules,
   myRank,
   todaySummary,
+  hasBottomBannerSpacer = false,
 }: RankViewProps) {
   const [confirmAction, setConfirmAction] = useState<{ userKey: string; kind: "reset" | "delete"; deleteAuthUser?: boolean } | null>(null);
   const [userAdModes, setUserAdModes] = useState<Record<string, UserAdModeResponse>>({});
@@ -111,7 +113,7 @@ export function RankView({
   }
 
   return (
-    <section className="rank-page">
+    <section className={`rank-page${hasBottomBannerSpacer ? " has-bottom-banner" : ""}`}>
       <div className="page-head-card rank-heading">
         <div className="rank-heading-row">
           <div>
