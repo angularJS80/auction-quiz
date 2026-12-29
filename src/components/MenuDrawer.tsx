@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Session } from "@supabase/supabase-js";
 import {
   Bell,
+  BellOff,
   BookOpen,
   Check,
   ChevronDown,
@@ -25,7 +26,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { formatNativeAppVersion, type AndroidDeviceInfo, type FcmTopicSpec } from "../hooks/useAndroidFcm";
+import { formatNativeAppVersion, type AndroidDeviceInfo } from "../hooks/useAndroidFcm";
 import {
   formatKvSyncSummary,
   getAdminAdMode,
@@ -113,16 +114,6 @@ const DIFFICULTIES: Array<{
   { value: "상", label: "상", tone: "hard", Icon: Flame },
 ];
 
-function formatTopicDescription(topic: FcmTopicSpec): string {
-  if (topic.code === "today_question") {
-    return "새 오늘의 문제가 등록되면 알려드려요.";
-  }
-  if (topic.code === "comment") {
-    return "새 의견·답변이 등록되면 알려드려요.";
-  }
-  return topic.description;
-}
-
 function formatBankSyncTimestamp(raw: string): string {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
@@ -136,24 +127,20 @@ function formatBankSyncTimestamp(raw: string): string {
 export type MenuFcmState = {
   isBridgeAvailable: boolean;
   canOpenAppSettings: boolean;
+  canRequestPermission?: boolean;
   deviceInfo?: AndroidDeviceInfo;
   fcmToken: string;
   hasFcmToken: boolean;
   hasPermission: boolean;
   masterEnabled: boolean;
-  awaitingToken: boolean;
-  topics: FcmTopicSpec[];
-  topicEnabled: Record<string, boolean>;
-  busyTopicCode: string | null;
+  backendSynced?: boolean;
   topicMessage: string;
   topicError: string;
-  toggleMaster: (nextChecked: boolean) => void;
   openAppNotificationSettings: () => void;
-  refreshPermission?: (options?: { fromResume?: boolean; fromManual?: boolean }) => {
+  refreshPermission?: (options?: { fromResume?: boolean }) => {
     hasPermission?: boolean;
     fcmToken?: string;
   };
-  toggleTopic: (topicSpec: FcmTopicSpec, nextChecked: boolean) => void;
 };
 
 export type MenuQuestionBankState = {
@@ -501,27 +488,41 @@ export function MenuDrawer({
                   <span className="drawer-collapse-right">
                     {!notifOpen && (
                       <span
-                        role={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? "button" : undefined}
-                        tabIndex={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? 0 : undefined}
+                        role={
+                          fcm.isBridgeAvailable &&
+                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
+                            ? "button"
+                            : undefined
+                        }
+                        tabIndex={
+                          fcm.isBridgeAvailable &&
+                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
+                            ? 0
+                            : undefined
+                        }
                         className={`drawer-fcm-status${
-                          fcm.masterEnabled
-                            ? " is-ready"
-                            : fcm.awaitingToken
-                              ? " is-pending"
-                              : ""
+                          fcm.isBridgeAvailable && fcm.hasPermission ? " is-ready" : ""
                         }`}
                         onClick={(event) => {
-                          if (fcm.isBridgeAvailable && fcm.canOpenAppSettings) {
+                          if (
+                            fcm.isBridgeAvailable &&
+                            (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
+                          ) {
                             event.stopPropagation();
                             fcm.openAppNotificationSettings();
                           }
                         }}
-                        title={fcm.isBridgeAvailable && fcm.canOpenAppSettings ? "터치하여 기기 알림 설정 열기" : undefined}
+                        title={
+                          fcm.isBridgeAvailable &&
+                          (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission))
+                            ? "터치하여 기기 알림 설정 열기"
+                            : undefined
+                        }
                       >
-                        {fcm.masterEnabled
-                          ? "알림 켜짐"
-                          : fcm.awaitingToken
-                            ? "연결 중"
+                        {!fcm.isBridgeAvailable
+                          ? "앱 전용"
+                          : fcm.hasPermission
+                            ? "알림 켜짐"
                             : "알림 꺼짐"}
                       </span>
                     )}
@@ -531,103 +532,69 @@ export function MenuDrawer({
 
                 {notifOpen && (
                   <div className="drawer-collapse-body">
-                    <div className={`drawer-notif-box${fcm.masterEnabled ? " is-active" : ""}`}>
-                      <label
-                        className={`drawer-master-row${fcm.awaitingToken ? " is-disabled" : ""}`}
-                      >
+                    <div
+                      className={`drawer-notif-box${
+                        fcm.isBridgeAvailable && fcm.hasPermission ? " is-active" : ""
+                      }`}
+                    >
+                      <div className="drawer-master-row is-readonly">
                         <div className="drawer-master-copy">
                           <span className="drawer-master-title">
-                            <Bell size={15} aria-hidden="true" />
-                            <span>전체 알림</span>
+                            {fcm.hasPermission ? (
+                              <Bell size={15} aria-hidden="true" />
+                            ) : (
+                              <BellOff size={15} aria-hidden="true" />
+                            )}
+                            <span>
+                              {!fcm.isBridgeAvailable
+                                ? "안드로이드 앱 전용"
+                                : fcm.hasPermission
+                                  ? "안드로이드 OS 알림 허용됨"
+                                  : "안드로이드 OS 알림 꺼짐"}
+                            </span>
                           </span>
                           <span className="drawer-master-desc">
-                            {fcm.awaitingToken
-                              ? "알림 허용을 확인하고 있습니다."
-                              : "앱에서 알림 허용"}
+                            {!fcm.isBridgeAvailable
+                              ? "웹 브라우저에서는 기기 알림을 조회할 수 없습니다. 안드로이드 앱에서 OS 알림 상태를 확인·동기화합니다."
+                              : fcm.hasPermission
+                                ? fcm.backendSynced
+                                  ? "기기 알림이 허용되어 있으며 서버와 동기화되었습니다."
+                                  : fcm.deviceInfo?.fcmConfigured === false
+                                    ? "기기 알림은 허용되어 있으나 현재 앱 빌드에 푸시(FCM) 설정이 없어 서버 동기화 대기 중입니다."
+                                    : !fcm.hasFcmToken
+                                      ? "기기 알림이 허용되어 있습니다. 푸시 토큰 확인 시 서버에 자동 동기화됩니다."
+                                      : "기기 알림이 허용되어 있습니다. 로그인 시 서버와 자동 동기화됩니다."
+                                : "기기 알림이 꺼져 있습니다. 아래 버튼으로 안드로이드 기기 알림 설정을 열어 허용해 주세요."}
                           </span>
                         </div>
                         <div className="drawer-master-control">
-                          {fcm.awaitingToken && (
-                            <LoaderCircle
-                              size={15}
-                              className="spin drawer-master-spinner"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="drawer-switch">
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              className="drawer-switch-input"
-                              checked={fcm.masterEnabled || fcm.awaitingToken}
-                              disabled={fcm.awaitingToken}
-                              onChange={(event) => fcm.toggleMaster(event.target.checked)}
-                              aria-label="전체 알림"
-                            />
-                            <span className="drawer-switch-track" aria-hidden="true">
-                              <span className="drawer-switch-thumb" />
-                            </span>
+                          <span
+                            className={`drawer-fcm-status${
+                              fcm.isBridgeAvailable && fcm.hasPermission ? " is-ready" : ""
+                            }`}
+                          >
+                            {!fcm.isBridgeAvailable
+                              ? "웹"
+                              : fcm.hasPermission
+                                ? "켜짐"
+                                : "꺼짐"}
                           </span>
                         </div>
-                      </label>
-
-                      {fcm.isBridgeAvailable && !fcm.hasPermission && fcm.canOpenAppSettings && (
-                        <button
-                          type="button"
-                          className="drawer-settings-link-btn"
-                          onClick={fcm.openAppNotificationSettings}
-                        >
-                          <Settings size={13} aria-hidden="true" />
-                          <span>기기 알림 설정 열기</span>
-                        </button>
-                      )}
-
-                      {fcm.isBridgeAvailable && (
-                        <button
-                          type="button"
-                          className="drawer-settings-link-btn is-sync"
-                          onClick={() => {
-                            const updated = fcm.refreshPermission?.({ fromManual: true });
-                            if (updated?.hasPermission && !updated?.fcmToken) {
-                              fcm.toggleMaster(true);
-                            }
-                          }}
-                        >
-                          <RefreshCw size={13} aria-hidden="true" />
-                          <span>알림 설정 동기화 새로고침</span>
-                        </button>
-                      )}
-
-                      <div className="drawer-subtopics" role="group" aria-label="세부 알림 항목">
-                        {fcm.topics.map((topic) => {
-                          const isBusy = fcm.busyTopicCode === topic.code;
-                          const isDisabled = !fcm.masterEnabled || !fcm.hasFcmToken || isBusy;
-                          const isChecked = Boolean(fcm.masterEnabled && fcm.topicEnabled[topic.code]);
-                          return (
-                            <label
-                              key={topic.code}
-                              className={`drawer-subtopic-item${isDisabled ? " is-disabled" : ""}`}
-                            >
-                              <div className="drawer-subtopic-copy">
-                                <span className="drawer-subtopic-title">
-                                  <span>{topic.label}</span>
-                                  {isBusy && <span className="drawer-subtopic-busy">적용 중...</span>}
-                                </span>
-                                <span className="drawer-subtopic-desc">
-                                  {formatTopicDescription(topic)}
-                                </span>
-                              </div>
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                disabled={isDisabled}
-                                onChange={(event) => fcm.toggleTopic(topic, event.target.checked)}
-                                aria-label={topic.label}
-                              />
-                            </label>
-                          );
-                        })}
                       </div>
+
+                      {fcm.isBridgeAvailable &&
+                        (fcm.canOpenAppSettings || (!fcm.hasPermission && fcm.canRequestPermission)) && (
+                          <div className="drawer-notif-actions">
+                            <button
+                              type="button"
+                              className="drawer-settings-link-btn"
+                              onClick={fcm.openAppNotificationSettings}
+                            >
+                              <Settings size={13} aria-hidden="true" />
+                              <span>기기 알림 설정 열기</span>
+                            </button>
+                          </div>
+                        )}
                     </div>
 
                     {fcm.topicError && <p className="drawer-fcm-feedback is-err">{fcm.topicError}</p>}

@@ -61,7 +61,6 @@ declare global {
   }
 }
 
-const LOCAL_MASTER_KEY = "auction_quiz_fcm_master_v1";
 const LOCAL_TOPICS_KEY = "auction_quiz_fcm_topics_v1";
 
 const DEFAULT_TOPICS: FcmTopicSpec[] = [
@@ -107,25 +106,6 @@ function parseDeviceInfo(raw: unknown): AndroidDeviceInfo | null {
     }
   }
   return typeof raw === "object" ? (raw as AndroidDeviceInfo) : null;
-}
-
-function readLocalMasterPref(): boolean | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_MASTER_KEY);
-    if (raw === "true") return true;
-    if (raw === "false") return false;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function saveLocalMasterPref(enabled: boolean) {
-  try {
-    localStorage.setItem(LOCAL_MASTER_KEY, String(enabled));
-  } catch {
-    // Ignore storage errors if localStorage is unavailable.
-  }
 }
 
 function readLocalTopicPrefs(): Record<string, boolean> {
@@ -292,6 +272,7 @@ function readBridgeState() {
       resolved: {
         isBridgeAvailable: Boolean(bridge || globalDevice),
         canOpenAppSettings: Boolean(bridge?.openNotificationSettings),
+        canRequestPermission: Boolean(bridge?.requestNotificationPermission),
         hasPermission,
         fcmTokenPreview: maskTokenPreview(token),
         fcmConfigured: merged.fcmConfigured ?? null,
@@ -306,6 +287,7 @@ function readBridgeState() {
   return {
     isBridgeAvailable: Boolean(bridge || globalDevice),
     canOpenAppSettings: Boolean(bridge?.openNotificationSettings),
+    canRequestPermission: Boolean(bridge?.requestNotificationPermission),
     deviceInfo: merged,
     fcmToken: token,
     hasPermission,
@@ -316,30 +298,21 @@ export function useAndroidFcm(session: Session | null) {
   const initial = readBridgeState();
   const [isBridgeAvailable, setIsBridgeAvailable] = useState(initial.isBridgeAvailable);
   const [canOpenAppSettings, setCanOpenAppSettings] = useState(initial.canOpenAppSettings);
+  const [canRequestPermission, setCanRequestPermission] = useState(initial.canRequestPermission);
   const [deviceInfo, setDeviceInfo] = useState<AndroidDeviceInfo>(initial.deviceInfo);
   const [fcmToken, setFcmToken] = useState(initial.fcmToken);
   const [hasPermission, setHasPermission] = useState(initial.hasPermission);
-  const [masterPref, setMasterPref] = useState<boolean>(() => {
-    const stored = readLocalMasterPref();
-    if (stored !== null) return stored;
-    return Boolean(initial.fcmToken && initial.hasPermission);
-  });
-  const [awaitingToken, setAwaitingToken] = useState(false);
+  const [backendSynced, setBackendSynced] = useState(false);
   const [topics, setTopics] = useState<FcmTopicSpec[]>(DEFAULT_TOPICS);
   const [topicEnabled, setTopicEnabled] = useState<Record<string, boolean>>(() => readLocalTopicPrefs());
-  const [busyTopicCode, setBusyTopicCode] = useState<string | null>(null);
   const [topicMessage, setTopicMessage] = useState("");
   const [topicError, setTopicError] = useState("");
 
   const syncedTokenKeyRef = useRef("");
-  const pendingMasterOnRef = useRef(false);
-  const masterWaitTimerRef = useRef<number | null>(null);
+  const syncedSettingsKeyRef = useRef("");
   const openedSettingsRef = useRef(false);
-  const userSyncedInSessionRef = useRef(false);
   const resumeTimersRef = useRef<number[]>([]);
   const hasPermissionRef = useRef(initial.hasPermission);
-  const masterPrefRef = useRef(masterPref);
-  masterPrefRef.current = masterPref;
   const sessionTokenRef = useRef(session?.access_token);
   sessionTokenRef.current = session?.access_token;
   const sessionUserIdRef = useRef(session?.user.id);
@@ -352,14 +325,9 @@ export function useAndroidFcm(session: Session | null) {
   topicEnabledRef.current = topicEnabled;
   const topicsRef = useRef(topics);
   topicsRef.current = topics;
-  const pendingTopicRef = useRef<{
-    topic: string;
-    resolve: (result: { success: boolean; error?: string }) => void;
-    timerId: number;
-  } | null>(null);
 
   const hasFcmToken = Boolean(fcmToken);
-  const masterEnabled = Boolean(hasFcmToken && hasPermission && masterPref);
+  const masterEnabled = Boolean(isBridgeAvailable && hasPermission);
 
   const clearResumeTimers = useCallback(() => {
     for (const timerId of resumeTimersRef.current) {
@@ -368,13 +336,13 @@ export function useAndroidFcm(session: Session | null) {
     resumeTimersRef.current = [];
   }, []);
 
-  const clearMasterWait = useCallback(() => {
-    pendingMasterOnRef.current = false;
-    if (masterWaitTimerRef.current !== null) {
-      window.clearTimeout(masterWaitTimerRef.current);
-      masterWaitTimerRef.current = null;
+  const buildEffectiveTopics = useCallback((granted: boolean) => {
+    const result: Record<string, boolean> = {};
+    for (const topic of topicsRef.current) {
+      const saved = topicEnabledRef.current[topic.code];
+      result[topic.code] = granted ? (typeof saved === "boolean" ? saved : topic.defaultEnabled !== false) : false;
     }
-    setAwaitingToken(false);
+    return result;
   }, []);
 
   const registerTokenIfNeeded = useCallback(async (tokenOverride?: string, modelOverride?: string) => {
@@ -413,29 +381,37 @@ export function useAndroidFcm(session: Session | null) {
 
   const syncSettingsToServer = useCallback(
     async (
-      nextMaster: boolean,
-      nextTopics: Record<string, boolean>,
+      granted: boolean,
       tokenOverride?: string,
-      permissionOverride?: boolean,
       modelOverride?: string,
+      force = false,
     ) => {
       const tokenToUse = tokenOverride ?? fcmTokenRef.current;
       const accessToken = sessionTokenRef.current;
-      if (!accessToken || !tokenToUse) {
+      const userId = sessionUserIdRef.current;
+      if (!accessToken || !tokenToUse || !userId) {
         fcmDebugWarn("PUT /api/fcm/settings skipped", {
           hasAccessToken: Boolean(accessToken),
           hasToken: Boolean(tokenToUse),
-          nextMaster,
+          granted,
         });
-        return;
+        return false;
       }
+
+      const nextTopics = buildEffectiveTopics(granted);
+      const settingsKey = `${userId}:${tokenToUse}:${granted ? "1" : "0"}:${JSON.stringify(nextTopics)}`;
+      if (!force && syncedSettingsKeyRef.current === settingsKey) {
+        setBackendSynced(true);
+        return true;
+      }
+
       await registerTokenIfNeeded(tokenToUse, modelOverride);
       const payload = {
         fcmToken: tokenToUse,
         platform: "android",
         deviceLabel: modelOverride || deviceModelRef.current || "Android WebView",
-        enabled: nextMaster,
-        permissionStatus: (permissionOverride ?? hasPermissionRef.current) ? "granted" : "default",
+        enabled: granted,
+        permissionStatus: granted ? "granted" : "default",
         topics: nextTopics,
       };
       fcmDebugLog("PUT /api/fcm/settings start", {
@@ -451,33 +427,44 @@ export function useAndroidFcm(session: Session | null) {
           },
           body: JSON.stringify(payload),
         });
-        fcmDebugLog("PUT /api/fcm/settings ok", { enabled: nextMaster });
+        syncedSettingsKeyRef.current = settingsKey;
+        setBackendSynced(true);
+        fcmDebugLog("PUT /api/fcm/settings ok", { enabled: granted });
+        return true;
       } catch (err) {
+        setBackendSynced(false);
         fcmDebugWarn("PUT /api/fcm/settings failed", {
           message: err instanceof Error ? err.message : String(err),
         });
-        throw err;
+        return false;
       }
     },
-    [registerTokenIfNeeded],
+    [buildEffectiveTopics, registerTokenIfNeeded],
   );
 
-  const subscribeEnabledTopicsOnBridge = useCallback(() => {
-    const bridge = window.AuctionQuizApp;
-    if (!bridge?.subscribeTopic) return;
-    for (const topic of topicsRef.current) {
-      if (topicEnabledRef.current[topic.code]) {
+  const syncTopicsOnBridge = useCallback(
+    (granted: boolean) => {
+      const bridge = window.AuctionQuizApp;
+      if (!bridge) return;
+      const effective = buildEffectiveTopics(granted);
+      for (const topic of topicsRef.current) {
+        const bridgeTopic = topic.fcmTopic || topic.code;
         try {
-          bridge.subscribeTopic(topic.fcmTopic || topic.code);
+          if (granted && effective[topic.code]) {
+            bridge.subscribeTopic?.(bridgeTopic);
+          } else if (!granted) {
+            bridge.unsubscribeTopic?.(bridgeTopic);
+          }
         } catch {
-          // Ignore per-topic restore error.
+          // Ignore per-topic bridge sync errors.
         }
       }
-    }
-  }, []);
+    },
+    [buildEffectiveTopics],
+  );
 
   const syncFromBridge = useCallback(
-    (options?: { fromResume?: boolean; fromManual?: boolean }) => {
+    (options?: { fromResume?: boolean }) => {
       const prevGranted = hasPermissionRef.current;
       const next = readBridgeState();
       hasPermissionRef.current = next.hasPermission;
@@ -490,12 +477,12 @@ export function useAndroidFcm(session: Session | null) {
 
       setIsBridgeAvailable(next.isBridgeAvailable);
       setCanOpenAppSettings(next.canOpenAppSettings);
+      setCanRequestPermission(next.canRequestPermission);
       setDeviceInfo(next.deviceInfo);
       setFcmToken(next.fcmToken);
       setHasPermission(next.hasPermission);
 
-      const justGranted =
-        next.hasPermission && (!prevGranted || openedSettingsRef.current || Boolean(options?.fromManual));
+      const justGranted = next.hasPermission && (!prevGranted || openedSettingsRef.current);
       const justRevoked = !next.hasPermission && prevGranted;
 
       fcmDebugLog("syncFromBridge", {
@@ -503,113 +490,66 @@ export function useAndroidFcm(session: Session | null) {
         prevGranted,
         nowGranted: next.hasPermission,
         openedSettings: openedSettingsRef.current,
-        localMasterPref: readLocalMasterPref(),
-        masterPrefRef: masterPrefRef.current,
         hasToken: Boolean(next.fcmToken),
+        fcmConfigured: next.deviceInfo.fcmConfigured ?? null,
         justGranted,
         justRevoked,
       });
 
-      if (justGranted) {
-        openedSettingsRef.current = false;
-        clearResumeTimers();
+      if (next.hasPermission) {
+        if (justGranted) {
+          openedSettingsRef.current = false;
+          clearResumeTimers();
+        }
         if (next.fcmToken) {
-          userSyncedInSessionRef.current = true;
-          clearMasterWait();
-          setMasterPref(true);
-          saveLocalMasterPref(true);
-          masterPrefRef.current = true;
-          subscribeEnabledTopicsOnBridge();
+          syncTopicsOnBridge(true);
           setTopicError("");
-          if (options?.fromResume || options?.fromManual) {
-            setTopicMessage("기기 알림 설정이 확인되어 알림이 켜졌습니다.");
-          }
           void syncSettingsToServer(
             true,
-            topicEnabledRef.current,
             next.fcmToken,
-            true,
             next.deviceInfo.deviceModel,
-          ).catch(() => {});
-        } else if (next.deviceInfo.fcmConfigured === false) {
-          clearMasterWait();
-          setTopicMessage("");
-          setTopicError(
-            "기기 알림 권한은 허용되었으나 앱에 FCM 설정이 없어 토큰이 발급되지 않았습니다. (fcmConfigured: false)",
-          );
+            false,
+          ).then((synced) => {
+            if (justGranted && synced) {
+              setTopicMessage("안드로이드 OS 알림 설정이 서버와 동기화되었습니다.");
+            }
+          });
         } else {
-          pendingMasterOnRef.current = true;
-          setAwaitingToken(true);
+          setBackendSynced(false);
+          setTopicError("");
+          if (justGranted) {
+            setTopicMessage(
+              next.deviceInfo.fcmConfigured === false
+                ? "안드로이드 OS 알림이 허용되어 있습니다. (앱 FCM 미설정 상태)"
+                : "안드로이드 OS 알림이 허용되어 있습니다. 푸시 토큰 확인 시 서버에 동기화됩니다.",
+            );
+          }
         }
-      } else if (justRevoked) {
-        openedSettingsRef.current = false;
-        clearResumeTimers();
-        clearMasterWait();
-        if (next.fcmToken && sessionTokenRef.current) {
+      } else {
+        if (justRevoked) {
+          openedSettingsRef.current = false;
+          clearResumeTimers();
+          syncTopicsOnBridge(false);
+        }
+        if (next.fcmToken && justRevoked) {
           void syncSettingsToServer(
             false,
-            topicEnabledRef.current,
             next.fcmToken,
+            next.deviceInfo.deviceModel,
             false,
-            next.deviceInfo.deviceModel,
-          ).catch(() => {});
+          );
+        } else if (!next.fcmToken) {
+          setBackendSynced(false);
         }
-      } else if (next.hasPermission && next.fcmToken) {
-        if (readLocalMasterPref() === null) {
-          setMasterPref(true);
-          saveLocalMasterPref(true);
-          masterPrefRef.current = true;
-        }
-        if ((options?.fromResume || options?.fromManual) && masterPrefRef.current && sessionTokenRef.current) {
-          void syncSettingsToServer(
-            true,
-            topicEnabledRef.current,
-            next.fcmToken,
-            true,
-            next.deviceInfo.deviceModel,
-          ).catch(() => {});
-        }
-      } else if (options?.fromManual && !next.hasPermission) {
-        setTopicMessage("");
-        setTopicError("기기 설정에서 아직 알림이 허용되지 않았습니다.");
-      } else if (options?.fromManual && next.hasPermission && !next.fcmToken && next.deviceInfo.fcmConfigured === false) {
-        setTopicMessage("");
-        setTopicError(
-          "기기 알림 권한은 허용되었으나 앱에 FCM 설정이 없어 토큰이 발급되지 않았습니다. (fcmConfigured: false)",
-        );
       }
 
       return next;
     },
-    [clearMasterWait, clearResumeTimers, subscribeEnabledTopicsOnBridge, syncSettingsToServer],
-  );
-
-  const completePendingMasterOn = useCallback(
-    (nextToken: string, nextGranted: boolean) => {
-      if (!pendingMasterOnRef.current || !nextToken || !nextGranted) return;
-      openedSettingsRef.current = false;
-      userSyncedInSessionRef.current = true;
-      clearResumeTimers();
-      clearMasterWait();
-      setMasterPref(true);
-      saveLocalMasterPref(true);
-      masterPrefRef.current = true;
-
-      subscribeEnabledTopicsOnBridge();
-
-      setTopicError("");
-      setTopicMessage("전체 알림이 활성화되었습니다. 아래에서 받을 알림을 선택하세요.");
-      void syncSettingsToServer(true, topicEnabledRef.current, nextToken, true).catch(() => {});
-    },
-    [clearMasterWait, clearResumeTimers, subscribeEnabledTopicsOnBridge, syncSettingsToServer],
+    [clearResumeTimers, syncSettingsToServer, syncTopicsOnBridge],
   );
 
   useEffect(() => {
-    const initialSnap = syncFromBridge();
-    if (initialSnap.fcmToken && initialSnap.hasPermission && readLocalMasterPref() === null) {
-      setMasterPref(true);
-      saveLocalMasterPref(true);
-    }
+    syncFromBridge();
 
     function handleDeviceReady(event: Event) {
       const detail = (event as CustomEvent<unknown>).detail;
@@ -623,10 +563,7 @@ export function useAndroidFcm(session: Session | null) {
           incoming,
         );
       }
-      const next = syncFromBridge();
-      if (next.fcmToken && next.hasPermission && pendingMasterOnRef.current) {
-        completePendingMasterOn(next.fcmToken, true);
-      }
+      syncFromBridge();
     }
 
     function handleFcmToken(event: Event) {
@@ -644,14 +581,7 @@ export function useAndroidFcm(session: Session | null) {
           ...(nextToken ? { fcmToken: nextToken } : {}),
         };
       }
-      const next = syncFromBridge();
-      if (next.fcmToken && (next.hasPermission || pendingMasterOnRef.current)) {
-        if (!next.hasPermission) {
-          hasPermissionRef.current = true;
-          setHasPermission(true);
-        }
-        completePendingMasterOn(next.fcmToken, true);
-      }
+      syncFromBridge();
     }
 
     function handlePermissionChanged(event: Event) {
@@ -667,24 +597,7 @@ export function useAndroidFcm(session: Session | null) {
             : {}),
         };
       }
-      const next = syncFromBridge();
-      const granted = typeof detail?.granted === "boolean" ? detail.granted : next.hasPermission;
-      if (typeof detail?.granted === "boolean") {
-        hasPermissionRef.current = detail.granted;
-        setHasPermission(detail.granted);
-      }
-
-      if (pendingMasterOnRef.current) {
-        if (!granted) {
-          clearMasterWait();
-          setMasterPref(false);
-          saveLocalMasterPref(false);
-          setTopicMessage("");
-          setTopicError("알림 권한이 거부되었습니다. 기기 설정에서 알림 권한을 허용해 주세요.");
-        } else if (next.fcmToken) {
-          completePendingMasterOn(next.fcmToken, true);
-        }
-      }
+      syncFromBridge();
     }
 
     function handleTopicChanged(event: Event) {
@@ -692,23 +605,10 @@ export function useAndroidFcm(session: Session | null) {
         action?: string;
         topic?: string;
         success?: boolean;
-        error?: string;
       }>).detail;
       fcmDebugLog("event:auction-quiz-topic-changed", { detail });
-      if (!detail?.topic) return;
-
-      const pending = pendingTopicRef.current;
-      if (pending && pending.topic === detail.topic) {
-        window.clearTimeout(pending.timerId);
-        pendingTopicRef.current = null;
-        pending.resolve({
-          success: detail.success !== false,
-          error: detail.error,
-        });
-        return;
-      }
-
-      if (detail.success !== false && (detail.action === "subscribe" || detail.action === "unsubscribe")) {
+      if (!detail?.topic || detail.success === false) return;
+      if (detail.action === "subscribe" || detail.action === "unsubscribe") {
         const nextChecked = detail.action === "subscribe";
         const matched = topicsRef.current.find(
           (item) => item.fcmTopic === detail.topic || item.code === detail.topic,
@@ -733,7 +633,7 @@ export function useAndroidFcm(session: Session | null) {
       window.removeEventListener("auction-quiz-permission-changed", handlePermissionChanged);
       window.removeEventListener("auction-quiz-topic-changed", handleTopicChanged);
     };
-  }, [clearMasterWait, completePendingMasterOn, syncFromBridge]);
+  }, [syncFromBridge]);
 
   useEffect(() => {
     function handleAppResume(event: Event) {
@@ -744,11 +644,7 @@ export function useAndroidFcm(session: Session | null) {
         openedSettings: openedSettingsRef.current,
       });
       const next = syncFromBridge({ fromResume: true });
-      if (
-        openedSettingsRef.current ||
-        (!next.hasPermission && openedSettingsRef.current) ||
-        (next.hasPermission && !next.fcmToken && next.deviceInfo.fcmConfigured !== false)
-      ) {
+      if (openedSettingsRef.current || (next.hasPermission && !next.fcmToken && next.deviceInfo.fcmConfigured !== false)) {
         clearResumeTimers();
         for (const delay of [350, 1200]) {
           const timerId = window.setTimeout(() => {
@@ -797,7 +693,13 @@ export function useAndroidFcm(session: Session | null) {
   useEffect(() => {
     if (!session?.access_token) {
       syncedTokenKeyRef.current = "";
+      syncedSettingsKeyRef.current = "";
+      setBackendSynced(false);
       return;
+    }
+
+    if (fcmToken) {
+      void syncSettingsToServer(hasPermission, fcmToken, deviceInfo.deviceModel, false);
     }
 
     void apiRequest<{ ok?: boolean; enabled?: boolean; topics?: Record<string, boolean> }>("/api/fcm/settings", {
@@ -807,19 +709,7 @@ export function useAndroidFcm(session: Session | null) {
         fcmDebugLog("GET /api/fcm/settings ok", {
           enabled: data.enabled,
           topics: data.topics,
-          skippedMasterOverwrite:
-            userSyncedInSessionRef.current || openedSettingsRef.current || pendingMasterOnRef.current,
         });
-        if (
-          typeof data.enabled === "boolean" &&
-          !userSyncedInSessionRef.current &&
-          !openedSettingsRef.current &&
-          !pendingMasterOnRef.current
-        ) {
-          setMasterPref(data.enabled);
-          saveLocalMasterPref(data.enabled);
-          masterPrefRef.current = data.enabled;
-        }
         if (data.topics && typeof data.topics === "object") {
           setTopicEnabled((prev) => {
             const next = { ...prev };
@@ -836,233 +726,53 @@ export function useAndroidFcm(session: Session | null) {
           message: err instanceof Error ? err.message : String(err),
         });
       });
-  }, [session?.access_token]);
-
-  useEffect(() => {
-    if (!session?.access_token || !fcmToken) return;
-    const syncKey = `${session.user.id}:${fcmToken}`;
-    if (syncedTokenKeyRef.current === syncKey) return;
-    syncedTokenKeyRef.current = syncKey;
-
-    void apiRequest<{ ok?: boolean }>("/api/fcm/tokens", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({
-        fcmToken,
-        platform: "android",
-        deviceLabel: deviceInfo.deviceModel || "Android WebView",
-      }),
-    }).catch(() => {
-      syncedTokenKeyRef.current = "";
-    });
-  }, [deviceInfo.deviceModel, fcmToken, session?.access_token, session?.user.id]);
-
-  function toggleMaster(nextChecked: boolean) {
-    userSyncedInSessionRef.current = true;
-    setTopicError("");
-    setTopicMessage("");
-    const bridge = window.AuctionQuizApp;
-
-    if (!nextChecked) {
-      clearMasterWait();
-      setMasterPref(false);
-      saveLocalMasterPref(false);
-
-      if (bridge?.unsubscribeTopic) {
-        for (const topic of topics) {
-          if (topicEnabled[topic.code]) {
-            try {
-              bridge.unsubscribeTopic(topic.fcmTopic || topic.code);
-            } catch {
-              // Best-effort unsubscribe when turning master off.
-            }
-          }
-        }
-      }
-
-      if (session?.access_token && fcmToken) {
-        void syncSettingsToServer(false, topicEnabled).catch(() => {});
-      }
-      setTopicMessage("전체 알림을 껐습니다.");
-      return;
-    }
-
-    if (!isBridgeAvailable || !bridge) {
-      setTopicError("안드로이드 앱과 연결되지 않아 알림을 설정할 수 없습니다.");
-      return;
-    }
-
-    const latest = syncFromBridge();
-    if (latest.hasPermission && latest.fcmToken) {
-      clearMasterWait();
-      setMasterPref(true);
-      saveLocalMasterPref(true);
-
-      if (bridge.subscribeTopic) {
-        for (const topic of topics) {
-          if (topicEnabled[topic.code]) {
-            try {
-              bridge.subscribeTopic(topic.fcmTopic || topic.code);
-            } catch {
-              // Ignore per-topic restore error.
-            }
-          }
-        }
-      }
-
-      if (session?.access_token) {
-        void syncSettingsToServer(true, topicEnabled, latest.fcmToken, true).catch(() => {});
-      }
-      setTopicMessage("전체 알림이 켜졌습니다.");
-      return;
-    }
-
-    if (latest.hasPermission && !latest.fcmToken && latest.deviceInfo.fcmConfigured === false) {
-      clearMasterWait();
-      setTopicError(
-        "기기 알림 권한은 허용되었으나 앱에 FCM 설정이 없어 토큰이 발급되지 않았습니다. (fcmConfigured: false)",
-      );
-      return;
-    }
-
-    pendingMasterOnRef.current = true;
-    setAwaitingToken(true);
-    if (masterWaitTimerRef.current !== null) {
-      window.clearTimeout(masterWaitTimerRef.current);
-    }
-    masterWaitTimerRef.current = window.setTimeout(() => {
-      if (!pendingMasterOnRef.current) return;
-      clearMasterWait();
-      setTopicError("안드로이드 앱과 알림 연결이 지연되고 있습니다. 알림 권한을 확인한 뒤 다시 시도해 주세요.");
-    }, 15000);
-
-    if (!latest.hasPermission && !bridge.requestNotificationPermission) {
-      clearMasterWait();
-      setTopicError("앱에서 알림 권한 요청 기능을 지원하지 않습니다.");
-      return;
-    }
-
-    if (bridge.requestNotificationPermission) {
-      try {
-        bridge.requestNotificationPermission();
-      } catch (caught) {
-        clearMasterWait();
-        setTopicError(caught instanceof Error ? caught.message : "알림 권한 요청에 실패했습니다.");
-      }
-    }
-  }
+  }, [deviceInfo.deviceModel, fcmToken, hasPermission, session?.access_token, syncSettingsToServer]);
 
   function openAppNotificationSettings() {
     setTopicError("");
-    const bridge = window.AuctionQuizApp;
-    fcmDebugLog("openAppNotificationSettings", { hasMethod: Boolean(bridge?.openNotificationSettings) });
-    if (!bridge?.openNotificationSettings) return;
-    openedSettingsRef.current = true;
-    try {
-      bridge.openNotificationSettings();
-    } catch (caught) {
-      openedSettingsRef.current = false;
-      setTopicError(caught instanceof Error ? caught.message : "기기 알림 설정을 열지 못했습니다.");
-    }
-  }
-
-  async function toggleTopic(topicSpec: FcmTopicSpec, nextChecked: boolean) {
-    const topicCode = topicSpec.code;
-    const bridgeTopic = topicSpec.fcmTopic || topicSpec.code;
-    if (!masterEnabled || !fcmToken) {
-      setTopicError("안드로이드 앱과 알림 연결을 먼저 완료해 주세요.");
-      return;
-    }
-    const bridge = window.AuctionQuizApp;
-    if (!bridge || (nextChecked ? !bridge.subscribeTopic : !bridge.unsubscribeTopic)) {
-      setTopicError("안드로이드 앱과 알림 설정 동기화를 지원하지 않습니다.");
-      return;
-    }
-
-    if (pendingTopicRef.current) {
-      window.clearTimeout(pendingTopicRef.current.timerId);
-      pendingTopicRef.current = null;
-    }
-
-    setBusyTopicCode(topicCode);
-    setTopicError("");
     setTopicMessage("");
-
-    try {
-      const bridgeResult = await new Promise<{ success: boolean; error?: string }>((resolve) => {
-        const timerId = window.setTimeout(() => {
-          if (pendingTopicRef.current?.topic === bridgeTopic) {
-            pendingTopicRef.current = null;
-            resolve({ success: false, error: "앱 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요." });
-          }
-        }, 8000);
-
-        pendingTopicRef.current = {
-          topic: bridgeTopic,
-          resolve,
-          timerId,
-        };
-
-        try {
-          if (nextChecked) {
-            bridge.subscribeTopic?.(bridgeTopic);
-          } else {
-            bridge.unsubscribeTopic?.(bridgeTopic);
-          }
-        } catch (caught) {
-          window.clearTimeout(timerId);
-          pendingTopicRef.current = null;
-          resolve({
-            success: false,
-            error: caught instanceof Error ? caught.message : "알림 토픽 요청에 실패했습니다.",
-          });
-        }
-      });
-
-      if (!bridgeResult.success) {
-        throw new Error(bridgeResult.error || "알림 토픽 설정에 실패했습니다.");
+    const bridge = window.AuctionQuizApp;
+    fcmDebugLog("openAppNotificationSettings", {
+      hasOpenSettings: Boolean(bridge?.openNotificationSettings),
+      hasRequestPermission: Boolean(bridge?.requestNotificationPermission),
+      hasPermission: hasPermissionRef.current,
+    });
+    if (bridge?.openNotificationSettings) {
+      openedSettingsRef.current = true;
+      try {
+        bridge.openNotificationSettings();
+      } catch (caught) {
+        openedSettingsRef.current = false;
+        setTopicError(caught instanceof Error ? caught.message : "기기 알림 설정을 열지 못했습니다.");
       }
-
-      const nextPrefs = { ...topicEnabled, [topicCode]: nextChecked };
-      setTopicEnabled(nextPrefs);
-      saveLocalTopicPrefs(nextPrefs);
-
-      if (session?.access_token) {
-        await syncSettingsToServer(true, nextPrefs);
+      return;
+    }
+    if (!hasPermissionRef.current && bridge?.requestNotificationPermission) {
+      openedSettingsRef.current = true;
+      try {
+        bridge.requestNotificationPermission();
+      } catch (caught) {
+        openedSettingsRef.current = false;
+        setTopicError(caught instanceof Error ? caught.message : "알림 권한 요청에 실패했습니다.");
       }
-
-      setTopicMessage(
-        nextChecked
-          ? `${topicSpec.label}을 켰습니다.`
-          : `${topicSpec.label}을 껐습니다.`,
-      );
-    } catch (caught) {
-      setTopicError(caught instanceof Error ? caught.message : "알림 설정 변경에 실패했습니다.");
-    } finally {
-      setBusyTopicCode(null);
     }
   }
 
   return {
     isBridgeAvailable,
     canOpenAppSettings,
+    canRequestPermission,
     deviceInfo,
     fcmToken,
     hasFcmToken,
     hasPermission,
     masterEnabled,
-    awaitingToken,
+    backendSynced,
     topics,
     topicEnabled,
-    busyTopicCode,
     topicMessage,
     topicError,
-    toggleMaster,
     openAppNotificationSettings,
     refreshPermission: syncFromBridge,
-    toggleTopic: (topicSpec: FcmTopicSpec, nextChecked: boolean) => void toggleTopic(topicSpec, nextChecked),
   };
 }

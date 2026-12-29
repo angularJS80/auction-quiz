@@ -4898,6 +4898,10 @@ html.android-wv {
   cursor: not-allowed;
 }
 
+.drawer-master-row.is-readonly {
+  cursor: default;
+}
+
 .drawer-master-copy {
   display: grid;
   gap: 3px;
@@ -4992,6 +4996,11 @@ html.android-wv {
   outline-offset: 2px;
 }
 
+.drawer-notif-actions {
+  display: flex;
+  padding: 0 12px 11px;
+}
+
 .drawer-settings-link-btn {
   display: inline-flex;
   align-items: center;
@@ -5007,6 +5016,11 @@ html.android-wv {
   color: var(--primary);
   font-size: 0.74rem;
   font-weight: 700;
+}
+
+.drawer-notif-actions .drawer-settings-link-btn {
+  width: 100%;
+  margin: 0;
 }
 
 .drawer-subtopics {
