@@ -149,9 +149,11 @@ export type MenuFcmState = {
 export type MenuQuestionBankState = {
   meta: QuestionBankMeta | null;
   syncing: boolean;
+  adBusy?: boolean;
   message: string;
   error: string;
   onSync: () => void;
+  onSyncWithAd?: (proceed: () => void) => void;
 };
 
 type MenuDrawerProps = {
@@ -642,10 +644,16 @@ export function MenuDrawer({
                   <button
                     type="button"
                     className="drawer-bank-btn"
-                    disabled={questionBank.syncing}
-                    onClick={questionBank.onSync}
+                    disabled={questionBank.syncing || questionBank.adBusy}
+                    onClick={() => {
+                      if (questionBank.onSyncWithAd) {
+                        questionBank.onSyncWithAd(questionBank.onSync);
+                      } else {
+                        questionBank.onSync();
+                      }
+                    }}
                   >
-                    {questionBank.syncing ? (
+                    {questionBank.syncing || questionBank.adBusy ? (
                       <LoaderCircle size={13} className="spin" aria-hidden="true" />
                     ) : (
                       <RefreshCw size={13} aria-hidden="true" />

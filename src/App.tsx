@@ -887,9 +887,9 @@ export default function App() {
       hideBanner();
       return;
     }
-    showBanner(activeBannerPlacement, activeBannerPosition);
+    showBanner(activeBannerPosition, activeBannerPlacement);
     return () => {
-      hideBanner(activeBannerPlacement);
+      hideBanner(activeBannerPosition);
     };
   }, [activeBannerPlacement, activeBannerPosition, showBanner, hideBanner]);
 
@@ -1944,9 +1944,13 @@ export default function App() {
         questionBank={{
           meta: bankMeta,
           syncing: bankSyncing,
+          adBusy: ads.adPending,
           message: bankSyncMessage,
           error: bankSyncError,
           onSync: () => void handleManualBankUpdate(),
+          onSyncWithAd: (proceed) => {
+            ads.showInterstitialThen("question_bank_update", proceed);
+          },
         }}
         authSyncing={authSyncing}
         oauthError={authError}
@@ -2110,9 +2114,8 @@ export default function App() {
             rankLoading={canAccessQuiz && rankMe === null}
             hasTopBannerSpacer={Boolean(
               activeBannerPlacement === "diagnosis_top" &&
-                ads.bannerState?.visible &&
-                ads.bannerState.overlay &&
-                ads.bannerState.position === "top",
+                ads.bannerStates.top?.visible &&
+                ads.bannerStates.top.overlay,
             )}
             onStartDailyQuiz={() => {
               setCategory("essential");
@@ -2144,9 +2147,8 @@ export default function App() {
             todaySummary={rankMe?.today ?? myRank?.today}
             hasBottomBannerSpacer={Boolean(
               activeBannerPlacement === "rank_bottom" &&
-                ads.bannerState?.visible &&
-                ads.bannerState.overlay &&
-                ads.bannerState.position === "bottom",
+                ads.bannerStates.bottom?.visible &&
+                ads.bannerStates.bottom.overlay,
             )}
           />
         ) : (
