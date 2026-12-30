@@ -71,29 +71,28 @@ export function DrawerProductUsageSection({
   }, [detail?.quotas, quota]);
 
   const primaryQuota = quotasToDisplay[0] ?? quota;
-  const fallbackInitialLimit = detail?.initialLimitCount ?? primaryQuota?.initialLimitCount ?? null;
 
   const badgeInfo = useMemo(() => {
-    if ((loading || detailLoading) && !primaryQuota && fallbackInitialLimit === null) {
+    if ((loading || detailLoading) && !primaryQuota) {
       return { label: "조회 중...", tone: "" as const };
     }
     if (primaryQuota?.unlimited) {
-      return { label: "무제한 이용 중", tone: "is-ready" as const };
+      return { label: "무제한", tone: "is-ready" as const };
     }
     if (primaryQuota && primaryQuota.remaining !== null) {
       return {
-        label: `돋보기 ${primaryQuota.remaining.toLocaleString("ko-KR")}회`,
+        label: `${primaryQuota.remaining.toLocaleString("ko-KR")}회`,
         tone: primaryQuota.remaining > 0 ? ("is-ready" as const) : ("is-pending" as const),
       };
     }
     if (!accessToken) {
       return {
-        label: fallbackInitialLimit !== null ? `기본 ${fallbackInitialLimit}회` : "로그인 필요",
+        label: "로그인 필요",
         tone: "" as const,
       };
     }
     return { label: "확인하기", tone: "" as const };
-  }, [accessToken, detailLoading, fallbackInitialLimit, loading, primaryQuota]);
+  }, [accessToken, detailLoading, loading, primaryQuota]);
 
   const logs = detail?.logs ?? [];
 
@@ -133,97 +132,52 @@ export function DrawerProductUsageSection({
             }`}
           >
             {quotasToDisplay.length > 0 ? (
-              quotasToDisplay.map((area, index) => {
-                const areaInitial = area.initialLimitCount ?? fallbackInitialLimit;
-                const isActive = area.unlimited || (area.remaining ?? 0) > 0;
-                return (
-                  <div
-                    key={area.quotaKey || index}
-                    className={`drawer-usage-area${index > 0 ? " is-bordered" : ""}`}
-                  >
-                    <div className="drawer-usage-area-head">
-                      <div className="drawer-usage-area-title">
-                        <Search size={14} aria-hidden="true" />
-                        <span>{resolveQuotaAreaLabel(area.quotaKey)}</span>
-                        {accessToken && (
-                          <button
-                            type="button"
-                            className="drawer-usage-inline-charge-btn"
-                            onClick={onOpenStore}
-                            aria-label="충전"
-                          >
-                            충전
-                          </button>
-                        )}
-                        <span className={`drawer-fcm-status${isActive ? " is-ready" : " is-pending"}`}>
-                          {area.unlimited
-                            ? "무제한"
-                            : (area.remaining ?? 0) > 0
-                              ? "이용 가능"
-                              : "소진됨"}
-                        </span>
-                      </div>
-                      {index === 0 && (
+              quotasToDisplay.map((area, index) => (
+                <div
+                  key={area.quotaKey || index}
+                  className={`drawer-usage-area${index > 0 ? " is-bordered" : ""}`}
+                >
+                  <div className="drawer-usage-area-head">
+                    <div className="drawer-usage-area-title">
+                      <Search size={14} aria-hidden="true" />
+                      <span>{resolveQuotaAreaLabel(area.quotaKey)}</span>
+                      <span className="drawer-usage-count-badge">
+                        {area.unlimited
+                          ? "무제한"
+                          : area.remaining !== null
+                            ? `${area.remaining.toLocaleString("ko-KR")}회`
+                            : "-"}
+                      </span>
+                      {accessToken && (
                         <button
                           type="button"
-                          className="drawer-notif-settings-btn drawer-usage-refresh-btn"
-                          disabled={detailLoading}
-                          onClick={() => void refreshDetailed({ includeLogs: true })}
-                          title="보유 아이템 새로고침"
+                          className="drawer-usage-inline-charge-btn"
+                          onClick={onOpenStore}
+                          aria-label="충전"
                         >
-                          {detailLoading ? (
-                            <LoaderCircle size={11} className="spin" aria-hidden="true" />
-                          ) : (
-                            <RefreshCw size={11} aria-hidden="true" />
-                          )}
-                          <span>새로고침</span>
+                          충전
                         </button>
                       )}
                     </div>
-
-                    <div className="drawer-usage-stats">
-                      <div className="drawer-usage-stat">
-                        <span>잔여 횟수</span>
-                        <strong>
-                          {area.unlimited
-                            ? "무제한"
-                            : area.remaining !== null
-                              ? `${area.remaining.toLocaleString("ko-KR")}회`
-                              : "-"}
-                        </strong>
-                      </div>
-                      <div className="drawer-usage-stat">
-                        <span>기본 무료</span>
-                        <strong>
-                          {areaInitial !== null ? `${areaInitial.toLocaleString("ko-KR")}회` : "-"}
-                        </strong>
-                      </div>
-                      <div className="drawer-usage-stat">
-                        <span>
-                          {area.unlimited && area.unlimitedUntil
-                            ? "만료 일시"
-                            : area.usedCount !== null && area.usedCount !== undefined
-                              ? "누적 사용"
-                              : area.totalGranted !== null && area.totalGranted !== undefined
-                                ? "누적 지급"
-                                : "상태"}
-                        </span>
-                        <strong>
-                          {area.unlimited && area.unlimitedUntil
-                            ? formatShortDateTime(area.unlimitedUntil)
-                            : area.usedCount !== null && area.usedCount !== undefined
-                              ? `${area.usedCount.toLocaleString("ko-KR")}회`
-                              : area.totalGranted !== null && area.totalGranted !== undefined
-                                ? `+${area.totalGranted.toLocaleString("ko-KR")}회`
-                                : area.unlimited
-                                  ? "활성"
-                                  : "정상"}
-                        </strong>
-                      </div>
-                    </div>
+                    {index === 0 && (
+                      <button
+                        type="button"
+                        className="drawer-notif-settings-btn drawer-usage-refresh-btn"
+                        disabled={detailLoading}
+                        onClick={() => void refreshDetailed({ includeLogs: true })}
+                        title="보유 아이템 새로고침"
+                      >
+                        {detailLoading ? (
+                          <LoaderCircle size={11} className="spin" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw size={11} aria-hidden="true" />
+                        )}
+                        <span>새로고침</span>
+                      </button>
+                    )}
                   </div>
-                );
-              })
+                </div>
+              ))
             ) : (
               <div className="drawer-usage-area">
                 <div className="drawer-usage-area-head">
@@ -258,11 +212,7 @@ export function DrawerProductUsageSection({
                 <p className="drawer-usage-empty-hint">
                   {accessToken
                     ? "잔여 이용 횟수 정보를 불러오는 중입니다."
-                    : `로그인 후 개인 이용현황을 조회할 수 있습니다.${
-                        fallbackInitialLimit !== null
-                          ? ` (신규 기본 ${fallbackInitialLimit}회 무료 제공)`
-                          : ""
-                      }`}
+                    : "로그인 후 개인 보유 아이템 현황을 확인할 수 있습니다."}
                 </p>
               </div>
             )}

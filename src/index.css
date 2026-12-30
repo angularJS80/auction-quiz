@@ -9142,3 +9142,17 @@ html.android-wv {
 .drawer-usage-inline-charge-btn:active {
   transform: scale(0.96);
 }
+
+.drawer-usage-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  margin-left: 2px;
+}
