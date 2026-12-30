@@ -8812,7 +8812,7 @@ html.android-wv {
 
 .magnifier-product-card {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
@@ -8864,10 +8864,49 @@ html.android-wv {
 
 .magnifier-product-right {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.magnifier-inline-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.magnifier-inline-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--card);
+  color: var(--text-strong);
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  border-radius: 8px;
+  padding: 5px 24px 5px 9px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.magnifier-product-card.is-selected .magnifier-inline-select {
+  border-color: var(--primary);
+  background: var(--card);
+}
+
+.magnifier-inline-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.magnifier-inline-select-arrow {
+  position: absolute;
+  right: 7px;
+  color: var(--primary);
+  pointer-events: none;
 }
 
 .magnifier-product-price {

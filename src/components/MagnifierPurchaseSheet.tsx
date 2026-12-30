@@ -781,8 +781,6 @@ export function MagnifierPurchaseSheet({
                 <span className={`version-badge ${badgeClass}`}>{badgeLabel}</span>
               </div>
               <div className="glossary-sheet-meta">
-                <span>잔여 횟수: <strong>{formatQuotaLabel(quota, quotaLoading)}</strong></span>
-                <span aria-hidden="true">·</span>
                 <span>Google Play 인앱 결제</span>
               </div>
             </div>
@@ -859,26 +857,41 @@ export function MagnifierPurchaseSheet({
                 const count = parseMagnifierCountFromProductId(product.sku);
                 const opts = optionsBySku[product.sku] ?? [];
                 const showOptions = opts.length > 1;
+                const currentOpt = isSelected
+                  ? (opts.find((o) => o.id === selectedOptionId) ?? opts[0])
+                  : (opts.find((o) => o.isDefault) ?? opts[0]);
+
                 return (
                   <div key={product.sku} className="magnifier-product-group">
-                    <button
-                      type="button"
+                    <div
                       role="radio"
                       aria-checked={isSelected}
+                      tabIndex={0}
                       className={`magnifier-product-card${isSelected ? " is-selected" : ""}`}
-                      onClick={() => setSelectedSku(product.sku)}
+                      onClick={() => {
+                        setSelectedSku(product.sku);
+                        if (currentOpt && (!selectedOptionId || !isSelected)) {
+                          setSelectedOptionId(currentOpt.id);
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedSku(product.sku);
+                          if (currentOpt && (!selectedOptionId || !isSelected)) {
+                            setSelectedOptionId(currentOpt.id);
+                          }
+                        }
+                      }}
                     >
                       <div className="magnifier-product-main">
                         <div className="magnifier-product-head">
                           <strong>{product.title || product.sku}</strong>
-                          {count !== null && (
-                            <span className="admin-billing-count-tag">{count}회</span>
-                          )}
                           {product.productType === "subscription" && (
                             <span className="admin-billing-state-tag">구독</span>
                           )}
-                          {showOptions && (
-                            <span className="admin-billing-state-tag">옵션 {opts.length}개</span>
+                          {!showOptions && count !== null && (
+                            <span className="admin-billing-count-tag">{count}회</span>
                           )}
                         </div>
                         {product.description && (
@@ -886,13 +899,38 @@ export function MagnifierPurchaseSheet({
                         )}
                       </div>
                       <div className="magnifier-product-right">
-                        <strong className="magnifier-product-price">
-                          {isSelected && showOptions && selectedOption
-                            ? selectedOption.formattedPrice
-                            : showOptions
-                              ? `${opts[0].formattedPrice}~`
-                              : formatProductPrice(product)}
-                        </strong>
+                        {showOptions ? (
+                          <div
+                            className="magnifier-inline-select-wrap"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <select
+                              id={`magnifier-inline-select-${product.sku}`}
+                              className="magnifier-inline-select"
+                              value={currentOpt?.id ?? ""}
+                              onChange={(event) => {
+                                setSelectedSku(product.sku);
+                                setSelectedOptionId(event.target.value);
+                              }}
+                              aria-label={`${product.title || product.sku} 옵션 선택`}
+                            >
+                              {opts.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.label} · {opt.formattedPrice}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown
+                              size={13}
+                              className="magnifier-inline-select-arrow"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        ) : (
+                          <strong className="magnifier-product-price">
+                            {formatProductPrice(product)}
+                          </strong>
+                        )}
                         {isSelected && (
                           <CheckCircle2
                             size={16}
@@ -901,38 +939,7 @@ export function MagnifierPurchaseSheet({
                           />
                         )}
                       </div>
-                    </button>
-
-                    {isSelected && showOptions && (
-                      <div className="magnifier-option-combobox-wrap">
-                        <label
-                          htmlFor={`magnifier-opt-select-${product.sku}`}
-                          className="magnifier-option-combobox-label"
-                        >
-                          옵션 선택
-                        </label>
-                        <div className="magnifier-option-combobox-field">
-                          <select
-                            id={`magnifier-opt-select-${product.sku}`}
-                            className="magnifier-option-combobox-select"
-                            value={selectedOptionId}
-                            onChange={(event) => setSelectedOptionId(event.target.value)}
-                            aria-label={`${product.title || product.sku} 구매 옵션 선택`}
-                          >
-                            {opts.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.label} · {opt.formattedPrice} {opt.isDefault ? "(기본)" : ""}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown
-                            size={14}
-                            className="magnifier-option-combobox-arrow"
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
