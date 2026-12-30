@@ -73,7 +73,6 @@ type DisplayOption = {
   currency?: string;
   offerToken?: string;
   countHint: number | null;
-  unitPriceLabel: string | null;
   isDefault: boolean;
 };
 
@@ -119,22 +118,6 @@ function parseOptionCountHint(label?: string, metaId?: string): number | null {
     if (Number.isSafeInteger(n) && n > 0) return n;
   }
   return null;
-}
-
-function formatUnitPrice(
-  micros?: number,
-  currency?: string,
-  count?: number | null,
-): string | null {
-  if (!count || count <= 0 || typeof micros !== "number" || !Number.isFinite(micros)) {
-    return null;
-  }
-  const perUse = Math.round(micros / 1_000_000 / count);
-  if (perUse <= 0) return null;
-  if (currency === "KRW" || !currency) {
-    return `회당 ₩${perUse.toLocaleString("ko-KR")}`;
-  }
-  return `회당 ${perUse.toLocaleString("ko-KR")} ${currency}`;
 }
 
 function resolveOptionLabel(
@@ -230,7 +213,6 @@ function buildOptionsForProduct(
         currency,
         offerToken,
         countHint,
-        unitPriceLabel: formatUnitPrice(priceMicros, currency, countHint),
         isDefault: Boolean(product.defaultPurchaseOptionId && metaId === product.defaultPurchaseOptionId),
       };
     });
@@ -252,7 +234,6 @@ function buildOptionsForProduct(
         currency: opt.priceCurrencyCode,
         offerToken: opt.offerToken,
         countHint,
-        unitPriceLabel: formatUnitPrice(opt.priceAmountMicros, opt.priceCurrencyCode, countHint),
         isDefault: idx === 0,
       };
     });
@@ -932,11 +913,11 @@ export function MagnifierPurchaseSheet({
                                     <span className="admin-billing-state-tag">기본</span>
                                   )}
                                 </div>
-                                <span className="admin-billing-product-id">
-                                  {opt.unitPriceLabel
-                                    ? `${opt.unitPriceLabel}${opt.purchaseOptionId ? ` · ${opt.purchaseOptionId}` : ""}`
-                                    : (opt.purchaseOptionId ?? "")}
-                                </span>
+                                {opt.purchaseOptionId && (
+                                  <span className="admin-billing-product-id">
+                                    {opt.purchaseOptionId}
+                                  </span>
+                                )}
                               </div>
                               <div className="magnifier-option-right">
                                 <strong>{opt.formattedPrice}</strong>
