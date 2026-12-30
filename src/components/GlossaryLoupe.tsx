@@ -455,28 +455,13 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
           )}
           <button
             type="button"
-            className="glossary-store-fab"
-            onClick={() => {
-              setInspectMode(false);
-              setStoreNotice("");
-              setStoreOpen(true);
-            }}
-            title="돋보기 상품 구매"
-            aria-label="돋보기 상품 구매"
-          >
-            <CreditCard size={15} strokeWidth={2.2} aria-hidden="true" />
-            <span>{quotaChipLabel !== null ? `충전 (${quotaChipLabel})` : "충전"}</span>
-          </button>
-          <button
-            type="button"
             className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}`}
             onPointerDown={handleFabPointerDown}
-            title="끌어서 용어 위에 놓거나 눌러서 단어 선택"
+            title="끌어서 용어 위에 놓거나 화면 어느 곳이든 드래그하여 조회"
             aria-label={inspectMode ? "용어 돋보기 선택 취소" : "용어 사전 돋보기"}
             aria-pressed={inspectMode}
           >
-            <Search size={19} strokeWidth={2.4} aria-hidden="true" />
-            <span className="glossary-loupe-fab-label">용어</span>
+            <Search size={21} strokeWidth={2.4} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -543,18 +528,6 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
                 </div>
               </div>
               <div className="magnifier-store-header-actions">
-                <button
-                  type="button"
-                  className="glossary-header-store-btn"
-                  onClick={() => {
-                    setStoreNotice("");
-                    setStoreOpen(true);
-                  }}
-                  aria-label="돋보기 상품 구매"
-                >
-                  <CreditCard size={13} aria-hidden="true" />
-                  <span>충전</span>
-                </button>
                 <button
                   type="button"
                   className="icon-close-btn"
