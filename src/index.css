@@ -8862,6 +8862,71 @@ html.android-wv {
   word-break: keep-all;
 }
 
+.magnifier-desc-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.2;
+  transition: all 0.15s ease;
+}
+
+.magnifier-desc-toggle-btn:hover,
+.magnifier-desc-toggle-btn.is-open {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.magnifier-desc-bubble {
+  position: relative;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.18);
+  animation: descBubbleFadeIn 0.16s ease-out;
+}
+
+.magnifier-desc-bubble p {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.48;
+  color: var(--text-soft);
+  word-break: keep-all;
+}
+
+.magnifier-desc-bubble-tail {
+  position: absolute;
+  top: -5px;
+  left: 32px;
+  width: 8px;
+  height: 8px;
+  background: var(--card);
+  border-top: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-left: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  transform: rotate(45deg);
+}
+
+@keyframes descBubbleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .magnifier-product-right {
   display: flex;
   align-items: center;

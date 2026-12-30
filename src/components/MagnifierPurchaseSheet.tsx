@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
+  Info,
   LoaderCircle,
   RefreshCw,
   Search,
@@ -380,6 +381,7 @@ export function MagnifierPurchaseSheet({
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
   const [selectedSku, setSelectedSku] = useState("");
   const [selectedOptionId, setSelectedOptionId] = useState("");
+  const [openDescSku, setOpenDescSku] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [rawOpen, setRawOpen] = useState(false);
@@ -893,10 +895,23 @@ export function MagnifierPurchaseSheet({
                           {!showOptions && count !== null && (
                             <span className="admin-billing-count-tag">{count}회</span>
                           )}
+                          {product.description && (
+                            <button
+                              type="button"
+                              className={`magnifier-desc-toggle-btn${openDescSku === product.sku ? " is-open" : ""}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setOpenDescSku((cur) => (cur === product.sku ? null : product.sku));
+                              }}
+                              aria-label={`${product.title || product.sku} 상품 설명 ${openDescSku === product.sku ? "닫기" : "보기"}`}
+                              title="상품 설명 보기"
+                              aria-expanded={openDescSku === product.sku}
+                            >
+                              <Info size={12} strokeWidth={2.4} aria-hidden="true" />
+                              <span>설명</span>
+                            </button>
+                          )}
                         </div>
-                        {product.description && (
-                          <p className="magnifier-product-desc">{product.description}</p>
-                        )}
                       </div>
                       <div className="magnifier-product-right">
                         {showOptions ? (
@@ -940,6 +955,16 @@ export function MagnifierPurchaseSheet({
                         )}
                       </div>
                     </div>
+                    {product.description && openDescSku === product.sku && (
+                      <div
+                        className="magnifier-desc-bubble"
+                        role="tooltip"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <div className="magnifier-desc-bubble-tail" aria-hidden="true" />
+                        <p>{product.description}</p>
+                      </div>
+                    )}
                   </div>
                 );
               })}
