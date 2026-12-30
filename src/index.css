@@ -9143,16 +9143,42 @@ html.android-wv {
   transform: scale(0.96);
 }
 
+.drawer-usage-state-icon {
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.drawer-usage-state-icon.is-ok {
+  color: var(--ok-text, #10b981);
+}
+
+.drawer-usage-state-icon.is-bad {
+  color: var(--bad-text, #ef4444);
+}
+
 .drawer-usage-count-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 6px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border);
   font-size: 0.74rem;
   font-weight: 800;
-  color: var(--primary);
   font-variant-numeric: tabular-nums;
   margin-left: 2px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  transition: all 0.15s ease;
+}
+
+.drawer-usage-count-badge.is-ok {
+  color: var(--ok-text, #10b981);
+  background: var(--ok-bg, rgba(16, 185, 129, 0.12));
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.drawer-usage-count-badge.is-bad {
+  color: var(--bad-text, #ef4444);
+  background: var(--bad-bg, rgba(239, 68, 68, 0.12));
+  border-color: rgba(239, 68, 68, 0.3);
 }

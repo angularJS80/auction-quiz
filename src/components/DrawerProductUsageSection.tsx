@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  CheckCircle2,
   ChevronDown,
   Clock,
   Infinity as InfinityIcon,
   LoaderCircle,
   RefreshCw,
-  Search,
+  XCircle,
 } from "lucide-react";
 import { useIapQuota, type ParsedIapQuota } from "../hooks/useIapQuota";
 
@@ -71,6 +72,9 @@ export function DrawerProductUsageSection({
   }, [detail?.quotas, quota]);
 
   const primaryQuota = quotasToDisplay[0] ?? quota;
+  const isPrimaryAvailable = Boolean(
+    primaryQuota?.unlimited || (primaryQuota?.remaining !== null && (primaryQuota?.remaining ?? 0) > 0),
+  );
 
   const badgeInfo = useMemo(() => {
     if ((loading || detailLoading) && !primaryQuota) {
@@ -115,8 +119,10 @@ export function DrawerProductUsageSection({
           <span className={`drawer-collapse-value drawer-usage-pill ${badgeInfo.tone}`}>
             {primaryQuota?.unlimited ? (
               <InfinityIcon size={11} strokeWidth={2.4} aria-hidden="true" />
+            ) : isPrimaryAvailable ? (
+              <CheckCircle2 size={11} strokeWidth={2.6} aria-hidden="true" />
             ) : (
-              <Search size={10} strokeWidth={2.5} aria-hidden="true" />
+              <XCircle size={11} strokeWidth={2.6} aria-hidden="true" />
             )}
             <span>{badgeInfo.label}</span>
           </span>
@@ -128,62 +134,89 @@ export function DrawerProductUsageSection({
         <div className="drawer-collapse-body">
           <div
             className={`drawer-notif-box drawer-usage-box${
-              primaryQuota?.unlimited || (primaryQuota?.remaining ?? 0) > 0 ? " is-active" : ""
+              isPrimaryAvailable ? " is-active" : ""
             }`}
           >
             {quotasToDisplay.length > 0 ? (
-              quotasToDisplay.map((area, index) => (
-                <div
-                  key={area.quotaKey || index}
-                  className={`drawer-usage-area${index > 0 ? " is-bordered" : ""}`}
-                >
-                  <div className="drawer-usage-area-head">
-                    <div className="drawer-usage-area-title">
-                      <Search size={14} aria-hidden="true" />
-                      <span>{resolveQuotaAreaLabel(area.quotaKey)}</span>
-                      <span className="drawer-usage-count-badge">
-                        {area.unlimited
-                          ? "무제한"
-                          : area.remaining !== null
-                            ? `${area.remaining.toLocaleString("ko-KR")}회`
-                            : "-"}
-                      </span>
-                      {accessToken && (
+              quotasToDisplay.map((area, index) => {
+                const isAvailable = Boolean(
+                  area.unlimited || (area.remaining !== null && area.remaining > 0),
+                );
+                return (
+                  <div
+                    key={area.quotaKey || index}
+                    className={`drawer-usage-area${index > 0 ? " is-bordered" : ""}`}
+                  >
+                    <div className="drawer-usage-area-head">
+                      <div className="drawer-usage-area-title">
+                        {isAvailable ? (
+                          <CheckCircle2
+                            size={16}
+                            strokeWidth={2.4}
+                            className="drawer-usage-state-icon is-ok"
+                            aria-label="이용 가능"
+                          />
+                        ) : (
+                          <XCircle
+                            size={16}
+                            strokeWidth={2.4}
+                            className="drawer-usage-state-icon is-bad"
+                            aria-label="소진됨"
+                          />
+                        )}
+                        <span className="drawer-usage-area-name">
+                          {resolveQuotaAreaLabel(area.quotaKey)}
+                        </span>
+                        <span className={`drawer-usage-count-badge${isAvailable ? " is-ok" : " is-bad"}`}>
+                          {area.unlimited
+                            ? "무제한"
+                            : area.remaining !== null
+                              ? `${area.remaining.toLocaleString("ko-KR")}회`
+                              : "-"}
+                        </span>
+                        {accessToken && (
+                          <button
+                            type="button"
+                            className="drawer-usage-inline-charge-btn"
+                            onClick={onOpenStore}
+                            aria-label="충전"
+                          >
+                            충전
+                          </button>
+                        )}
+                      </div>
+                      {index === 0 && (
                         <button
                           type="button"
-                          className="drawer-usage-inline-charge-btn"
-                          onClick={onOpenStore}
-                          aria-label="충전"
+                          className="drawer-notif-settings-btn drawer-usage-refresh-btn"
+                          disabled={detailLoading}
+                          onClick={() => void refreshDetailed({ includeLogs: true })}
+                          title="보유 아이템 새로고침"
                         >
-                          충전
+                          {detailLoading ? (
+                            <LoaderCircle size={11} className="spin" aria-hidden="true" />
+                          ) : (
+                            <RefreshCw size={11} aria-hidden="true" />
+                          )}
+                          <span>새로고침</span>
                         </button>
                       )}
                     </div>
-                    {index === 0 && (
-                      <button
-                        type="button"
-                        className="drawer-notif-settings-btn drawer-usage-refresh-btn"
-                        disabled={detailLoading}
-                        onClick={() => void refreshDetailed({ includeLogs: true })}
-                        title="보유 아이템 새로고침"
-                      >
-                        {detailLoading ? (
-                          <LoaderCircle size={11} className="spin" aria-hidden="true" />
-                        ) : (
-                          <RefreshCw size={11} aria-hidden="true" />
-                        )}
-                        <span>새로고침</span>
-                      </button>
-                    )}
                   </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="drawer-usage-area">
                 <div className="drawer-usage-area-head">
                   <div className="drawer-usage-area-title">
-                    <Search size={14} aria-hidden="true" />
-                    <span>용어 돋보기</span>
+                    <XCircle
+                      size={16}
+                      strokeWidth={2.4}
+                      className="drawer-usage-state-icon is-bad"
+                      aria-label="소진됨"
+                    />
+                    <span className="drawer-usage-area-name">용어 돋보기</span>
+                    <span className="drawer-usage-count-badge is-bad">0회</span>
                     {accessToken && (
                       <button
                         type="button"
