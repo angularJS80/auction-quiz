@@ -179,6 +179,7 @@ export function useAndroidBilling() {
   const [billingReady, setBillingReady] = useState<boolean>(() => readBillingReady());
   const [products, setProducts] = useState<BillingProductDetail[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [purchasingSku, setPurchasingSku] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<BillingSyncResult | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
@@ -236,6 +237,7 @@ export function useAndroidBilling() {
       if (rawError) {
         clearWaitTimeout();
         setSyncing(false);
+        setPurchasingSku(null);
         setLastResult({
           eventName,
           at: formatNowTime(),
@@ -266,11 +268,23 @@ export function useAndroidBilling() {
       if (eventName !== "auction-quiz-billing-ready") {
         clearWaitTimeout();
         setSyncing(false);
+        setPurchasingSku(null);
+        const eventMessage =
+          typeof record?.message === "string" && record.message.trim()
+            ? record.message.trim()
+            : "결제 이벤트를 수신했습니다. 아래 수신 원본 데이터(JSON)를 확인해 주세요.";
+        const statusText = typeof record?.status === "string" ? record.status.toLowerCase() : "";
+        const isSuccess =
+          record?.ok === true ||
+          statusText.includes("success") ||
+          statusText.includes("purchased") ||
+          statusText.includes("complete");
+        const isCancelOrWarn = statusText.includes("cancel") || statusText.includes("pending");
         setLastResult({
           eventName,
           at: formatNowTime(),
-          tone: "info",
-          message: "결제 이벤트를 수신했습니다. 아래 수신 원본 데이터(JSON)를 확인해 주세요.",
+          tone: isSuccess ? "ok" : isCancelOrWarn ? "warn" : "info",
+          message: eventMessage,
           rawPayload: safeStringify(detail),
         });
       }
@@ -368,13 +382,89 @@ export function useAndroidBilling() {
     return true;
   }, [clearWaitTimeout, refreshBillingStatus]);
 
+  const purchaseProduct = useCallback(
+    (productId: string, options?: { offerToken?: string; accountId?: string }) => {
+      const cleanedSku = productId.trim();
+      if (!cleanedSku) return false;
+
+      const { available, ready } = refreshBillingStatus();
+      if (!available) {
+        setPurchasingSku(null);
+        setLastResult({
+          eventName: "window.AuctionQuizBilling",
+          at: formatNowTime(),
+          tone: "warn",
+          message: "일반 웹 브라우저에는 결제 브리지가 없습니다. 안드로이드 앱에서 결제해 주세요.",
+        });
+        return false;
+      }
+
+      const bridge = window.AuctionQuizBilling;
+      if (!bridge || typeof bridge.purchase !== "function") {
+        setPurchasingSku(null);
+        setLastResult({
+          eventName: "purchase()",
+          at: formatNowTime(),
+          tone: "err",
+          message: "안드로이드 결제 브리지의 purchase() 메서드가 연결되어 있지 않습니다.",
+        });
+        return false;
+      }
+
+      setPurchasingSku(cleanedSku);
+      setLastResult({
+        eventName: `purchase("${cleanedSku}")`,
+        at: formatNowTime(),
+        tone: "info",
+        message: ready
+          ? "Google Play 결제창을 요청했습니다. 안드로이드 결제 결과를 기다리는 중..."
+          : "결제 서비스 미준비 상태이지만 결제 요청을 전달했습니다.",
+      });
+
+      try {
+        if (options?.offerToken || options?.accountId) {
+          billingDebugLog("bridge.purchase(sub)", {
+            productId: cleanedSku,
+            hasOfferToken: Boolean(options.offerToken),
+            hasAccountId: Boolean(options.accountId),
+          });
+          bridge.purchase(cleanedSku, options.offerToken ?? "", options.accountId ?? "");
+        } else {
+          billingDebugLog("bridge.purchase(inapp)", { productId: cleanedSku });
+          bridge.purchase(cleanedSku);
+        }
+        return true;
+      } catch (error) {
+        setPurchasingSku(null);
+        const message =
+          error instanceof Error ? error.message : "결제 요청 호출 중 오류가 발생했습니다.";
+        billingDebugWarn("bridge.purchase error", { productId: cleanedSku, message });
+        setLastResult({
+          eventName: `purchase("${cleanedSku}")`,
+          at: formatNowTime(),
+          tone: "err",
+          message,
+        });
+        return false;
+      }
+    },
+    [refreshBillingStatus],
+  );
+
+  const clearLastResult = useCallback(() => {
+    setLastResult(null);
+  }, []);
+
   return {
     bridgeAvailable,
     billingReady,
     products,
     syncing,
+    purchasingSku,
     lastResult,
     refreshBillingStatus,
     queryProductDetails,
+    purchaseProduct,
+    clearLastResult,
   };
 }

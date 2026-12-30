@@ -177,6 +177,33 @@ export function reloadAdminIapCache(accessToken: string): Promise<AdminIapMutati
   });
 }
 
+export type PublicIapProduct = {
+  sku: string;
+  productType?: string;
+  status?: string;
+  title?: string;
+  description?: string;
+  priceMicros?: number;
+  currency?: string;
+  formattedPrice?: string;
+  purchaseType?: string;
+  defaultLanguage?: string;
+  syncedAt?: string;
+};
+
+export type PublicIapProductsResponse = {
+  ok?: boolean;
+  source?: string;
+  syncedAt?: string;
+  count?: number;
+  products?: PublicIapProduct[];
+  error?: string;
+};
+
+export function getPublicIapProducts(): Promise<PublicIapProductsResponse> {
+  return apiRequest<PublicIapProductsResponse>("/api/iap/products");
+}
+
 export type DayProgressItem = {
   answeredCount: number;
   correctCount: number;

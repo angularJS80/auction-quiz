@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   BookOpen,
+  CreditCard,
   Info,
   Lightbulb,
   LoaderCircle,
@@ -12,6 +13,7 @@ import {
 import { useGlossaryLookup } from "../hooks/useGlossaryLookup";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { detectTermAtPoint, type DetectedTermHit } from "../utils/glossaryHitTest";
+import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
 
 type GlossaryLoupeProps = {
   context?: string;
@@ -53,6 +55,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
   const [pinnedRange, setPinnedRange] = useState<Range | null>(null);
   const [inspectMode, setInspectMode] = useState(false);
   const [queryInput, setQueryInput] = useState("");
+  const [storeOpen, setStoreOpen] = useState(false);
 
   const dragRef = useRef<DragState | null>(null);
   const liveHitRef = useRef<DetectedTermHit | null>(null);
@@ -82,6 +85,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       setPinnedRects([]);
       setPinnedRange(null);
       setInspectMode(false);
+      setStoreOpen(false);
     }
   }, [enabled]);
 
@@ -391,6 +395,19 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
           )}
           <button
             type="button"
+            className="glossary-store-fab"
+            onClick={() => {
+              setInspectMode(false);
+              setStoreOpen(true);
+            }}
+            title="돋보기 상품 구매"
+            aria-label="돋보기 상품 구매"
+          >
+            <CreditCard size={15} strokeWidth={2.2} aria-hidden="true" />
+            <span>충전</span>
+          </button>
+          <button
+            type="button"
             className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}`}
             onPointerDown={handleFabPointerDown}
             title="끌어서 용어 위에 놓거나 눌러서 단어 선택"
@@ -447,14 +464,25 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                className="icon-close-btn"
-                onClick={handleDismissSheet}
-                aria-label="닫기"
-              >
-                <X size={16} />
-              </button>
+              <div className="magnifier-store-header-actions">
+                <button
+                  type="button"
+                  className="glossary-header-store-btn"
+                  onClick={() => setStoreOpen(true)}
+                  aria-label="돋보기 상품 구매"
+                >
+                  <CreditCard size={13} aria-hidden="true" />
+                  <span>충전</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-close-btn"
+                  onClick={handleDismissSheet}
+                  aria-label="닫기"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             <form className="glossary-search-form" onSubmit={handleSearchSubmit}>
@@ -567,6 +595,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
           </section>
         </div>
       )}
+      <MagnifierPurchaseSheet open={storeOpen} onClose={() => setStoreOpen(false)} />
     </>,
     document.body,
   );
