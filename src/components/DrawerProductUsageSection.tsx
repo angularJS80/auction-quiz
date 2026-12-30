@@ -269,7 +269,7 @@ export function DrawerProductUsageSection({
           }
         }}
       >
-        <h3>돋보기 이용현황 및 상품 구매</h3>
+        <h3>보유 아이템</h3>
         <span className="drawer-collapse-right">
           <span className={`drawer-collapse-value drawer-usage-pill ${badgeInfo.tone}`}>
             {primaryQuota?.unlimited ? (
