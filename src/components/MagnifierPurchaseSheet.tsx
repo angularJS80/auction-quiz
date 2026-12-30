@@ -1050,6 +1050,9 @@ export function MagnifierPurchaseSheet({
                   productType:
                     selectedProduct.productType === "subscription" ? "subscription" : "inapp",
                   ...(selectedOption?.offerToken ? { offerToken: selectedOption.offerToken } : {}),
+                  ...(selectedOption?.purchaseOptionId
+                    ? { purchaseOptionId: selectedOption.purchaseOptionId }
+                    : {}),
                 });
               }}
             >

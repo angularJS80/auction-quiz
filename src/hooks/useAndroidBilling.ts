@@ -32,7 +32,17 @@ export type BillingProductDetail = {
 export interface AuctionQuizBillingBridge {
   isBillingReady?: () => boolean;
   queryProductDetails?: (productIds?: string | string[]) => void;
-  purchase?: (productId: string, offerToken?: string, accountId?: string) => void;
+  purchase?: (
+    productId: string,
+    offerToken?: string,
+    accountId?: string,
+    purchaseOptionId?: string,
+  ) => void;
+  purchaseWithOption?: (
+    productId: string,
+    purchaseOptionId?: string,
+    offerToken?: string,
+  ) => void;
   consumePurchase?: (purchaseToken: string) => void;
   acknowledgePurchase?: (purchaseToken: string) => void;
   queryPurchases?: () => void;
@@ -760,7 +770,12 @@ export function useAndroidBilling() {
   const purchaseProduct = useCallback(
     (
       productId: string,
-      options?: { offerToken?: string; accountId?: string; productType?: "inapp" | "subscription" },
+      options?: {
+        offerToken?: string;
+        purchaseOptionId?: string;
+        accountId?: string;
+        productType?: "inapp" | "subscription";
+      },
     ) => {
       const cleanedSku = productId.trim();
       if (!cleanedSku) return false;
@@ -778,7 +793,9 @@ export function useAndroidBilling() {
       }
 
       const bridge = window.AuctionQuizBilling;
-      if (!bridge || typeof bridge.purchase !== "function") {
+      const hasPurchaseWithOption = typeof bridge?.purchaseWithOption === "function";
+      const hasPurchase = typeof bridge?.purchase === "function";
+      if (!bridge || (!hasPurchase && !hasPurchaseWithOption)) {
         setPurchasingSku(null);
         setLastResult({
           eventName: "purchase()",
@@ -789,9 +806,13 @@ export function useAndroidBilling() {
         return false;
       }
 
+      const offerToken = options?.offerToken?.trim() ?? "";
+      const purchaseOptionId = options?.purchaseOptionId?.trim() ?? "";
+      const accountId = options?.accountId?.trim() ?? "";
+
       setPurchasingSku(cleanedSku);
       setLastResult({
-        eventName: `purchase("${cleanedSku}")`,
+        eventName: `purchase("${cleanedSku}"${purchaseOptionId ? `, "${purchaseOptionId}"` : ""})`,
         at: formatNowTime(),
         tone: "info",
         message: ready
@@ -800,22 +821,62 @@ export function useAndroidBilling() {
       });
 
       try {
-        if (options?.offerToken || options?.accountId) {
-          billingDebugLog("bridge.purchase(offer)", {
+        if (purchaseOptionId && hasPurchaseWithOption && bridge.purchaseWithOption) {
+          billingDebugLog("bridge.purchaseWithOption", {
             productId: cleanedSku,
-            productType: options.productType,
-            hasOfferToken: Boolean(options.offerToken),
-            hasAccountId: Boolean(options.accountId),
+            productType: options?.productType ?? "inapp",
+            purchaseOptionId,
+            hasOfferToken: Boolean(offerToken),
           });
-          bridge.purchase(cleanedSku, options.offerToken ?? "", options.accountId ?? "");
-        } else {
+          bridge.purchaseWithOption(cleanedSku, purchaseOptionId, offerToken);
+          return true;
+        }
+
+        if (hasPurchase && bridge.purchase) {
+          if (purchaseOptionId) {
+            try {
+              billingDebugLog("bridge.purchase(option)", {
+                productId: cleanedSku,
+                productType: options?.productType ?? "inapp",
+                purchaseOptionId,
+                hasOfferToken: Boolean(offerToken),
+                hasAccountId: Boolean(accountId),
+              });
+              bridge.purchase(cleanedSku, offerToken, accountId, purchaseOptionId);
+              return true;
+            } catch (arityError) {
+              billingDebugWarn("bridge.purchase 4-arg fallback", {
+                message: arityError instanceof Error ? arityError.message : String(arityError),
+              });
+            }
+          }
+
+          if (offerToken || accountId) {
+            try {
+              billingDebugLog("bridge.purchase(offer)", {
+                productId: cleanedSku,
+                productType: options?.productType ?? "inapp",
+                hasOfferToken: Boolean(offerToken),
+                hasAccountId: Boolean(accountId),
+              });
+              bridge.purchase(cleanedSku, offerToken, accountId);
+              return true;
+            } catch (arityError) {
+              billingDebugWarn("bridge.purchase 3-arg fallback", {
+                message: arityError instanceof Error ? arityError.message : String(arityError),
+              });
+            }
+          }
+
           billingDebugLog("bridge.purchase(inapp)", {
             productId: cleanedSku,
             productType: options?.productType ?? "inapp",
           });
           bridge.purchase(cleanedSku);
+          return true;
         }
-        return true;
+
+        return false;
       } catch (error) {
         setPurchasingSku(null);
         const message =
