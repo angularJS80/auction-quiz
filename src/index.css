@@ -8955,59 +8955,63 @@ html.android-wv {
   gap: 6px;
 }
 
-.magnifier-option-list {
-  display: grid;
-  gap: 6px;
-  padding-left: 10px;
-  border-left: 2px solid color-mix(in srgb, var(--primary) 45%, var(--border));
-}
-
-.magnifier-option-card {
+.magnifier-option-combobox-wrap {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  animation: fadeIn 0.16s ease;
 }
 
-.magnifier-option-card.is-selected {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary-soft) 55%, var(--card));
-}
-
-.magnifier-option-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.magnifier-option-copy strong {
-  font-size: 0.84rem;
-  font-weight: 800;
-  color: var(--text-strong);
-}
-
-.magnifier-option-right {
+.magnifier-option-combobox-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
-.magnifier-option-right strong {
-  font-size: 0.86rem;
-  font-weight: 800;
+.magnifier-option-combobox-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.magnifier-option-combobox-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--card);
   color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 26px 6px 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.magnifier-option-combobox-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.magnifier-option-combobox-arrow {
+  position: absolute;
+  right: 8px;
+  color: var(--muted);
+  pointer-events: none;
 }
 
 .admin-billing-product-group {

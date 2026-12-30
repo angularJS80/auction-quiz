@@ -876,9 +876,13 @@ export function MagnifierPurchaseSheet({
                       </div>
                       <div className="magnifier-product-right">
                         <strong className="magnifier-product-price">
-                          {showOptions ? `${opts[0].formattedPrice}~` : formatProductPrice(product)}
+                          {isSelected && showOptions && selectedOption
+                            ? selectedOption.formattedPrice
+                            : showOptions
+                              ? `${opts[0].formattedPrice}~`
+                              : formatProductPrice(product)}
                         </strong>
-                        {isSelected && !showOptions && (
+                        {isSelected && (
                           <CheckCircle2
                             size={16}
                             className="magnifier-product-check"
@@ -889,48 +893,33 @@ export function MagnifierPurchaseSheet({
                     </button>
 
                     {isSelected && showOptions && (
-                      <div
-                        className="magnifier-option-list"
-                        role="radiogroup"
-                        aria-label="구매 옵션 선택"
-                      >
-                        {opts.map((opt) => {
-                          const optSelected = opt.id === selectedOption?.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={optSelected}
-                              className={`magnifier-option-card${optSelected ? " is-selected" : ""}`}
-                              onClick={() => setSelectedOptionId(opt.id)}
-                            >
-                              <div className="magnifier-option-copy">
-                                <div className="magnifier-product-head">
-                                  <strong>{opt.label}</strong>
-                                  {opt.isDefault && (
-                                    <span className="admin-billing-state-tag">기본</span>
-                                  )}
-                                </div>
-                                {opt.purchaseOptionId && (
-                                  <span className="admin-billing-product-id">
-                                    {opt.purchaseOptionId}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="magnifier-option-right">
-                                <strong>{opt.formattedPrice}</strong>
-                                {optSelected && (
-                                  <CheckCircle2
-                                    size={15}
-                                    className="magnifier-product-check"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })}
+                      <div className="magnifier-option-combobox-wrap">
+                        <label
+                          htmlFor={`magnifier-opt-select-${product.sku}`}
+                          className="magnifier-option-combobox-label"
+                        >
+                          옵션 선택
+                        </label>
+                        <div className="magnifier-option-combobox-field">
+                          <select
+                            id={`magnifier-opt-select-${product.sku}`}
+                            className="magnifier-option-combobox-select"
+                            value={selectedOptionId}
+                            onChange={(event) => setSelectedOptionId(event.target.value)}
+                            aria-label={`${product.title || product.sku} 구매 옵션 선택`}
+                          >
+                            {opts.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.label} · {opt.formattedPrice} {opt.isDefault ? "(기본)" : ""}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={14}
+                            className="magnifier-option-combobox-arrow"
+                            aria-hidden="true"
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
