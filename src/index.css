@@ -6961,6 +6961,26 @@ html.android-wv {
   border-color: var(--primary);
 }
 
+.glossary-loupe-fab.is-available {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15), 0 8px 24px rgba(2, 6, 23, 0.28);
+}
+
+.glossary-loupe-fab.is-available:hover {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 8px 24px rgba(2, 6, 23, 0.32);
+}
+
+.glossary-loupe-fab.is-exhausted {
+  border-color: rgba(239, 68, 68, 0.6);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.15), 0 8px 24px rgba(2, 6, 23, 0.28);
+}
+
+.glossary-loupe-fab.is-exhausted:hover {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28), 0 8px 24px rgba(2, 6, 23, 0.32);
+}
+
 .glossary-loupe-fab:active {
   cursor: grabbing;
   transform: scale(0.96);
@@ -6970,6 +6990,22 @@ html.android-wv {
   background: var(--primary);
   border-color: var(--primary);
   color: #111827;
+}
+
+.magnifier-status-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.magnifier-status-icon .magnifier-status-slash {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+}
+
+.drawer-usage-header-icon {
+  flex-shrink: 0;
+  margin-right: 2px;
 }
 
 .glossary-sheet-backdrop {

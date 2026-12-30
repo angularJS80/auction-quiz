@@ -15,6 +15,7 @@ import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { useIapQuota } from "../hooks/useIapQuota";
 import { detectTermAtPoint, type DetectedTermHit } from "../utils/glossaryHitTest";
 import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
+import { MagnifierStatusIcon } from "./MagnifierStatusIcon";
 
 type GlossaryLoupeProps = {
   context?: string;
@@ -338,6 +339,13 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
     if (!enabled) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
+
+    if (!isLoupeAvailable && accessToken) {
+      setStoreNotice("돋보기 잔여 횟수가 부족합니다. 충전 후 이용해 주세요.");
+      setStoreOpen(true);
+      return;
+    }
+
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
     } catch {
@@ -377,6 +385,13 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
   }
 
   if (!enabled) return null;
+
+  const isLoupeAvailable =
+    !accessToken ||
+    Boolean(
+      quota?.unlimited ||
+        (quota?.remaining !== null && quota?.remaining !== undefined && quota.remaining > 0),
+    );
 
   const quotaChipLabel = quota?.unlimited
     ? "∞"
@@ -455,13 +470,27 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
           )}
           <button
             type="button"
-            className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}`}
+            className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}${isLoupeAvailable ? " is-available" : " is-exhausted"}`}
             onPointerDown={handleFabPointerDown}
-            title="끌어서 용어 위에 놓거나 화면 어느 곳이든 드래그하여 조회"
-            aria-label={inspectMode ? "용어 돋보기 선택 취소" : "용어 사전 돋보기"}
+            title={
+              isLoupeAvailable
+                ? "끌어서 용어 위에 놓거나 화면 어느 곳이든 드래그하여 조회"
+                : "돋보기 잔여 횟수 소진됨 (탭하여 충전)"
+            }
+            aria-label={
+              inspectMode
+                ? "용어 돋보기 선택 취소"
+                : isLoupeAvailable
+                  ? "용어 사전 돋보기 (이용 가능)"
+                  : "용어 사전 돋보기 (소진됨 · 충전 필요)"
+            }
             aria-pressed={inspectMode}
           >
-            <Search size={21} strokeWidth={2.4} aria-hidden="true" />
+            <MagnifierStatusIcon
+              available={isLoupeAvailable}
+              size={22}
+              showCompassHints={true}
+            />
           </button>
         </div>
       )}
@@ -653,6 +682,7 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
       )}
       <MagnifierPurchaseSheet
         open={storeOpen}
+        initialSku="quiz_magnifier"
         onClose={() => {
           setStoreOpen(false);
           setStoreNotice("");

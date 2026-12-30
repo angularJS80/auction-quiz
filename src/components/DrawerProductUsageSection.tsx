@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  CheckCircle2,
   ChevronDown,
   Clock,
   Infinity as InfinityIcon,
   LoaderCircle,
   RefreshCw,
-  XCircle,
 } from "lucide-react";
 import { useIapQuota, type ParsedIapQuota } from "../hooks/useIapQuota";
+import { MagnifierStatusIcon } from "./MagnifierStatusIcon";
 
 type DrawerProductUsageSectionProps = {
   accessToken?: string;
   drawerOpen: boolean;
-  onOpenStore: () => void;
+  onOpenStore: (targetSku?: string) => void;
 };
 
 function formatShortDateTime(raw: string | null | undefined): string {
@@ -36,6 +35,14 @@ function resolveQuotaAreaLabel(quotaKey: string): string {
     return "학습 해설";
   }
   return quotaKey;
+}
+
+function resolveSkuForQuotaKey(quotaKey?: string): string {
+  const normalized = (quotaKey || "").trim().toLowerCase();
+  if (!normalized || normalized === "magnifier" || normalized === "glossary" || normalized === "default") {
+    return "quiz_magnifier";
+  }
+  return normalized;
 }
 
 export function DrawerProductUsageSection({
@@ -119,10 +126,13 @@ export function DrawerProductUsageSection({
           <span className={`drawer-collapse-value drawer-usage-pill ${badgeInfo.tone}`}>
             {primaryQuota?.unlimited ? (
               <InfinityIcon size={11} strokeWidth={2.4} aria-hidden="true" />
-            ) : isPrimaryAvailable ? (
-              <CheckCircle2 size={11} strokeWidth={2.6} aria-hidden="true" />
             ) : (
-              <XCircle size={11} strokeWidth={2.6} aria-hidden="true" />
+              <MagnifierStatusIcon
+                available={isPrimaryAvailable}
+                size={12}
+                className="drawer-usage-header-icon"
+                aria-hidden="true"
+              />
             )}
             <span>{badgeInfo.label}</span>
           </span>
@@ -149,21 +159,12 @@ export function DrawerProductUsageSection({
                   >
                     <div className="drawer-usage-area-head">
                       <div className="drawer-usage-area-title">
-                        {isAvailable ? (
-                          <CheckCircle2
-                            size={16}
-                            strokeWidth={2.4}
-                            className="drawer-usage-state-icon is-ok"
-                            aria-label="이용 가능"
-                          />
-                        ) : (
-                          <XCircle
-                            size={16}
-                            strokeWidth={2.4}
-                            className="drawer-usage-state-icon is-bad"
-                            aria-label="소진됨"
-                          />
-                        )}
+                        <MagnifierStatusIcon
+                          available={isAvailable}
+                          size={18}
+                          className="drawer-usage-state-icon"
+                          aria-label={isAvailable ? "이용 가능" : "소진됨"}
+                        />
                         <span className="drawer-usage-area-name">
                           {resolveQuotaAreaLabel(area.quotaKey)}
                         </span>
@@ -178,7 +179,7 @@ export function DrawerProductUsageSection({
                           <button
                             type="button"
                             className="drawer-usage-inline-charge-btn"
-                            onClick={onOpenStore}
+                            onClick={() => onOpenStore(resolveSkuForQuotaKey(area.quotaKey))}
                             aria-label="충전"
                           >
                             충전
@@ -209,10 +210,10 @@ export function DrawerProductUsageSection({
               <div className="drawer-usage-area">
                 <div className="drawer-usage-area-head">
                   <div className="drawer-usage-area-title">
-                    <XCircle
-                      size={16}
-                      strokeWidth={2.4}
-                      className="drawer-usage-state-icon is-bad"
+                    <MagnifierStatusIcon
+                      available={false}
+                      size={18}
+                      className="drawer-usage-state-icon"
                       aria-label="소진됨"
                     />
                     <span className="drawer-usage-area-name">용어 돋보기</span>
@@ -221,7 +222,7 @@ export function DrawerProductUsageSection({
                       <button
                         type="button"
                         className="drawer-usage-inline-charge-btn"
-                        onClick={onOpenStore}
+                        onClick={() => onOpenStore("quiz_magnifier")}
                         aria-label="충전"
                       >
                         충전

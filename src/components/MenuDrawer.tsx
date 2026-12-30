@@ -222,6 +222,7 @@ export function MenuDrawer({
   const [intentTestOpen, setIntentTestOpen] = useState(false);
   const [billingSyncOpen, setBillingSyncOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
+  const [storeInitialSku, setStoreInitialSku] = useState<string | undefined>("quiz_magnifier");
   const {
     quota: storeQuota,
     loading: storeQuotaLoading,
@@ -416,8 +417,9 @@ export function MenuDrawer({
             <DrawerProductUsageSection
               accessToken={session?.access_token}
               drawerOpen={open}
-              onOpenStore={() => {
+              onOpenStore={(targetSku) => {
                 setOpen(false);
+                setStoreInitialSku(targetSku || "quiz_magnifier");
                 setStoreOpen(true);
               }}
             />
@@ -1074,6 +1076,7 @@ export function MenuDrawer({
       )}
       <MagnifierPurchaseSheet
         open={storeOpen}
+        initialSku={storeInitialSku}
         onClose={() => {
           setStoreOpen(false);
           void refreshStoreDetail({ includeLogs: true });

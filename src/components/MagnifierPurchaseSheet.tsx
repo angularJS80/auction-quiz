@@ -35,6 +35,8 @@ type MagnifierPurchaseSheetProps = {
   quota: ParsedIapQuota | null;
   quotaLoading?: boolean;
   noticeMessage?: string;
+  initialSku?: string;
+  initialOptionId?: string;
   onRefreshQuota: () => Promise<ParsedIapQuota | null>;
   onGrantQuota: (payload: IapQuotaGrantRequest) => Promise<IapQuotaGrantResponse>;
 };
@@ -76,17 +78,10 @@ type DisplayOption = {
   isDefault: boolean;
 };
 
-function isMagnifierProduct(product: PublicIapProduct): boolean {
+function isPurchasableProduct(product: PublicIapProduct): boolean {
   const status = String(product.status ?? "").trim().toLowerCase();
   if (status && status !== "active") return false;
-  const sku = String(product.sku ?? "").toLowerCase();
-  const title = String(product.title ?? "").toLowerCase();
-  return (
-    sku.includes("magnifier") ||
-    sku.includes("돋보기") ||
-    title.includes("돋보기") ||
-    title.includes("magnifier")
-  );
+  return true;
 }
 
 function formatPriceMicros(micros?: number, currency?: string): string {
@@ -360,6 +355,8 @@ export function MagnifierPurchaseSheet({
   quota,
   quotaLoading = false,
   noticeMessage = "",
+  initialSku,
+  initialOptionId,
   onRefreshQuota,
   onGrantQuota,
 }: MagnifierPurchaseSheetProps) {
@@ -407,25 +404,32 @@ export function MagnifierPurchaseSheet({
   const onGrantQuotaRef = useRef(onGrantQuota);
   onGrantQuotaRef.current = onGrantQuota;
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async (targetSku?: string) => {
     setLoading(true);
     setError("");
     try {
       const res = await getPublicIapProducts();
       const all = Array.isArray(res.products) ? res.products : [];
-      const filtered = all.filter(isMagnifierProduct);
+      const filtered = all.filter(isPurchasableProduct);
       setProducts(filtered);
-      setSelectedSku((prev) =>
-        filtered.some((item) => item.sku === prev) ? prev : (filtered[0]?.sku ?? ""),
-      );
+      const preferredSku = targetSku || initialSku;
+      setSelectedSku((prev) => {
+        if (preferredSku && filtered.some((item) => item.sku === preferredSku)) {
+          return preferredSku;
+        }
+        if (prev && filtered.some((item) => item.sku === prev)) {
+          return prev;
+        }
+        return filtered[0]?.sku ?? "";
+      });
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "돋보기 상품 목록을 불러오지 못했습니다.",
+        caught instanceof Error ? caught.message : "상품 목록을 불러오지 못했습니다.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialSku]);
 
   useEffect(() => {
     if (!open) {
@@ -435,7 +439,7 @@ export function MagnifierPurchaseSheet({
       return;
     }
     const { available } = refreshBillingStatus();
-    void loadProducts();
+    void loadProducts(initialSku);
     if (available) {
       queryProductDetails();
       queryOwnedPurchases();
@@ -445,6 +449,7 @@ export function MagnifierPurchaseSheet({
     }
   }, [
     accessToken,
+    initialSku,
     loadProducts,
     onRefreshQuota,
     open,
@@ -492,11 +497,14 @@ export function MagnifierPurchaseSheet({
       return;
     }
     setSelectedOptionId((prev) => {
+      if (initialOptionId && selectedProductOptions.some((opt) => opt.id === initialOptionId)) {
+        return initialOptionId;
+      }
       if (selectedProductOptions.some((opt) => opt.id === prev)) return prev;
       const defaultOpt = selectedProductOptions.find((opt) => opt.isDefault);
       return (defaultOpt ?? selectedProductOptions[0]).id;
     });
-  }, [selectedProductOptions]);
+  }, [initialOptionId, selectedProductOptions]);
 
   const selectedOption = useMemo(
     () => selectedProductOptions.find((opt) => opt.id === selectedOptionId) ?? null,
@@ -762,14 +770,14 @@ export function MagnifierPurchaseSheet({
         className="glossary-sheet magnifier-store-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="돋보기 상품 구매"
+        aria-label="이용권 및 상품 구매"
       >
         <div className="glossary-sheet-header">
           <div className="glossary-sheet-title-wrap">
             <div className="glossary-sheet-heading">
               <div className="glossary-sheet-title-row magnifier-store-title-row">
-                <Search size={16} aria-hidden="true" />
-                <h3>돋보기 상품 구매</h3>
+                <CreditCard size={16} aria-hidden="true" />
+                <h3>이용권 · 상품 구매</h3>
                 <span className={`version-badge ${badgeClass}`}>{badgeLabel}</span>
               </div>
               <div className="glossary-sheet-meta">
@@ -786,7 +794,7 @@ export function MagnifierPurchaseSheet({
               onClick={() => {
                 verifiedTokensStartedRef.current.clear();
                 setOwnedVerifyMap({});
-                void loadProducts();
+                void loadProducts(selectedSku);
                 if (bridgeAvailable) {
                   queryProductDetails();
                   queryOwnedPurchases();
@@ -825,7 +833,7 @@ export function MagnifierPurchaseSheet({
             <div className="glossary-loading-box">
               <LoaderCircle className="spin" size={20} aria-hidden="true" />
               <div className="glossary-loading-copy">
-                <strong>돋보기 상품을 불러오는 중...</strong>
+                <strong>상품 목록을 불러오는 중...</strong>
                 <span>백엔드에 동기화된 상품 정보를 확인합니다.</span>
               </div>
             </div>
@@ -835,17 +843,17 @@ export function MagnifierPurchaseSheet({
               <button
                 type="button"
                 className="glossary-retry-btn"
-                onClick={() => void loadProducts()}
+                onClick={() => void loadProducts(selectedSku)}
               >
                 다시 시도
               </button>
             </div>
           ) : products.length === 0 ? (
             <div className="glossary-error-box" role="status">
-              <p>현재 판매 중인 돋보기 상품이 없습니다.</p>
+              <p>현재 판매 중인 상품이 없습니다.</p>
             </div>
           ) : (
-            <div className="magnifier-product-list" role="radiogroup" aria-label="돋보기 상품 선택">
+            <div className="magnifier-product-list" role="radiogroup" aria-label="이용권 및 상품 선택">
               {products.map((product) => {
                 const isSelected = product.sku === selectedProduct?.sku;
                 const count = parseMagnifierCountFromProductId(product.sku);
@@ -865,6 +873,9 @@ export function MagnifierPurchaseSheet({
                           <strong>{product.title || product.sku}</strong>
                           {count !== null && (
                             <span className="admin-billing-count-tag">{count}회</span>
+                          )}
+                          {product.productType === "subscription" && (
+                            <span className="admin-billing-state-tag">구독</span>
                           )}
                           {showOptions && (
                             <span className="admin-billing-state-tag">옵션 {opts.length}개</span>
@@ -1056,7 +1067,7 @@ export function MagnifierPurchaseSheet({
                     ? "결제 요청 중..."
                     : selectedOption && selectedProductOptions.length > 1
                       ? `${selectedOption.label} · ${activePriceLabel} 결제하기`
-                      : `${activePriceLabel} 결제하기`}
+                      : `${selectedProduct.title || selectedProduct.sku} · ${activePriceLabel} 결제하기`}
               </span>
             </button>
           )}
