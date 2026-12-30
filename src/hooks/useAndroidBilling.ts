@@ -498,16 +498,18 @@ export function useAndroidBilling() {
       });
 
       try {
-        if (options?.offerToken || options?.accountId) {
+        const productType = options?.productType ?? (cleanedSku.includes("month") || cleanedSku.includes("pass") || cleanedSku.includes("sub") ? "subscription" : "inapp");
+        if (options?.offerToken || options?.accountId || productType === "subscription") {
           billingDebugLog("bridge.purchase(sub)", {
             productId: cleanedSku,
-            hasOfferToken: Boolean(options.offerToken),
-            hasAccountId: Boolean(options.accountId),
+            productType,
+            hasOfferToken: Boolean(options?.offerToken),
+            hasAccountId: Boolean(options?.accountId),
           });
-          bridge.purchase(cleanedSku, options.offerToken ?? "", options.accountId ?? "");
+          bridge.purchase(cleanedSku, options?.offerToken ?? "", options?.accountId ?? "", productType);
         } else {
-          billingDebugLog("bridge.purchase(inapp)", { productId: cleanedSku });
-          bridge.purchase(cleanedSku);
+          billingDebugLog("bridge.purchase(inapp)", { productId: cleanedSku, productType });
+          bridge.purchase(cleanedSku, productType);
         }
         return true;
       } catch (error) {

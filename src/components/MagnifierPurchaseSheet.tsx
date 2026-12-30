@@ -424,7 +424,10 @@ export function MagnifierPurchaseSheet({
               disabled={isBusy || loading}
               onClick={() => {
                 setGrantFeedback(null);
-                purchaseProduct(selectedProduct.sku);
+                purchaseProduct(selectedProduct.sku, {
+                  productType:
+                    selectedProduct.productType === "subscription" ? "subscription" : "inapp",
+                });
               }}
             >
               {isBusy ? (
