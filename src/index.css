@@ -9117,3 +9117,28 @@ html.android-wv {
 .drawer-usage-product-action-btn:active {
   transform: scale(0.99);
 }
+
+.drawer-usage-inline-charge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.drawer-usage-inline-charge-btn:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.drawer-usage-inline-charge-btn:active {
+  transform: scale(0.96);
+}

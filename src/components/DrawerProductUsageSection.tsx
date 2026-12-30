@@ -2,30 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   Clock,
-  CreditCard,
   Infinity as InfinityIcon,
   LoaderCircle,
-  PackageCheck,
   RefreshCw,
   Search,
 } from "lucide-react";
-import type { PublicIapProduct, PublicIapRuleItem } from "../api";
 import { useIapQuota, type ParsedIapQuota } from "../hooks/useIapQuota";
-import { parseMagnifierCountFromProductId } from "../hooks/useAndroidBilling";
-import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
 
 type DrawerProductUsageSectionProps = {
   accessToken?: string;
   drawerOpen: boolean;
-};
-
-type DisplayCatalogEntry = {
-  id: string;
-  title: string;
-  subtitle?: string;
-  limitLabel: string;
-  priceLabel?: string;
-  isUnlimited?: boolean;
+  onOpenStore: () => void;
 };
 
 function formatShortDateTime(raw: string | null | undefined): string {
@@ -50,146 +37,10 @@ function resolveQuotaAreaLabel(quotaKey: string): string {
   return quotaKey;
 }
 
-function formatRuleGrantLabel(rule: PublicIapRuleItem): string {
-  if (rule.label && rule.label.trim()) return rule.label.trim();
-  if (rule.grantType === "unlimited_forever") return "영구 무제한";
-  if (rule.grantType === "unlimited_days") {
-    const days = rule.unlimitedDays ?? 0;
-    return days > 0 ? `무제한 ${days}일` : "기간 무제한";
-  }
-  const count = rule.limitCount ?? rule.grantCount;
-  if (typeof count === "number" && count > 0) return `${count}회 이용`;
-  if (rule.isUnlimited) return "무제한";
-  return "이용권";
-}
-
-function readProductUsageLimitLabel(
-  product: PublicIapProduct,
-  rulesBySku: Map<string, PublicIapRuleItem>,
-): string | null {
-  if (typeof product.usageLimit === "number" && product.usageLimit > 0) {
-    return `${product.usageLimit}회 이용`;
-  }
-  if (product.usageLimit && typeof product.usageLimit === "object") {
-    const rec = product.usageLimit as Record<string, unknown>;
-    if (typeof rec.label === "string" && rec.label.trim()) return rec.label.trim();
-    const limitCount = typeof rec.limitCount === "number" ? rec.limitCount : typeof rec.count === "number" ? rec.count : null;
-    if (limitCount && limitCount > 0) return `${limitCount}회 이용`;
-    if (rec.isUnlimited === true) return "무제한";
-  }
-  if (product.grantRule && typeof product.grantRule === "object") {
-    const rec = product.grantRule as Record<string, unknown>;
-    if (typeof rec.label === "string" && rec.label.trim()) return rec.label.trim();
-    if (rec.grantType === "unlimited_forever") return "영구 무제한";
-    if (rec.grantType === "unlimited_days" && typeof rec.unlimitedDays === "number") {
-      return `무제한 ${rec.unlimitedDays}일`;
-    }
-    const count = typeof rec.grantCount === "number" ? rec.grantCount : typeof rec.limitCount === "number" ? rec.limitCount : null;
-    if (count && count > 0) return `${count}회 이용`;
-  }
-  const matchedRule = rulesBySku.get(product.sku);
-  if (matchedRule) return formatRuleGrantLabel(matchedRule);
-  return null;
-}
-
-function buildCatalogEntries(
-  products: PublicIapProduct[],
-  rules: PublicIapRuleItem[],
-): DisplayCatalogEntry[] {
-  const entries: DisplayCatalogEntry[] = [];
-  const coveredKeys = new Set<string>();
-  const rulesBySku = new Map<string, PublicIapRuleItem>();
-  for (const rule of rules) {
-    if (rule.sku) {
-      rulesBySku.set(rule.sku, rule);
-      rulesBySku.set(rule.sku.replace(/-/g, "_"), rule);
-    }
-  }
-
-  for (const product of products) {
-    const opts = Array.isArray(product.purchaseOptions)
-      ? product.purchaseOptions.filter((opt) => {
-          const state = String(opt.state ?? opt.status ?? "").trim().toUpperCase();
-          return !state || state === "ACTIVE";
-        })
-      : [];
-
-    if (opts.length > 0) {
-      for (const opt of opts) {
-        const optId = opt.purchaseOptionId || opt.purchase_option_id || opt.offerId || "";
-        const normalizedKey = optId.replace(/-/g, "_");
-        const matchedRule =
-          (optId ? rulesBySku.get(optId) ?? rulesBySku.get(normalizedKey) : undefined) ??
-          rulesBySku.get(product.sku);
-
-        const countHint =
-          matchedRule?.limitCount ??
-          matchedRule?.grantCount ??
-          parseMagnifierCountFromProductId(optId) ??
-          parseMagnifierCountFromProductId(optId.replace(/-/g, "_"));
-
-        const limitLabel = matchedRule
-          ? formatRuleGrantLabel(matchedRule)
-          : countHint
-            ? `${countHint}회 이용`
-            : "이용권";
-
-        if (optId) {
-          coveredKeys.add(optId);
-          coveredKeys.add(normalizedKey);
-        }
-
-        entries.push({
-          id: `${product.sku}:${optId || entries.length}`,
-          title:
-            opt.title ||
-            opt.name ||
-            opt.label ||
-            (countHint ? `${product.title || "돋보기"} ${countHint}회` : product.title || product.sku),
-          subtitle: optId || product.sku,
-          limitLabel,
-          priceLabel: opt.formattedPrice || opt.formatted_price || product.formattedPrice || undefined,
-          isUnlimited: Boolean(matchedRule?.isUnlimited),
-        });
-      }
-      coveredKeys.add(product.sku);
-    } else {
-      const limitLabel = readProductUsageLimitLabel(product, rulesBySku);
-      const isSub = product.productType === "subscription";
-      coveredKeys.add(product.sku);
-      entries.push({
-        id: product.sku,
-        title: product.title || product.sku,
-        subtitle: product.sku,
-        limitLabel: limitLabel ?? (isSub ? "구독 무제한" : "이용권"),
-        priceLabel:
-          product.formattedPrice && product.formattedPrice !== "₩0"
-            ? product.formattedPrice
-            : undefined,
-        isUnlimited: isSub || Boolean(rulesBySku.get(product.sku)?.isUnlimited),
-      });
-    }
-  }
-
-  for (const rule of rules) {
-    const normalized = rule.sku.replace(/-/g, "_");
-    if (coveredKeys.has(rule.sku) || coveredKeys.has(normalized)) continue;
-    entries.push({
-      id: `rule:${rule.sku}`,
-      title: rule.title && rule.title !== rule.sku ? rule.title : rule.sku,
-      subtitle: rule.sku,
-      limitLabel: formatRuleGrantLabel(rule),
-      priceLabel: rule.formattedPrice || undefined,
-      isUnlimited: Boolean(rule.isUnlimited || rule.grantType?.startsWith("unlimited")),
-    });
-  }
-
-  return entries;
-}
-
 export function DrawerProductUsageSection({
   accessToken,
   drawerOpen,
+  onOpenStore,
 }: DrawerProductUsageSectionProps) {
   const {
     quota,
@@ -197,15 +48,11 @@ export function DrawerProductUsageSection({
     loading,
     detailLoading,
     error,
-    refresh,
     refreshDetailed,
-    grant,
   } = useIapQuota(accessToken);
 
   const [sectionOpen, setSectionOpen] = useState(false);
-  const [productsOpen, setProductsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
-  const [storeOpen, setStoreOpen] = useState(false);
 
   // Keep summary badge fresh whenever drawer opens.
   useEffect(() => {
@@ -222,11 +69,6 @@ export function DrawerProductUsageSection({
     if (quota) return [quota];
     return [];
   }, [detail?.quotas, quota]);
-
-  const catalogEntries = useMemo(
-    () => buildCatalogEntries(detail?.products ?? [], detail?.rules ?? []),
-    [detail?.products, detail?.rules],
-  );
 
   const primaryQuota = quotasToDisplay[0] ?? quota;
   const fallbackInitialLimit = detail?.initialLimitCount ?? primaryQuota?.initialLimitCount ?? null;
@@ -303,6 +145,16 @@ export function DrawerProductUsageSection({
                       <div className="drawer-usage-area-title">
                         <Search size={14} aria-hidden="true" />
                         <span>{resolveQuotaAreaLabel(area.quotaKey)}</span>
+                        {accessToken && (
+                          <button
+                            type="button"
+                            className="drawer-usage-inline-charge-btn"
+                            onClick={onOpenStore}
+                            aria-label="충전"
+                          >
+                            충전
+                          </button>
+                        )}
                         <span className={`drawer-fcm-status${isActive ? " is-ready" : " is-pending"}`}>
                           {area.unlimited
                             ? "무제한"
@@ -317,7 +169,7 @@ export function DrawerProductUsageSection({
                           className="drawer-notif-settings-btn drawer-usage-refresh-btn"
                           disabled={detailLoading}
                           onClick={() => void refreshDetailed({ includeLogs: true })}
-                          title="상품 이용현황 새로고침"
+                          title="보유 아이템 새로고침"
                         >
                           {detailLoading ? (
                             <LoaderCircle size={11} className="spin" aria-hidden="true" />
@@ -378,6 +230,16 @@ export function DrawerProductUsageSection({
                   <div className="drawer-usage-area-title">
                     <Search size={14} aria-hidden="true" />
                     <span>용어 돋보기</span>
+                    {accessToken && (
+                      <button
+                        type="button"
+                        className="drawer-usage-inline-charge-btn"
+                        onClick={onOpenStore}
+                        aria-label="충전"
+                      >
+                        충전
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -402,69 +264,6 @@ export function DrawerProductUsageSection({
                           : ""
                       }`}
                 </p>
-              </div>
-            )}
-
-            {accessToken && (
-              <div className="drawer-usage-cta-row">
-                <button
-                  type="button"
-                  className="drawer-usage-store-btn"
-                  onClick={() => setStoreOpen(true)}
-                >
-                  <CreditCard size={13} aria-hidden="true" />
-                  <span>돋보기 충전 · 상품 구매</span>
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              className={`drawer-admin-ad-types-toggle${productsOpen ? " is-open" : ""}`}
-              aria-expanded={productsOpen}
-              onClick={() => setProductsOpen((current) => !current)}
-            >
-              <span>상품별 제한 횟수 · 혜택 ({catalogEntries.length})</span>
-              <ChevronDown size={14} className="drawer-collapse-chevron" aria-hidden="true" />
-            </button>
-
-            {productsOpen && (
-              <div className="drawer-usage-subpanel" role="list" aria-label="구매 가능 상품 및 제한 횟수">
-                {catalogEntries.length > 0 ? (
-                  catalogEntries.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="drawer-usage-product-row drawer-usage-product-action-btn"
-                      onClick={() => setStoreOpen(true)}
-                    >
-                      <div className="drawer-usage-product-copy">
-                        <span className="drawer-usage-product-name">
-                          <PackageCheck size={12} aria-hidden="true" />
-                          <span>{item.title}</span>
-                        </span>
-                        {item.subtitle && (
-                          <span className="drawer-usage-product-sku">{item.subtitle}</span>
-                        )}
-                      </div>
-                      <div className="drawer-usage-product-meta">
-                        <span className={`drawer-fcm-status${item.isUnlimited ? " is-ready" : " is-pending"}`}>
-                          {item.limitLabel}
-                        </span>
-                        {item.priceLabel && (
-                          <span className="drawer-usage-product-price">{item.priceLabel}</span>
-                        )}
-                      </div>
-                    </button>
-                  ))
-                ) : (
-                  <p className="drawer-usage-empty-sub">등록된 이용상품 정보가 없습니다.</p>
-                )}
-                {fallbackInitialLimit !== null && (
-                  <p className="drawer-usage-footnote">
-                    신규 계정은 최초 {fallbackInitialLimit.toLocaleString("ko-KR")}회 무료 돋보기 이용이 기본 제공됩니다.
-                  </p>
-                )}
               </div>
             )}
 
@@ -536,23 +335,6 @@ export function DrawerProductUsageSection({
           {error && <p className="drawer-fcm-feedback is-err">{error}</p>}
         </div>
       )}
-
-      <MagnifierPurchaseSheet
-        open={storeOpen}
-        onClose={() => {
-          setStoreOpen(false);
-          void refreshDetailed({ includeLogs: logsOpen });
-        }}
-        accessToken={accessToken}
-        quota={quota}
-        quotaLoading={loading}
-        onRefreshQuota={refresh}
-        onGrantQuota={async (payload) => {
-          const result = await grant(payload);
-          void refreshDetailed({ includeLogs: true });
-          return result;
-        }}
-      />
     </section>
   );
 }

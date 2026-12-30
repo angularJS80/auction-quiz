@@ -42,6 +42,7 @@ import type { QuestionBankMeta } from "../utils/questionBank";
 import { getTodayKstDate } from "../utils/questionBank";
 import { isAnonymousSession } from "../auth";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
+import { useIapQuota } from "../hooks/useIapQuota";
 import { openExternalUrl } from "../utils/externalLink";
 import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 import { DeveloperInfoModal } from "./DeveloperInfoModal";
@@ -49,6 +50,7 @@ import { WithdrawAccountModal } from "./WithdrawAccountModal";
 import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
 import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
 import { DrawerProductUsageSection } from "./DrawerProductUsageSection";
+import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
 
 type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -219,6 +221,14 @@ export function MenuDrawer({
   const [globalAdError, setGlobalAdError] = useState("");
   const [intentTestOpen, setIntentTestOpen] = useState(false);
   const [billingSyncOpen, setBillingSyncOpen] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const {
+    quota: storeQuota,
+    loading: storeQuotaLoading,
+    refresh: refreshStoreQuota,
+    refreshDetailed: refreshStoreDetail,
+    grant: grantStoreQuota,
+  } = useIapQuota(session?.access_token);
   const globalAdEnabled = adminAdMode ? Boolean(adminAdMode.globalEnabled ?? adminAdMode.enabled) : null;
 
   useBackAction(80, open, () => {
@@ -406,6 +416,10 @@ export function MenuDrawer({
             <DrawerProductUsageSection
               accessToken={session?.access_token}
               drawerOpen={open}
+              onOpenStore={() => {
+                setOpen(false);
+                setStoreOpen(true);
+              }}
             />
 
             <section>
@@ -1058,6 +1072,22 @@ export function MenuDrawer({
           }}
         />
       )}
+      <MagnifierPurchaseSheet
+        open={storeOpen}
+        onClose={() => {
+          setStoreOpen(false);
+          void refreshStoreDetail({ includeLogs: true });
+        }}
+        accessToken={session?.access_token}
+        quota={storeQuota}
+        quotaLoading={storeQuotaLoading}
+        onRefreshQuota={refreshStoreQuota}
+        onGrantQuota={async (payload) => {
+          const result = await grantStoreQuota(payload);
+          void refreshStoreDetail({ includeLogs: true });
+          return result;
+        }}
+      />
     </div>
   );
 }
