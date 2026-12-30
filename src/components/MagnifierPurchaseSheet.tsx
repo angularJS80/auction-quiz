@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CheckCircle2,
@@ -9,16 +9,35 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { getPublicIapProducts, type PublicIapProduct } from "../api";
+import {
+  getPublicIapProducts,
+  type IapQuotaGrantRequest,
+  type IapQuotaGrantResponse,
+  type PublicIapProduct,
+} from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import {
   parseMagnifierCountFromProductId,
   useAndroidBilling,
 } from "../hooks/useAndroidBilling";
+import type { ParsedIapQuota } from "../hooks/useIapQuota";
 
 type MagnifierPurchaseSheetProps = {
   open: boolean;
   onClose: () => void;
+  accessToken?: string;
+  quota: ParsedIapQuota | null;
+  quotaLoading?: boolean;
+  noticeMessage?: string;
+  onRefreshQuota: () => Promise<ParsedIapQuota | null>;
+  onGrantQuota: (payload: IapQuotaGrantRequest) => Promise<IapQuotaGrantResponse>;
+};
+
+type GrantFeedback = {
+  tone: "info" | "ok" | "warn" | "err";
+  title: string;
+  message: string;
+  rawPayload?: string;
 };
 
 function isMagnifierProduct(product: PublicIapProduct): boolean {
@@ -26,7 +45,12 @@ function isMagnifierProduct(product: PublicIapProduct): boolean {
   if (status && status !== "active") return false;
   const sku = String(product.sku ?? "").toLowerCase();
   const title = String(product.title ?? "").toLowerCase();
-  return sku.includes("magnifier") || sku.includes("돋보기") || title.includes("돋보기") || title.includes("magnifier");
+  return (
+    sku.includes("magnifier") ||
+    sku.includes("돋보기") ||
+    title.includes("돋보기") ||
+    title.includes("magnifier")
+  );
 }
 
 function formatProductPrice(product: PublicIapProduct): string {
@@ -42,14 +66,43 @@ function formatProductPrice(product: PublicIapProduct): string {
   return "-";
 }
 
-export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheetProps) {
+function formatQuotaLabel(quota: ParsedIapQuota | null, loading?: boolean): string {
+  if (loading && !quota) return "조회 중...";
+  if (!quota) return "-";
+  if (quota.unlimited) return "무제한";
+  if (quota.remaining !== null) return `${quota.remaining.toLocaleString("ko-KR")}회`;
+  return "-";
+}
+
+function safeStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+export function MagnifierPurchaseSheet({
+  open,
+  onClose,
+  accessToken,
+  quota,
+  quotaLoading = false,
+  noticeMessage = "",
+  onRefreshQuota,
+  onGrantQuota,
+}: MagnifierPurchaseSheetProps) {
   const {
     bridgeAvailable,
     billingReady,
     purchasingSku,
     lastResult,
+    lastPurchaseEvent,
     purchaseProduct,
+    consumePurchaseToken,
+    acknowledgePurchaseToken,
     refreshBillingStatus,
+    clearLastPurchaseEvent,
   } = useAndroidBilling();
 
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
@@ -57,6 +110,9 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [rawOpen, setRawOpen] = useState(false);
+  const [granting, setGranting] = useState(false);
+  const [grantFeedback, setGrantFeedback] = useState<GrantFeedback | null>(null);
+  const processedSeqRef = useRef<number>(0);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -82,7 +138,10 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
     if (!open) return;
     refreshBillingStatus();
     void loadProducts();
-  }, [loadProducts, open, refreshBillingStatus]);
+    if (accessToken) {
+      void onRefreshQuota();
+    }
+  }, [accessToken, loadProducts, onRefreshQuota, open, refreshBillingStatus]);
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +157,113 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
     return true;
   });
 
+  // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
+  useEffect(() => {
+    if (!lastPurchaseEvent) return;
+    if (lastPurchaseEvent.seq === processedSeqRef.current) return;
+    processedSeqRef.current = lastPurchaseEvent.seq;
+
+    if (!lastPurchaseEvent.ok || !lastPurchaseEvent.purchaseToken) {
+      return;
+    }
+
+    const token = lastPurchaseEvent.purchaseToken;
+    const sku = lastPurchaseEvent.sku || selectedSku;
+    if (!sku) {
+      setGrantFeedback({
+        tone: "err",
+        title: "상품 ID 누락",
+        message: "결제 이벤트에서 상품 ID를 확인하지 못했습니다.",
+        rawPayload: safeStringify(lastPurchaseEvent.raw),
+      });
+      return;
+    }
+
+    if (!accessToken) {
+      setGrantFeedback({
+        tone: "warn",
+        title: "로그인 필요",
+        message: "결제 검증 및 횟수 지급을 위해 로그인이 필요합니다.",
+        rawPayload: safeStringify(lastPurchaseEvent.raw),
+      });
+      return;
+    }
+
+    const matchedProduct = products.find((item) => item.sku === sku);
+    const productType: "inapp" | "subscription" =
+      lastPurchaseEvent.productType ??
+      (matchedProduct?.productType === "subscription" ? "subscription" : "inapp");
+
+    let cancelled = false;
+    setGranting(true);
+    setGrantFeedback({
+      tone: "info",
+      title: "POST /api/iap/quota/grant",
+      message: "결제 영수증을 서버에서 검증하고 돋보기 횟수를 지급하는 중...",
+    });
+
+    void onGrantQuota({
+      sku,
+      productId: sku,
+      productType,
+      purchaseToken: token,
+      ...(lastPurchaseEvent.orderId ? { orderId: lastPurchaseEvent.orderId } : {}),
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const consumedOrAcked =
+          productType === "subscription"
+            ? acknowledgePurchaseToken(token)
+            : consumePurchaseToken(token);
+        const already = Boolean(res.alreadyProcessed);
+        const msg =
+          typeof res.message === "string" && res.message.trim()
+            ? res.message.trim()
+            : already
+              ? "이미 지급 처리된 결제입니다."
+              : "돋보기 횟수 지급이 완료되었습니다.";
+        const consumeNote = consumedOrAcked
+          ? productType === "subscription"
+            ? " (구독 승인 호출 완료)"
+            : " (소모 처리 호출 완료)"
+          : "";
+        setGrantFeedback({
+          tone: already ? "warn" : "ok",
+          title: already ? "중복 결제 확인됨" : "지급 완료",
+          message: `${msg}${consumeNote}`,
+          rawPayload: safeStringify({ androidEvent: lastPurchaseEvent.raw, grantResponse: res }),
+        });
+        clearLastPurchaseEvent();
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        const message =
+          caught instanceof Error ? caught.message : "결제 검증 및 횟수 지급에 실패했습니다.";
+        setGrantFeedback({
+          tone: "err",
+          title: "서버 검증 실패",
+          message,
+          rawPayload: safeStringify({ androidEvent: lastPurchaseEvent.raw, error: message }),
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setGranting(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    accessToken,
+    acknowledgePurchaseToken,
+    clearLastPurchaseEvent,
+    consumePurchaseToken,
+    lastPurchaseEvent,
+    onGrantQuota,
+    products,
+    selectedSku,
+  ]);
+
   const selectedProduct = useMemo(
     () => products.find((item) => item.sku === selectedSku) ?? null,
     [products, selectedSku],
@@ -107,7 +273,17 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
 
   const badgeLabel = !bridgeAvailable ? "웹 브라우저" : billingReady ? "결제 가능" : "결제 대기";
   const badgeClass = bridgeAvailable && billingReady ? "is-current" : "is-old";
-  const isPurchasing = purchasingSku !== null;
+  const isBusy = purchasingSku !== null || granting;
+  const activeFeedback: GrantFeedback | null = grantFeedback
+    ? grantFeedback
+    : lastResult
+      ? {
+          tone: lastResult.tone,
+          title: `${lastResult.eventName} · ${lastResult.at}`,
+          message: lastResult.message,
+          rawPayload: lastResult.rawPayload,
+        }
+      : null;
 
   return createPortal(
     <div
@@ -132,6 +308,8 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
                 <span className={`version-badge ${badgeClass}`}>{badgeLabel}</span>
               </div>
               <div className="glossary-sheet-meta">
+                <span>잔여 횟수: <strong>{formatQuotaLabel(quota, quotaLoading)}</strong></span>
+                <span aria-hidden="true">·</span>
                 <span>Google Play 인앱 결제</span>
               </div>
             </div>
@@ -140,12 +318,19 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
             <button
               type="button"
               className="glossary-icon-btn"
-              onClick={() => void loadProducts()}
-              disabled={loading}
+              onClick={() => {
+                void loadProducts();
+                if (accessToken) void onRefreshQuota();
+              }}
+              disabled={loading || quotaLoading}
               aria-label="상품 새로고침"
               title="상품 새로고침"
             >
-              {loading ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}
+              {loading || quotaLoading ? (
+                <LoaderCircle size={15} className="spin" />
+              ) : (
+                <RefreshCw size={15} />
+              )}
             </button>
             <button
               type="button"
@@ -159,6 +344,12 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
         </div>
 
         <div className="glossary-sheet-body">
+          {noticeMessage && (
+            <div className="magnifier-store-notice" role="status">
+              {noticeMessage}
+            </div>
+          )}
+
           {loading && products.length === 0 ? (
             <div className="glossary-loading-box">
               <LoaderCircle className="spin" size={20} aria-hidden="true" />
@@ -230,30 +421,34 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
             <button
               type="button"
               className="magnifier-buy-btn"
-              disabled={isPurchasing || loading}
-              onClick={() => purchaseProduct(selectedProduct.sku)}
+              disabled={isBusy || loading}
+              onClick={() => {
+                setGrantFeedback(null);
+                purchaseProduct(selectedProduct.sku);
+              }}
             >
-              {isPurchasing ? (
+              {isBusy ? (
                 <LoaderCircle size={16} className="spin" aria-hidden="true" />
               ) : (
                 <CreditCard size={16} aria-hidden="true" />
               )}
               <span>
-                {isPurchasing
-                  ? "결제 요청 중..."
-                  : `${formatProductPrice(selectedProduct)} 결제하기`}
+                {granting
+                  ? "지급 처리 중..."
+                  : purchasingSku !== null
+                    ? "결제 요청 중..."
+                    : `${formatProductPrice(selectedProduct)} 결제하기`}
               </span>
             </button>
           )}
 
-          {lastResult && (
-            <div className={`admin-intent-result is-${lastResult.tone}`} role="status">
+          {activeFeedback && (
+            <div className={`admin-intent-result is-${activeFeedback.tone}`} role="status">
               <div className="admin-intent-result-meta">
-                <strong>{lastResult.eventName}</strong>
-                <span>{lastResult.at}</span>
+                <strong>{activeFeedback.title}</strong>
               </div>
-              <p>{lastResult.message}</p>
-              {lastResult.rawPayload && (
+              <p>{activeFeedback.message}</p>
+              {activeFeedback.rawPayload && (
                 <div className="admin-billing-raw-wrap">
                   <button
                     type="button"
@@ -264,7 +459,7 @@ export function MagnifierPurchaseSheet({ open, onClose }: MagnifierPurchaseSheet
                     <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
                     <ChevronDown size={12} aria-hidden="true" />
                   </button>
-                  {rawOpen && <pre className="admin-billing-raw-pre">{lastResult.rawPayload}</pre>}
+                  {rawOpen && <pre className="admin-billing-raw-pre">{activeFeedback.rawPayload}</pre>}
                 </div>
               )}
             </div>

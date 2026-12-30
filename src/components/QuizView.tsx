@@ -1151,6 +1151,7 @@ export function QuizView({
       <GlossaryLoupe
         context={`${question.topic ? `[${question.topic}] ` : ""}${question.q}`}
         enabled={!loading && !dayPickerOpen && Boolean(question)}
+        accessToken={accessToken}
       />
     </div>
   );

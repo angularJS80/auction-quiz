@@ -2,14 +2,35 @@ import type { DiagnosisApiResponse, HitMissStats } from "./types";
 
 export const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
-  const data = await response.json() as T & { ok?: boolean; error?: string; message?: string };
+  const data = await response.json() as T & {
+    ok?: boolean;
+    error?: string;
+    message?: string;
+    code?: string;
+  };
   if (!response.ok || data.ok === false) {
-    throw new Error(data.error || data.message || `HTTP ${response.status}`);
+    throw new ApiError(
+      data.error || data.message || `HTTP ${response.status}`,
+      response.status,
+      typeof data.code === "string" ? data.code : undefined,
+    );
   }
   return data;
 }
@@ -202,6 +223,180 @@ export type PublicIapProductsResponse = {
 
 export function getPublicIapProducts(): Promise<PublicIapProductsResponse> {
   return apiRequest<PublicIapProductsResponse>("/api/iap/products");
+}
+
+export type IapQuotaResponse = {
+  ok?: boolean;
+  quotaKey?: string;
+  remaining?: number;
+  balance?: number;
+  count?: number;
+  remainingCount?: number;
+  unlimited?: boolean;
+  isUnlimited?: boolean;
+  unlimitedUntil?: string | null;
+  unlimited_until?: string | null;
+  quota?: Record<string, unknown>;
+  logs?: unknown[];
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type IapQuotaGrantRequest = {
+  sku: string;
+  productId?: string;
+  productType?: "inapp" | "subscription";
+  purchaseToken?: string;
+  orderId?: string;
+  idempotencyKey?: string;
+};
+
+export type IapQuotaGrantResponse = {
+  ok?: boolean;
+  alreadyProcessed?: boolean;
+  granted?: number;
+  grantedCount?: number;
+  grantType?: string;
+  remaining?: number;
+  unlimited?: boolean;
+  unlimitedUntil?: string | null;
+  quota?: Record<string, unknown>;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type IapQuotaConsumeRequest = {
+  quotaKey?: string;
+  amount?: number;
+  idempotencyKey?: string;
+  reason?: string;
+  meta?: Record<string, unknown>;
+};
+
+export type IapQuotaConsumeResponse = {
+  ok?: boolean;
+  unlimited?: boolean;
+  deducted?: number;
+  remaining?: number;
+  quota?: Record<string, unknown>;
+  message?: string;
+  error?: string;
+  code?: string;
+  [key: string]: unknown;
+};
+
+export function getIapQuota(
+  accessToken: string,
+  options: { quotaKey?: string; includeLogs?: boolean; limit?: number } = {},
+): Promise<IapQuotaResponse> {
+  const params = new URLSearchParams();
+  if (options.quotaKey) params.set("quotaKey", options.quotaKey);
+  if (typeof options.includeLogs === "boolean") {
+    params.set("includeLogs", String(options.includeLogs));
+  }
+  if (typeof options.limit === "number") params.set("limit", String(options.limit));
+  const query = params.toString();
+  const path = query ? `/api/iap/quota?${query}` : "/api/iap/quota";
+  return apiRequest<IapQuotaResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function grantIapQuota(
+  accessToken: string,
+  payload: IapQuotaGrantRequest,
+): Promise<IapQuotaGrantResponse> {
+  return apiRequest<IapQuotaGrantResponse>("/api/iap/quota/grant", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function consumeIapQuota(
+  accessToken: string,
+  payload: IapQuotaConsumeRequest = {},
+): Promise<IapQuotaConsumeResponse> {
+  return apiRequest<IapQuotaConsumeResponse>("/api/iap/quota/consume", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export type AdminIapRuleRecord = {
+  sku: string;
+  quotaKey?: string;
+  quota_key?: string;
+  grantType?: "count" | "unlimited_days" | "unlimited_forever";
+  grant_type?: "count" | "unlimited_days" | "unlimited_forever";
+  grantCount?: number | null;
+  grant_count?: number | null;
+  unlimitedDays?: number | null;
+  unlimited_days?: number | null;
+  isActive?: boolean;
+  is_active?: boolean | number;
+  description?: string | null;
+  updatedAt?: string | null;
+  updated_at?: string | null;
+  [key: string]: unknown;
+};
+
+export type AdminIapRulesResponse = {
+  ok?: boolean;
+  rules?: AdminIapRuleRecord[];
+  items?: AdminIapRuleRecord[];
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type AdminIapRuleUpsertPayload = {
+  quotaKey?: string;
+  grantType: "count" | "unlimited_days" | "unlimited_forever";
+  grantCount?: number;
+  unlimitedDays?: number;
+  isActive?: boolean;
+  description?: string;
+};
+
+export function getAdminIapRules(accessToken: string): Promise<AdminIapRulesResponse> {
+  return apiRequest<AdminIapRulesResponse>("/api/admin/iap/rules", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function upsertAdminIapRule(
+  accessToken: string,
+  sku: string,
+  payload: AdminIapRuleUpsertPayload,
+): Promise<{ ok?: boolean; rule?: AdminIapRuleRecord; message?: string; error?: string }> {
+  return apiRequest(`/api/admin/iap/rules/${encodeURIComponent(sku)}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminIapRule(
+  accessToken: string,
+  sku: string,
+): Promise<{ ok?: boolean; deleted?: boolean; message?: string; error?: string }> {
+  return apiRequest(`/api/admin/iap/rules/${encodeURIComponent(sku)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
 }
 
 export type DayProgressItem = {

@@ -6,13 +6,19 @@ import {
   LoaderCircle,
   RefreshCw,
   RotateCw,
+  Save,
+  Trash2,
 } from "lucide-react";
 import {
+  deleteAdminIapRule,
   getAdminIapProducts,
+  getAdminIapRules,
   getAdminIapStatus,
   reloadAdminIapCache,
   syncAdminIapProducts,
+  upsertAdminIapRule,
   type AdminIapProductRecord,
+  type AdminIapRuleRecord,
   type AdminIapStatusResponse,
 } from "../../api";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
@@ -235,6 +241,88 @@ export function BillingProductSyncCard({ accessToken, compact = false }: Billing
   const [loadingAction, setLoadingAction] = useState<null | "refresh" | "sync" | "reload">(null);
   const [lastResult, setLastResult] = useState<ApiActionResult | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
+  const [rules, setRules] = useState<AdminIapRuleRecord[]>([]);
+  const [ruleBusySku, setRuleBusySku] = useState<string | null>(null);
+  const [ruleSku, setRuleSku] = useState("");
+  const [ruleQuotaKey, setRuleQuotaKey] = useState("default");
+  const [ruleGrantType, setRuleGrantType] = useState<"count" | "unlimited_days" | "unlimited_forever">("count");
+  const [ruleGrantValue, setRuleGrantValue] = useState("10");
+  const [ruleDescription, setRuleDescription] = useState("");
+  const [ruleMessage, setRuleMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  const fetchRules = useCallback(async () => {
+    if (!accessToken || compact) return;
+    try {
+      const res = await getAdminIapRules(accessToken);
+      const list = Array.isArray(res.rules)
+        ? res.rules
+        : Array.isArray(res.items)
+          ? res.items
+          : [];
+      setRules(list);
+    } catch {
+      // Rules list is optional if table not yet populated.
+    }
+  }, [accessToken, compact]);
+
+  useEffect(() => {
+    void fetchRules();
+  }, [fetchRules]);
+
+  const handleSaveRule = useCallback(async () => {
+    const sku = ruleSku.trim();
+    if (!accessToken || !sku) {
+      setRuleMessage({ tone: "err", text: "SKU를 선택하거나 입력해 주세요." });
+      return;
+    }
+    const parsedNum = Number(ruleGrantValue);
+    if (ruleGrantType !== "unlimited_forever" && (!Number.isFinite(parsedNum) || parsedNum <= 0)) {
+      setRuleMessage({ tone: "err", text: "지급 수량/일수는 1 이상의 숫자로 입력해 주세요." });
+      return;
+    }
+    setRuleBusySku(sku);
+    setRuleMessage(null);
+    try {
+      await upsertAdminIapRule(accessToken, sku, {
+        quotaKey: ruleQuotaKey.trim() || "default",
+        grantType: ruleGrantType,
+        ...(ruleGrantType === "count" ? { grantCount: Math.floor(parsedNum) } : {}),
+        ...(ruleGrantType === "unlimited_days" ? { unlimitedDays: Math.floor(parsedNum) } : {}),
+        isActive: true,
+        ...(ruleDescription.trim() ? { description: ruleDescription.trim() } : {}),
+      });
+      await fetchRules();
+      setRuleMessage({ tone: "ok", text: `${sku} 지급 규칙을 저장했습니다.` });
+    } catch (error) {
+      setRuleMessage({
+        tone: "err",
+        text: error instanceof Error ? error.message : "지급 규칙 저장에 실패했습니다.",
+      });
+    } finally {
+      setRuleBusySku(null);
+    }
+  }, [accessToken, fetchRules, ruleDescription, ruleGrantType, ruleGrantValue, ruleQuotaKey, ruleSku]);
+
+  const handleDeleteRule = useCallback(
+    async (sku: string) => {
+      if (!accessToken) return;
+      setRuleBusySku(sku);
+      setRuleMessage(null);
+      try {
+        await deleteAdminIapRule(accessToken, sku);
+        await fetchRules();
+        setRuleMessage({ tone: "ok", text: `${sku} 지급 규칙을 삭제했습니다.` });
+      } catch (error) {
+        setRuleMessage({
+          tone: "err",
+          text: error instanceof Error ? error.message : "지급 규칙 삭제에 실패했습니다.",
+        });
+      } finally {
+        setRuleBusySku(null);
+      }
+    },
+    [accessToken, fetchRules],
+  );
 
   const fetchStatusAndProducts = useCallback(
     async (
@@ -558,9 +646,132 @@ export function BillingProductSyncCard({ accessToken, compact = false }: Billing
                   <span className="admin-billing-count-tag">돋보기 {product.magnifierCount}회</span>
                 )}
                 <strong className="admin-billing-product-price">{product.formattedPrice}</strong>
+                {!compact && (
+                  <button
+                    type="button"
+                    className="admin-intent-preset-btn"
+                    onClick={() => {
+                      setRuleSku(product.productId);
+                      const count = parseMagnifierCountFromProductId(product.productId);
+                      if (product.productType === "subscription") {
+                        setRuleGrantType("unlimited_days");
+                        setRuleGrantValue("30");
+                      } else {
+                        setRuleGrantType("count");
+                        setRuleGrantValue(String(count ?? 10));
+                      }
+                    }}
+                  >
+                    규칙 선택
+                  </button>
+                )}
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {!compact && (
+        <div className="admin-billing-rules-box">
+          <div className="admin-intent-test-head">
+            <span className="admin-intent-test-title">
+              <span>상품 지급 규칙 (iap_product_rules)</span>
+            </span>
+          </div>
+          {rules.length > 0 && (
+            <div className="admin-billing-products" role="list" aria-label="등록된 지급 규칙 목록">
+              {rules.map((rule) => {
+                const grantType = rule.grantType ?? rule.grant_type ?? "count";
+                const grantCount = rule.grantCount ?? rule.grant_count;
+                const unlimitedDays = rule.unlimitedDays ?? rule.unlimited_days;
+                const qKey = rule.quotaKey ?? rule.quota_key ?? "default";
+                const summary =
+                  grantType === "unlimited_forever"
+                    ? "영구 무제한"
+                    : grantType === "unlimited_days"
+                      ? `${unlimitedDays ?? 0}일 무제한`
+                      : `${grantCount ?? 0}회 지급`;
+                return (
+                  <div key={rule.sku} className="admin-billing-product-item" role="listitem">
+                    <div className="admin-billing-product-copy">
+                      <strong>{rule.sku}</strong>
+                      <span className="admin-billing-product-id">
+                        quotaKey: {qKey} · {summary}
+                      </span>
+                    </div>
+                    <div className="admin-billing-product-meta">
+                      <button
+                        type="button"
+                        className="admin-intent-preset-btn"
+                        disabled={ruleBusySku === rule.sku}
+                        onClick={() => void handleDeleteRule(rule.sku)}
+                        aria-label={`${rule.sku} 규칙 삭제`}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="admin-billing-rule-form">
+            <input
+              type="text"
+              className="admin-intent-input"
+              placeholder="SKU (예: quiz_magnifier)"
+              value={ruleSku}
+              onChange={(event) => setRuleSku(event.target.value)}
+            />
+            <input
+              type="text"
+              className="admin-intent-input"
+              placeholder="quotaKey (기본: default)"
+              value={ruleQuotaKey}
+              onChange={(event) => setRuleQuotaKey(event.target.value)}
+            />
+            <select
+              className="admin-intent-input"
+              value={ruleGrantType}
+              onChange={(event) =>
+                setRuleGrantType(event.target.value as "count" | "unlimited_days" | "unlimited_forever")
+              }
+            >
+              <option value="count">횟수 지급 (count)</option>
+              <option value="unlimited_days">기간 무제한 (unlimited_days)</option>
+              <option value="unlimited_forever">영구 무제한 (unlimited_forever)</option>
+            </select>
+            {ruleGrantType !== "unlimited_forever" && (
+              <input
+                type="number"
+                min={1}
+                className="admin-intent-input"
+                placeholder={ruleGrantType === "count" ? "지급 횟수" : "무제한 일수"}
+                value={ruleGrantValue}
+                onChange={(event) => setRuleGrantValue(event.target.value)}
+              />
+            )}
+            <input
+              type="text"
+              className="admin-intent-input"
+              placeholder="설명 (선택)"
+              value={ruleDescription}
+              onChange={(event) => setRuleDescription(event.target.value)}
+            />
+            <button
+              type="button"
+              className="admin-intent-action-btn is-primary"
+              disabled={!accessToken || ruleBusySku !== null}
+              onClick={() => void handleSaveRule()}
+            >
+              {ruleBusySku ? <LoaderCircle size={13} className="spin" /> : <Save size={13} />}
+              <span>규칙 저장</span>
+            </button>
+          </div>
+          {ruleMessage && (
+            <p className={`admin-billing-rule-msg is-${ruleMessage.tone}`}>{ruleMessage.text}</p>
+          )}
         </div>
       )}
 

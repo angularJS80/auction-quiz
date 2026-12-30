@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -12,12 +12,14 @@ import {
 } from "lucide-react";
 import { useGlossaryLookup } from "../hooks/useGlossaryLookup";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
+import { useIapQuota } from "../hooks/useIapQuota";
 import { detectTermAtPoint, type DetectedTermHit } from "../utils/glossaryHitTest";
 import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
 
 type GlossaryLoupeProps = {
   context?: string;
   enabled?: boolean;
+  accessToken?: string;
 };
 
 type DragState = {
@@ -35,7 +37,7 @@ type DragState = {
 const DRAG_THRESHOLD_PX = 6;
 const TOUCH_LENS_OFFSET_Y = 58;
 
-export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
+export function GlossaryLoupe({ context, enabled = true, accessToken }: GlossaryLoupeProps) {
   const {
     knownTerms,
     activeTerm,
@@ -49,6 +51,14 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
     closeGlossary,
   } = useGlossaryLookup();
 
+  const {
+    quota,
+    loading: quotaLoading,
+    refresh: refreshQuota,
+    consume: consumeQuota,
+    grant: grantQuota,
+  } = useIapQuota(accessToken);
+
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [liveHit, setLiveHit] = useState<DetectedTermHit | null>(null);
   const [pinnedRects, setPinnedRects] = useState<DOMRect[]>([]);
@@ -56,6 +66,9 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
   const [inspectMode, setInspectMode] = useState(false);
   const [queryInput, setQueryInput] = useState("");
   const [storeOpen, setStoreOpen] = useState(false);
+  const [storeNotice, setStoreNotice] = useState("");
+  const [quotaErrorBanner, setQuotaErrorBanner] = useState("");
+  const consumingRef = useRef(false);
 
   const dragRef = useRef<DragState | null>(null);
   const liveHitRef = useRef<DetectedTermHit | null>(null);
@@ -156,6 +169,53 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
     };
   }, [activeHighlightRange]);
 
+  const lookupWithQuota = useCallback(
+    async (
+      rawTerm: string,
+      lookupContext?: string,
+      options?: { pushHistory?: boolean; pin?: DetectedTermHit },
+    ) => {
+      const cleaned = rawTerm.trim();
+      if (!cleaned) return;
+      if (consumingRef.current) return;
+
+      setQuotaErrorBanner("");
+
+      if (accessToken) {
+        consumingRef.current = true;
+        const result = await consumeQuota({
+          amount: 1,
+          reason: "glossary_lookup",
+          meta: { term: cleaned },
+        });
+        consumingRef.current = false;
+
+        if (!result.ok) {
+          if (result.insufficient) {
+            setPinnedRects([]);
+            setPinnedRange(null);
+            setInspectMode(false);
+            setStoreNotice("돋보기 잔여 횟수가 부족합니다. 충전 후 이용해 주세요.");
+            setStoreOpen(true);
+            return;
+          }
+          setQuotaErrorBanner(result.error);
+          return;
+        }
+      }
+
+      if (options?.pin) {
+        setPinnedRects(options.pin.rects);
+        setPinnedRange(options.pin.range);
+      } else {
+        setPinnedRects([]);
+        setPinnedRange(null);
+      }
+      await lookupTerm(cleaned, lookupContext, options?.pushHistory ? { pushHistory: true } : undefined);
+    },
+    [accessToken, consumeQuota, lookupTerm],
+  );
+
   // Tap-to-inspect mode: capture clicks on quiz text so tapping an option doesn't accidentally answer.
   useEffect(() => {
     if (!inspectMode || !enabled) return;
@@ -174,10 +234,8 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       if (hit) {
         event.preventDefault();
         event.stopPropagation();
-        setPinnedRects(hit.rects);
-        setPinnedRange(hit.range);
         setInspectMode(false);
-        void lookupTerm(hit.term, contextRef.current);
+        void lookupWithQuota(hit.term, contextRef.current, { pin: hit });
         return;
       }
 
@@ -190,7 +248,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
 
     window.addEventListener("click", handleCaptureClick, true);
     return () => window.removeEventListener("click", handleCaptureClick, true);
-  }, [enabled, inspectMode, lookupTerm]);
+  }, [enabled, inspectMode, lookupWithQuota]);
 
   const isPointerTracking = Boolean(dragState);
 
@@ -262,9 +320,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
 
       setInspectMode(false);
       if (hit?.term) {
-        setPinnedRects(hit.rects);
-        setPinnedRange(hit.range);
-        void lookupTerm(hit.term, contextRef.current);
+        void lookupWithQuota(hit.term, contextRef.current, { pin: hit });
       }
     }
 
@@ -276,7 +332,7 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
       window.removeEventListener("pointerup", handlePointerEnd);
       window.removeEventListener("pointercancel", handlePointerEnd);
     };
-  }, [isPointerTracking, lookupTerm]);
+  }, [isPointerTracking, lookupWithQuota]);
 
   function handleFabPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!enabled) return;
@@ -317,12 +373,16 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
     event.preventDefault();
     const cleaned = queryInput.trim();
     if (!cleaned) return;
-    setPinnedRects([]);
-    setPinnedRange(null);
-    void lookupTerm(cleaned, context);
+    void lookupWithQuota(cleaned, context);
   }
 
   if (!enabled) return null;
+
+  const quotaChipLabel = quota?.unlimited
+    ? "∞"
+    : quota?.remaining !== null && quota?.remaining !== undefined
+      ? String(quota.remaining)
+      : null;
 
   const activeHighlightRects = dragState?.dragging ? (liveHit?.rects ?? []) : pinnedRects;
 
@@ -398,13 +458,14 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
             className="glossary-store-fab"
             onClick={() => {
               setInspectMode(false);
+              setStoreNotice("");
               setStoreOpen(true);
             }}
             title="돋보기 상품 구매"
             aria-label="돋보기 상품 구매"
           >
             <CreditCard size={15} strokeWidth={2.2} aria-hidden="true" />
-            <span>충전</span>
+            <span>{quotaChipLabel !== null ? `충전 (${quotaChipLabel})` : "충전"}</span>
           </button>
           <button
             type="button"
@@ -416,6 +477,15 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
           >
             <Search size={19} strokeWidth={2.4} aria-hidden="true" />
             <span className="glossary-loupe-fab-label">용어</span>
+          </button>
+        </div>
+      )}
+
+      {quotaErrorBanner && (
+        <div className="glossary-quota-toast" role="alert">
+          <span>{quotaErrorBanner}</span>
+          <button type="button" onClick={() => setQuotaErrorBanner("")} aria-label="닫기">
+            <X size={13} />
           </button>
         </div>
       )}
@@ -453,6 +523,14 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
                   </div>
                   <div className="glossary-sheet-meta">
                     <span>{activeEntry?.category || "경매 용어 사전"}</span>
+                    {quotaChipLabel !== null && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          잔여 {quota?.unlimited ? "무제한" : `${quotaChipLabel}회`}
+                        </span>
+                      </>
+                    )}
                     {!loading && activeEntry && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -468,7 +546,10 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
                 <button
                   type="button"
                   className="glossary-header-store-btn"
-                  onClick={() => setStoreOpen(true)}
+                  onClick={() => {
+                    setStoreNotice("");
+                    setStoreOpen(true);
+                  }}
                   aria-label="돋보기 상품 구매"
                 >
                   <CreditCard size={13} aria-hidden="true" />
@@ -581,7 +662,9 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
                             key={related}
                             type="button"
                             className="glossary-related-btn"
-                            onClick={() => void lookupTerm(related, context, { pushHistory: true })}
+                            onClick={() =>
+                              void lookupWithQuota(related, context, { pushHistory: true })
+                            }
                           >
                             {related}
                           </button>
@@ -595,7 +678,19 @@ export function GlossaryLoupe({ context, enabled = true }: GlossaryLoupeProps) {
           </section>
         </div>
       )}
-      <MagnifierPurchaseSheet open={storeOpen} onClose={() => setStoreOpen(false)} />
+      <MagnifierPurchaseSheet
+        open={storeOpen}
+        onClose={() => {
+          setStoreOpen(false);
+          setStoreNotice("");
+        }}
+        accessToken={accessToken}
+        quota={quota}
+        quotaLoading={quotaLoading}
+        noticeMessage={storeNotice}
+        onRefreshQuota={refreshQuota}
+        onGrantQuota={grantQuota}
+      />
     </>,
     document.body,
   );

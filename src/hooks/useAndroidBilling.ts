@@ -181,7 +181,21 @@ export function useAndroidBilling() {
   const [syncing, setSyncing] = useState(false);
   const [purchasingSku, setPurchasingSku] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<BillingSyncResult | null>(null);
+  const [lastPurchaseEvent, setLastPurchaseEvent] = useState<{
+    seq: number;
+    eventName: string;
+    sku?: string;
+    productType?: "inapp" | "subscription";
+    purchaseToken?: string;
+    orderId?: string;
+    status?: string;
+    ok?: boolean;
+    cancelled?: boolean;
+    message?: string;
+    raw: unknown;
+  } | null>(null);
   const timeoutRef = useRef<number | null>(null);
+  const purchaseSeqRef = useRef(0);
 
   const clearWaitTimeout = useCallback(() => {
     if (timeoutRef.current !== null) {
@@ -213,6 +227,26 @@ export function useAndroidBilling() {
       billingDebugLog(`event:${eventName}`, detail);
 
       const record = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : null;
+      const nestedPurchase =
+        record?.purchase && typeof record.purchase === "object"
+          ? (record.purchase as Record<string, unknown>)
+          : record?.data && typeof record.data === "object" && !Array.isArray(record.data)
+            ? (record.data as Record<string, unknown>)
+            : null;
+      const sources = [record, nestedPurchase].filter(
+        (item): item is Record<string, unknown> => item !== null,
+      );
+
+      const readStr = (keys: string[]): string | undefined => {
+        for (const src of sources) {
+          for (const key of keys) {
+            const value = src[key];
+            if (typeof value === "string" && value.trim()) return value.trim();
+          }
+        }
+        return undefined;
+      };
+
       const isReadyFlag =
         typeof record?.ready === "boolean"
           ? record.ready
@@ -233,6 +267,50 @@ export function useAndroidBilling() {
           : typeof record?.message === "string" && record.ok === false
             ? record.message.trim()
             : "";
+
+      const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
+      const purchaseToken = readStr(["purchaseToken", "purchase_token", "token"]);
+      const orderId = readStr(["orderId", "order_id"]);
+      const eventSku = readStr(["sku", "productId", "product_id"]);
+      const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();
+      const productType: "inapp" | "subscription" | undefined =
+        rawProductType === "subscription" || rawProductType === "subs"
+          ? "subscription"
+          : rawProductType === "inapp"
+            ? "inapp"
+            : undefined;
+      const isCancelled =
+        statusText.includes("cancel") || record?.cancelled === true || record?.canceled === true;
+      const isSuccess =
+        !rawError &&
+        !isCancelled &&
+        (record?.ok === true ||
+          Boolean(purchaseToken) ||
+          statusText.includes("success") ||
+          statusText.includes("purchased") ||
+          statusText.includes("complete"));
+
+      const isConsumeOrAckEvent =
+        statusText.includes("consume") || statusText.includes("acknowledge");
+      if (
+        !isConsumeOrAckEvent &&
+        (purchaseToken || isCancelled || statusText.includes("purchase") || statusText.includes("error"))
+      ) {
+        purchaseSeqRef.current += 1;
+        setLastPurchaseEvent({
+          seq: purchaseSeqRef.current,
+          eventName,
+          sku: eventSku,
+          productType,
+          purchaseToken,
+          orderId,
+          status: statusText || undefined,
+          ok: isSuccess,
+          cancelled: isCancelled,
+          message: rawError || readStr(["message"]),
+          raw: detail,
+        });
+      }
 
       if (rawError) {
         clearWaitTimeout();
@@ -272,14 +350,12 @@ export function useAndroidBilling() {
         const eventMessage =
           typeof record?.message === "string" && record.message.trim()
             ? record.message.trim()
-            : "결제 이벤트를 수신했습니다. 아래 수신 원본 데이터(JSON)를 확인해 주세요.";
-        const statusText = typeof record?.status === "string" ? record.status.toLowerCase() : "";
-        const isSuccess =
-          record?.ok === true ||
-          statusText.includes("success") ||
-          statusText.includes("purchased") ||
-          statusText.includes("complete");
-        const isCancelOrWarn = statusText.includes("cancel") || statusText.includes("pending");
+            : purchaseToken
+              ? "결제가 완료되었습니다. 서버 검증 및 횟수 지급을 진행합니다."
+              : isCancelled
+                ? "결제가 취소되었습니다."
+                : "결제 이벤트를 수신했습니다. 아래 수신 원본 데이터(JSON)를 확인해 주세요.";
+        const isCancelOrWarn = isCancelled || statusText.includes("pending");
         setLastResult({
           eventName,
           at: formatNowTime(),
@@ -451,8 +527,52 @@ export function useAndroidBilling() {
     [refreshBillingStatus],
   );
 
+  const consumePurchaseToken = useCallback((purchaseToken: string) => {
+    const token = purchaseToken.trim();
+    if (!token) return false;
+    const bridge = window.AuctionQuizBilling;
+    if (!bridge || typeof bridge.consumePurchase !== "function") {
+      billingDebugWarn("consumePurchase unavailable");
+      return false;
+    }
+    try {
+      billingDebugLog("bridge.consumePurchase()");
+      bridge.consumePurchase(token);
+      return true;
+    } catch (error) {
+      billingDebugWarn("bridge.consumePurchase error", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }, []);
+
+  const acknowledgePurchaseToken = useCallback((purchaseToken: string) => {
+    const token = purchaseToken.trim();
+    if (!token) return false;
+    const bridge = window.AuctionQuizBilling;
+    if (!bridge || typeof bridge.acknowledgePurchase !== "function") {
+      billingDebugWarn("acknowledgePurchase unavailable");
+      return false;
+    }
+    try {
+      billingDebugLog("bridge.acknowledgePurchase()");
+      bridge.acknowledgePurchase(token);
+      return true;
+    } catch (error) {
+      billingDebugWarn("bridge.acknowledgePurchase error", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }, []);
+
   const clearLastResult = useCallback(() => {
     setLastResult(null);
+  }, []);
+
+  const clearLastPurchaseEvent = useCallback(() => {
+    setLastPurchaseEvent(null);
   }, []);
 
   return {
@@ -462,9 +582,13 @@ export function useAndroidBilling() {
     syncing,
     purchasingSku,
     lastResult,
+    lastPurchaseEvent,
     refreshBillingStatus,
     queryProductDetails,
     purchaseProduct,
+    consumePurchaseToken,
+    acknowledgePurchaseToken,
     clearLastResult,
+    clearLastPurchaseEvent,
   };
 }
