@@ -269,7 +269,7 @@ export function DrawerProductUsageSection({
           }
         }}
       >
-        <h3>상품 이용현황</h3>
+        <h3>돋보기 이용현황 및 상품 구매</h3>
         <span className="drawer-collapse-right">
           <span className={`drawer-collapse-value drawer-usage-pill ${badgeInfo.tone}`}>
             {primaryQuota?.unlimited ? (
@@ -413,7 +413,7 @@ export function DrawerProductUsageSection({
                   onClick={() => setStoreOpen(true)}
                 >
                   <CreditCard size={13} aria-hidden="true" />
-                  <span>이용권 충전 · 상품 보기</span>
+                  <span>돋보기 충전 · 상품 구매</span>
                 </button>
               </div>
             )}
