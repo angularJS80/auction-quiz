@@ -873,7 +873,6 @@ export function MagnifierPurchaseSheet({
                         {product.description && (
                           <p className="magnifier-product-desc">{product.description}</p>
                         )}
-                        <span className="admin-billing-product-id">{product.sku}</span>
                       </div>
                       <div className="magnifier-product-right">
                         <strong className="magnifier-product-price">
@@ -1122,20 +1121,6 @@ export function MagnifierPurchaseSheet({
                     )}
                     <span>구매 적용 다시 시도</span>
                   </button>
-                </div>
-              )}
-              {activeFeedback.rawPayload && (
-                <div className="admin-billing-raw-wrap">
-                  <button
-                    type="button"
-                    className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
-                    onClick={() => setRawOpen((current) => !current)}
-                    aria-expanded={rawOpen}
-                  >
-                    <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
-                    <ChevronDown size={12} aria-hidden="true" />
-                  </button>
-                  {rawOpen && <pre className="admin-billing-raw-pre">{activeFeedback.rawPayload}</pre>}
                 </div>
               )}
             </div>

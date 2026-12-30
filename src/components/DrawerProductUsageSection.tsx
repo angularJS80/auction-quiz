@@ -432,7 +432,12 @@ export function DrawerProductUsageSection({
               <div className="drawer-usage-subpanel" role="list" aria-label="구매 가능 상품 및 제한 횟수">
                 {catalogEntries.length > 0 ? (
                   catalogEntries.map((item) => (
-                    <div key={item.id} className="drawer-usage-product-row" role="listitem">
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="drawer-usage-product-row drawer-usage-product-action-btn"
+                      onClick={() => setStoreOpen(true)}
+                    >
                       <div className="drawer-usage-product-copy">
                         <span className="drawer-usage-product-name">
                           <PackageCheck size={12} aria-hidden="true" />
@@ -450,7 +455,7 @@ export function DrawerProductUsageSection({
                           <span className="drawer-usage-product-price">{item.priceLabel}</span>
                         )}
                       </div>
-                    </div>
+                    </button>
                   ))
                 ) : (
                   <p className="drawer-usage-empty-sub">등록된 이용상품 정보가 없습니다.</p>

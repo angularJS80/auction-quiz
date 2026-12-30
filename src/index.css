@@ -9096,3 +9096,24 @@ html.android-wv {
 
 
 
+
+.drawer-usage-product-action-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 6px;
+  transition: background-color 0.16s ease, transform 0.1s ease;
+}
+
+.drawer-usage-product-action-btn:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.drawer-usage-product-action-btn:active {
+  transform: scale(0.99);
+}
