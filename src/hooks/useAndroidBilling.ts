@@ -375,8 +375,31 @@ export function useAndroidBilling() {
 
     const handleBillingEvent = (event: Event) => {
       const eventName = event.type;
-      const detail = (event as CustomEvent<unknown>).detail;
+      const rawDetail = (event as CustomEvent<unknown>).detail;
+      let detail: unknown = rawDetail;
+      if (typeof rawDetail === "string") {
+        const trimmed = rawDetail.trim();
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+          try {
+            detail = JSON.parse(trimmed);
+          } catch {
+            detail = rawDetail;
+          }
+        }
+      }
       billingDebugLog(`event:${eventName}`, detail);
+
+      const isProductListEvent =
+        eventName === "auction-quiz-billing-products" ||
+        eventName === "auction-quiz-product-details" ||
+        eventName === "auction-quiz-products-ready";
+      const directStringToken =
+        typeof detail === "string" &&
+        detail.trim().length > 0 &&
+        !isProductListEvent &&
+        eventName !== "auction-quiz-billing-ready"
+          ? detail.trim()
+          : undefined;
 
       const record = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : null;
       const nestedPurchase =
@@ -416,17 +439,34 @@ export function useAndroidBilling() {
       };
 
       const parseOwnedList = (): OwnedPurchaseItem[] | null => {
-        const listCandidates = [
-          record?.purchases,
-          record?.ownedPurchases,
-          record?.items,
-          nestedPurchase && Array.isArray(nestedPurchase.purchases) ? nestedPurchase.purchases : null,
-          Array.isArray(detail) ? detail : null,
+        const listCandidates: Array<{ list: unknown; allowStringTokens: boolean }> = [
+          { list: record?.purchases, allowStringTokens: true },
+          { list: record?.ownedPurchases, allowStringTokens: true },
+          { list: record?.purchaseTokens, allowStringTokens: true },
+          { list: record?.items, allowStringTokens: false },
+          {
+            list: nestedPurchase && Array.isArray(nestedPurchase.purchases) ? nestedPurchase.purchases : null,
+            allowStringTokens: true,
+          },
+          {
+            list: Array.isArray(detail) ? detail : null,
+            allowStringTokens: eventName === "auction-quiz-billing-purchases",
+          },
         ];
-        for (const candidate of listCandidates) {
+        for (const { list: candidate, allowStringTokens } of listCandidates) {
           if (!Array.isArray(candidate)) continue;
           const items: OwnedPurchaseItem[] = [];
           for (const entry of candidate) {
+            if (typeof entry === "string") {
+              const tok = entry.trim();
+              if (allowStringTokens && tok) {
+                items.push({
+                  purchaseToken: tok,
+                  raw: { purchaseToken: tok },
+                });
+              }
+              continue;
+            }
             if (!entry || typeof entry !== "object") continue;
             const obj = entry as Record<string, unknown>;
             const tok =
@@ -467,7 +507,12 @@ export function useAndroidBilling() {
               raw: obj,
             });
           }
-          if (items.length > 0 || (candidate === record?.purchases || candidate === record?.ownedPurchases)) {
+          if (
+            items.length > 0 ||
+            candidate === record?.purchases ||
+            candidate === record?.ownedPurchases ||
+            candidate === record?.purchaseTokens
+          ) {
             return items;
           }
         }
@@ -502,7 +547,15 @@ export function useAndroidBilling() {
 
       const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
       const responseCode = record?.responseCode ?? record?.code;
-      const purchaseToken = readStr(["purchaseToken", "purchase_token", "token"]);
+      const purchaseToken =
+        readStr(["purchaseToken", "purchase_token", "token"]) ??
+        (typeof record?.purchase === "string" && record.purchase.trim()
+          ? record.purchase.trim()
+          : undefined) ??
+        (typeof record?.data === "string" && record.data.trim()
+          ? record.data.trim()
+          : undefined) ??
+        directStringToken;
       const orderId = readStr(["orderId", "order_id"]);
       const eventSku = readFirstProductId(sources);
       const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();

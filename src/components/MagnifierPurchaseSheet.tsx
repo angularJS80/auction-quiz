@@ -406,9 +406,15 @@ export function MagnifierPurchaseSheet({
   const [rawOpen, setRawOpen] = useState(false);
   const [granting, setGranting] = useState(false);
   const [grantFeedback, setGrantFeedback] = useState<GrantFeedback | null>(null);
+  const [failedGrant, setFailedGrant] = useState<{
+    purchaseToken: string;
+    productType: "inapp" | "subscription" | "auto";
+    rawEvent: unknown;
+  } | null>(null);
   const [ownedVerifyMap, setOwnedVerifyMap] = useState<Record<string, OwnedVerifyState>>({});
   const processedSeqRef = useRef<number>(0);
   const consumedTokensRef = useRef<Set<string>>(new Set());
+  const handledTokensRef = useRef<Set<string>>(new Set());
   const verifiedTokensStartedRef = useRef<Set<string>>(new Set());
   const productsRef = useRef<PublicIapProduct[]>(products);
   productsRef.current = products;
@@ -443,6 +449,7 @@ export function MagnifierPurchaseSheet({
     if (!open) {
       verifiedTokensStartedRef.current.clear();
       setOwnedVerifyMap({});
+      setFailedGrant(null);
       return;
     }
     const { available } = refreshBillingStatus();
@@ -516,17 +523,19 @@ export function MagnifierPurchaseSheet({
 
   const processTokenGrantAndConsume = useCallback(
     async (input: {
-      sku?: string;
       productType?: "inapp" | "subscription" | "auto";
       purchaseToken: string;
-      orderId?: string;
       rawEvent: unknown;
       forceConsumeOnly?: boolean;
     }) => {
-      const { sku, productType = "auto", purchaseToken: token, orderId, rawEvent, forceConsumeOnly } = input;
+      const { productType = "auto", purchaseToken: token, rawEvent, forceConsumeOnly } = input;
       const runConsumeOrAck = (resolvedType: "inapp" | "subscription" | "auto") => {
         if (resolvedType === "subscription") {
-          return acknowledgePurchaseToken(token);
+          const ok = acknowledgePurchaseToken(token);
+          if (ok) {
+            consumedTokensRef.current.add(token);
+          }
+          return ok;
         }
         const ok = consumePurchaseToken(token);
         if (ok) {
@@ -566,6 +575,7 @@ export function MagnifierPurchaseSheet({
       }
 
       setGranting(true);
+      setFailedGrant(null);
       setGrantFeedback({
         tone: "info",
         title: "POST /api/iap/quota/grant",
@@ -576,11 +586,19 @@ export function MagnifierPurchaseSheet({
         const res = await onGrantQuotaRef.current({
           purchaseToken: token,
         });
+        if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
+          throw new Error(
+            (typeof res.error === "string" && res.error.trim()) ||
+              (typeof res.message === "string" && res.message.trim()) ||
+              "구매 적용 응답이 정상이 아닙니다.",
+          );
+        }
         const receipt = extractVerifiedReceipt(res, productsRef.current);
         const resolvedProductType: "inapp" | "subscription" =
           receipt?.productType ??
           (productType === "subscription" ? "subscription" : "inapp");
         const consumedOrAcked = runConsumeOrAck(resolvedProductType);
+        handledTokensRef.current.add(token);
         const already = Boolean(res.alreadyProcessed);
         const msg =
           typeof res.message === "string" && res.message.trim()
@@ -593,6 +611,7 @@ export function MagnifierPurchaseSheet({
             ? " (구독 승인 호출 완료)"
             : " (소모 처리 완료 — 재구매 가능)"
           : "";
+        setFailedGrant(null);
         setGrantFeedback({
           tone: already ? "warn" : "ok",
           title: already ? "중복 결제 확인됨" : "서버 검증 · 지급 완료",
@@ -604,6 +623,11 @@ export function MagnifierPurchaseSheet({
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "결제 검증 및 횟수 지급에 실패했습니다.";
+        setFailedGrant({
+          purchaseToken: token,
+          productType,
+          rawEvent,
+        });
         setGrantFeedback({
           tone: "err",
           title: "서버 검증 실패",
@@ -674,6 +698,9 @@ export function MagnifierPurchaseSheet({
     }
 
     const token = lastPurchaseEvent.purchaseToken;
+    if (handledTokensRef.current.has(token)) {
+      return;
+    }
     const sku = lastPurchaseEvent.sku || undefined;
     const matchedProduct = sku ? productsRef.current.find((item) => item.sku === sku) : undefined;
     const productType: "inapp" | "subscription" | "auto" =
@@ -685,10 +712,8 @@ export function MagnifierPurchaseSheet({
           : "auto");
 
     void processTokenGrantAndConsume({
-      sku,
       productType,
       purchaseToken: token,
-      orderId: lastPurchaseEvent.orderId,
       rawEvent: lastPurchaseEvent.raw,
     });
   }, [lastPurchaseEvent, processTokenGrantAndConsume, queryOwnedPurchases]);
@@ -698,6 +723,8 @@ export function MagnifierPurchaseSheet({
       if (consumedTokensRef.current.has(item.purchaseToken)) return false;
       const verified = ownedVerifyMap[item.purchaseToken]?.data;
       if (verified?.isConsumed === true) return false;
+      if (verified?.isAcknowledged === true) return false;
+      if (item.productType === "subscription" && item.isAcknowledged === true) return false;
       return true;
     });
   }, [ownedPurchases, ownedVerifyMap]);
@@ -968,41 +995,42 @@ export function MagnifierPurchaseSheet({
                       )}
                     </div>
                     <div className="admin-intent-actions">
-                      {!alreadyGranted && (
+                      {!alreadyGranted ? (
+                        <button
+                          type="button"
+                          className="admin-intent-action-btn is-primary"
+                          disabled={granting || Boolean(verifyState?.loading)}
+                          onClick={() =>
+                            void processTokenGrantAndConsume({
+                              productType: receipt?.productType ?? item.productType ?? "auto",
+                              purchaseToken: item.purchaseToken,
+                              rawEvent: verifyState?.data ?? item.raw,
+                            })
+                          }
+                        >
+                          {verifyState?.error || verifyState?.data?.ok === false
+                            ? "구매 적용 다시 시도"
+                            : isSub
+                              ? "구매 적용 + 구독 승인"
+                              : "구매 적용 + 소모 처리"}
+                        </button>
+                      ) : (
                         <button
                           type="button"
                           className="admin-intent-action-btn is-primary"
                           disabled={granting}
                           onClick={() =>
                             void processTokenGrantAndConsume({
-                              sku: resolvedSku,
-                              productType: receipt?.productType ?? item.productType ?? "auto",
+                              productType: verifiedType,
                               purchaseToken: item.purchaseToken,
-                              orderId: orderLabel,
                               rawEvent: verifyState?.data ?? item.raw,
+                              forceConsumeOnly: true,
                             })
                           }
                         >
-                          {isSub ? "서버 지급 + 구독 승인" : "서버 지급 + 소모 처리"}
+                          {isSub ? "구독 승인만 처리" : "소모만 처리"}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className={`admin-intent-action-btn${alreadyGranted ? " is-primary" : ""}`}
-                        disabled={granting}
-                        onClick={() =>
-                          void processTokenGrantAndConsume({
-                            sku: resolvedSku,
-                            productType: verifiedType,
-                            purchaseToken: item.purchaseToken,
-                            orderId: orderLabel,
-                            rawEvent: verifyState?.data ?? item.raw,
-                            forceConsumeOnly: true,
-                          })
-                        }
-                      >
-                        {isSub ? "구독 승인만 처리" : "소모만 처리"}
-                      </button>
                     </div>
                   </div>
                 );
@@ -1017,6 +1045,7 @@ export function MagnifierPurchaseSheet({
               disabled={isBusy || loading}
               onClick={() => {
                 setGrantFeedback(null);
+                setFailedGrant(null);
                 purchaseProduct(selectedProduct.sku, {
                   productType:
                     selectedProduct.productType === "subscription" ? "subscription" : "inapp",
@@ -1067,6 +1096,29 @@ export function MagnifierPurchaseSheet({
                       주문번호: {activeFeedback.receipt.orderId}
                     </span>
                   )}
+                </div>
+              )}
+              {failedGrant && activeFeedback.tone === "err" && (
+                <div className="admin-intent-actions">
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn is-primary"
+                    disabled={granting}
+                    onClick={() =>
+                      void processTokenGrantAndConsume({
+                        purchaseToken: failedGrant.purchaseToken,
+                        productType: failedGrant.productType,
+                        rawEvent: failedGrant.rawEvent,
+                      })
+                    }
+                  >
+                    {granting ? (
+                      <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw size={13} aria-hidden="true" />
+                    )}
+                    <span>구매 적용 다시 시도</span>
+                  </button>
                 </div>
               )}
               {activeFeedback.rawPayload && (
