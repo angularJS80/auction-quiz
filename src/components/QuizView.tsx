@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUp,
+  Ban,
   Calendar,
   Check,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Scissors,
   Star,
   X,
 } from "lucide-react";
@@ -133,6 +135,7 @@ export function QuizView({
   const [studyInfoMap, setStudyInfoMap] = useState<Record<string, string>>({});
   const [studyLoadingId, setStudyLoadingId] = useState<string | null>(null);
   const [studyErrorMap, setStudyErrorMap] = useState<Record<string, string>>({});
+  const [eliminatedMap, setEliminatedMap] = useState<Record<string, number[]>>({});
   const handledFocusSignalRef = useRef(0);
   const questionTextRef = useRef<HTMLHeadingElement | null>(null);
   const [pinnedBarRect, setPinnedBarRect] = useState<{
@@ -149,6 +152,10 @@ export function QuizView({
     setValidationMsg("");
     setConfirmReset(false);
   }, [day, category, questions.length, resetSignal]);
+
+  useEffect(() => {
+    setEliminatedMap({});
+  }, [day, category, resetSignal]);
 
   useEffect(() => {
     if (!focusQuestionId || !focusQuestionSignal || !questions.length) return;
@@ -610,6 +617,39 @@ export function QuizView({
   const hasPendingUnsubmitted = questions.some((q) => !q.isSubmitted);
 
   const isCurrentAnswered = question.isSubmitted || selectedIndexes[question.id] !== undefined;
+  const eliminatedIndexes = eliminatedMap[question.id] ?? [];
+  const wrongCandidates =
+    typeof correctIndex === "number"
+      ? question.options
+          .map((_, idx) => idx)
+          .filter((idx) => idx !== correctIndex)
+      : [];
+  const maxEliminations = Math.min(
+    2,
+    Math.max(0, question.options.length - 2),
+    wrongCandidates.length,
+  );
+  const remainingWrongPool = wrongCandidates.filter((idx) => !eliminatedIndexes.includes(idx));
+  const eliminatedCount = eliminatedIndexes.length;
+  const canUseEliminate = !question.isSubmitted && maxEliminations > 0;
+  const canEliminateMore =
+    canUseEliminate && eliminatedCount < maxEliminations && remainingWrongPool.length > 0;
+
+  function handleEliminateOption() {
+    if (!question || !canEliminateMore) return;
+    const pickedIndex =
+      remainingWrongPool[Math.floor(Math.random() * remainingWrongPool.length)];
+    if (pickedIndex === undefined) return;
+    setEliminatedMap((prev) => {
+      const current = prev[question.id] ?? [];
+      if (current.includes(pickedIndex) || current.length >= maxEliminations) return prev;
+      return { ...prev, [question.id]: [...current, pickedIndex] };
+    });
+    if (chosenIndex === pickedIndex) {
+      onSelectOption(question, -1);
+    }
+    setValidationMsg("");
+  }
   const categoryMetaLabel = category === "favorites" || category === "wrong"
     ? (question.categoryLabel || (
       question.category === "anyone"
@@ -832,9 +872,38 @@ export function QuizView({
 
             <h2 ref={questionTextRef} className="q-text" data-glossary-text="true">{question.q}</h2>
 
+            {canUseEliminate && (
+              <div className="quiz-elim-bar">
+                <span className="quiz-elim-hint">
+                  {eliminatedCount > 0
+                    ? `오답 보기 ${[...eliminatedIndexes].sort((a, b) => a - b).map((idx) => `${idx + 1}번`).join("·")} 제외됨`
+                    : `정답 제외 오답 소거 · 최대 ${maxEliminations}개`}
+                </span>
+                <button
+                  type="button"
+                  className={`quiz-elim-btn${eliminatedCount > 0 ? " has-used" : ""}${!canEliminateMore ? " is-exhausted" : ""}`}
+                  disabled={!canEliminateMore}
+                  onClick={handleEliminateOption}
+                  title={
+                    canEliminateMore
+                      ? `정답을 제외한 보기 1개 비활성화 (${eliminatedCount}/${maxEliminations})`
+                      : `최대 ${maxEliminations}개까지 소거할 수 있습니다`
+                  }
+                >
+                  <Scissors size={12} aria-hidden="true" />
+                  <span>
+                    {canEliminateMore
+                      ? `소거 (${eliminatedCount}/${maxEliminations})`
+                      : `소거 완료 (${eliminatedCount}/${maxEliminations})`}
+                  </span>
+                </button>
+              </div>
+            )}
+
             <div className="options-list">
               {question.options.map((option, optionIndex) => {
-                const isChosen = chosenIndex === optionIndex;
+                const isEliminated = !question.isSubmitted && eliminatedIndexes.includes(optionIndex);
+                const isChosen = !isEliminated && chosenIndex === optionIndex;
                 const isCorrect = question.isSubmitted && correctIndex === optionIndex;
                 const isWrongChoice = question.isSubmitted && isChosen && correctIndex !== optionIndex;
                 const showQuickAction = isChosen && !question.isSubmitted && (!isLast || hasPendingUnsubmitted);
@@ -847,19 +916,28 @@ export function QuizView({
                       type="button"
                       className={[
                         "opt-btn",
+                        isEliminated ? "is-eliminated" : "",
                         isChosen && !question.isSubmitted ? "chosen" : "",
                         isCorrect ? "correct" : "",
                         isWrongChoice ? "wrong" : "",
                       ].filter(Boolean).join(" ")}
                       onClick={() => {
+                        if (isEliminated) return;
                         setValidationMsg("");
                         onSelectOption(question, optionIndex);
                       }}
-                      disabled={question.isSubmitted}
+                      disabled={question.isSubmitted || isEliminated}
+                      aria-disabled={isEliminated ? "true" : undefined}
                     >
                       <span className="opt-idx">{optionIndex + 1}</span>
                       <span className="opt-label" data-glossary-text="true">{option}</span>
                       {isCorrect && <CheckCircle2 className="opt-ok-icon" size={16} />}
+                      {isEliminated && (
+                        <span className="opt-elim-tag">
+                          <Ban size={11} aria-hidden="true" />
+                          <span>소거</span>
+                        </span>
+                      )}
                     </button>
                     {!question.isSubmitted && (
                       <div className="opt-quick-next-wrap" aria-hidden={!showQuickAction}>

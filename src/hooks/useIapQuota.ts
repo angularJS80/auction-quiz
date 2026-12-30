@@ -3,9 +3,14 @@ import {
   ApiError,
   consumeIapQuota,
   getIapQuota,
+  getPublicIapProducts,
+  getPublicIapRules,
   grantIapQuota,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
+  type IapQuotaResponse,
+  type PublicIapProduct,
+  type PublicIapRuleItem,
 } from "../api";
 
 export type ParsedIapQuota = {
@@ -13,6 +18,30 @@ export type ParsedIapQuota = {
   remaining: number | null;
   unlimited: boolean;
   unlimitedUntil: string | null;
+  initialLimitCount?: number | null;
+  usedCount?: number | null;
+  totalGranted?: number | null;
+  updatedAt?: string | null;
+};
+
+export type ParsedIapQuotaLog = {
+  id: string;
+  action: "consume" | "grant" | "initial" | "other";
+  actionLabel: string;
+  delta: number | null;
+  sku: string | null;
+  reason: string | null;
+  balanceAfter: number | null;
+  createdAt: string | null;
+};
+
+export type ParsedIapQuotaDetail = {
+  quotas: ParsedIapQuota[];
+  initialLimitCount: number | null;
+  products: PublicIapProduct[];
+  rules: PublicIapRuleItem[];
+  logs: ParsedIapQuotaLog[];
+  syncedAt: string | null;
 };
 
 export type ConsumeQuotaResult =
@@ -21,43 +50,118 @@ export type ConsumeQuotaResult =
 
 export const DEFAULT_QUOTA_KEY = "default";
 
+const quotaSnapshotListeners = new Map<string, Set<(next: ParsedIapQuota | null) => void>>();
+
+function getSyncChannelKey(accessToken: string | undefined, quotaKey: string): string {
+  return `${accessToken ? accessToken.slice(-24) : "anon"}:${quotaKey}`;
+}
+
+function broadcastQuotaSnapshot(
+  accessToken: string | undefined,
+  quotaKey: string,
+  next: ParsedIapQuota | null,
+) {
+  const key = getSyncChannelKey(accessToken, quotaKey);
+  const listeners = quotaSnapshotListeners.get(key);
+  if (!listeners) return;
+  for (const listener of listeners) {
+    listener(next);
+  }
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 }
 
-function parseQuotaSnapshot(raw: unknown, fallbackKey = DEFAULT_QUOTA_KEY): ParsedIapQuota {
-  const root = asRecord(raw);
-  const nested = asRecord(root?.quota) ?? asRecord(root?.data);
-  const sources = [root, nested].filter((s): s is Record<string, unknown> => s !== null);
-
-  let remaining: number | null = null;
+function readNumberFromSources(
+  sources: Array<Record<string, unknown> | null>,
+  keys: string[],
+  floorNonNeg = true,
+): number | null {
   for (const src of sources) {
-    for (const key of ["remaining", "balance", "remainingCount", "remaining_count", "count", "credits"]) {
+    if (!src) continue;
+    for (const key of keys) {
       const value = src[key];
       if (typeof value === "number" && Number.isFinite(value)) {
-        remaining = Math.max(0, Math.floor(value));
-        break;
+        return floorNonNeg ? Math.max(0, Math.floor(value)) : Math.trunc(value);
+      }
+      if (typeof value === "string" && value.trim() && /^-?\d+(\.\d+)?$/.test(value.trim())) {
+        const parsed = Number(value.trim());
+        if (Number.isFinite(parsed)) {
+          return floorNonNeg ? Math.max(0, Math.floor(parsed)) : Math.trunc(parsed);
+        }
       }
     }
-    if (remaining !== null) break;
   }
+  return null;
+}
 
-  let unlimitedUntil: string | null = null;
+function readStringFromSources(
+  sources: Array<Record<string, unknown> | null>,
+  keys: string[],
+): string | null {
   for (const src of sources) {
-    for (const key of ["unlimitedUntil", "unlimited_until", "expiresAt", "expires_at"]) {
+    if (!src) continue;
+    for (const key of keys) {
       const value = src[key];
       if (typeof value === "string" && value.trim()) {
-        unlimitedUntil = value.trim();
-        break;
+        return value.trim();
       }
     }
-    if (unlimitedUntil !== null) break;
   }
+  return null;
+}
+
+function parseSingleQuotaRecord(
+  sources: Array<Record<string, unknown> | null>,
+  fallbackKey = DEFAULT_QUOTA_KEY,
+): ParsedIapQuota {
+  const remaining = readNumberFromSources(sources, [
+    "remaining",
+    "balance",
+    "remainingCount",
+    "remaining_count",
+    "count",
+    "credits",
+  ]);
+  const unlimitedUntil = readStringFromSources(sources, [
+    "unlimitedUntil",
+    "unlimited_until",
+    "expiresAt",
+    "expires_at",
+  ]);
+  const initialLimitCount = readNumberFromSources(sources, [
+    "initialLimitCount",
+    "initial_limit_count",
+    "freeLimitCount",
+    "free_limit_count",
+    "defaultLimitCount",
+  ]);
+  const usedCount = readNumberFromSources(sources, [
+    "usedCount",
+    "used_count",
+    "consumedCount",
+    "consumed_count",
+    "totalUsed",
+    "total_used",
+    "totalConsumed",
+    "total_consumed",
+  ]);
+  const totalGranted = readNumberFromSources(sources, [
+    "totalGranted",
+    "total_granted",
+    "grantedCount",
+    "granted_count",
+    "grantedTotal",
+    "cumulativeGranted",
+  ]);
+  const updatedAt = readStringFromSources(sources, ["updatedAt", "updated_at", "lastUsedAt"]);
 
   let unlimited = false;
   for (const src of sources) {
+    if (!src) continue;
     const u = src.unlimited ?? src.isUnlimited ?? src.is_unlimited;
     if (typeof u === "boolean") {
       unlimited = u;
@@ -72,13 +176,168 @@ function parseQuotaSnapshot(raw: unknown, fallbackKey = DEFAULT_QUOTA_KEY): Pars
   }
 
   const quotaKey =
-    typeof root?.quotaKey === "string" && root.quotaKey.trim()
-      ? root.quotaKey.trim()
-      : typeof nested?.quotaKey === "string" && nested.quotaKey.trim()
-        ? nested.quotaKey.trim()
-        : fallbackKey;
+    readStringFromSources(sources, ["quotaKey", "quota_key", "key"]) ?? fallbackKey;
 
-  return { quotaKey, remaining, unlimited, unlimitedUntil };
+  return {
+    quotaKey,
+    remaining,
+    unlimited,
+    unlimitedUntil,
+    initialLimitCount,
+    usedCount,
+    totalGranted,
+    updatedAt,
+  };
+}
+
+function parseQuotaSnapshot(raw: unknown, fallbackKey = DEFAULT_QUOTA_KEY): ParsedIapQuota {
+  const root = asRecord(raw);
+  const quotasArr = Array.isArray(root?.quotas)
+    ? root.quotas.map((item) => asRecord(item)).filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+  const matchedArea =
+    quotasArr.find((q) => (q.quotaKey ?? q.quota_key) === fallbackKey) ?? quotasArr[0] ?? null;
+  const nested = asRecord(root?.quota) ?? asRecord(root?.data);
+  const sources = [matchedArea, nested, root].filter(
+    (s): s is Record<string, unknown> => s !== null,
+  );
+  const base = parseSingleQuotaRecord(sources, fallbackKey);
+  if (base.initialLimitCount === null) {
+    const defaultInit = asRecord(root?.defaultInitialQuota);
+    base.initialLimitCount = readNumberFromSources([root, defaultInit], [
+      "initialLimitCount",
+      "limitCount",
+      "count",
+    ]);
+  }
+  return base;
+}
+
+function parseQuotaLogs(rawLogs: unknown): ParsedIapQuotaLog[] {
+  if (!Array.isArray(rawLogs)) return [];
+  return rawLogs
+    .map((entry, idx): ParsedIapQuotaLog | null => {
+      const rec = asRecord(entry);
+      if (!rec) return null;
+      const rawType = (
+        readStringFromSources([rec], ["action", "type", "eventType", "kind", "grantType"]) ?? ""
+      ).toLowerCase();
+      const delta = readNumberFromSources(
+        [rec],
+        ["delta", "change", "amount", "count", "grantedCount", "deducted"],
+        false,
+      );
+      const pd = asRecord(rec.purchaseDetails) ?? asRecord(rec.purchase_details);
+      const selOpt = asRecord(pd?.selectedOption) ?? asRecord(rec.selectedOption);
+      const sku = readStringFromSources([rec, pd], ["sku", "productId", "product_id"]);
+      const optionId = readStringFromSources([rec, pd, selOpt], [
+        "purchaseOptionId",
+        "purchase_option_id",
+        "basePlanId",
+        "offerId",
+      ]);
+      const optionTitle = readStringFromSources([selOpt, pd], ["title", "name", "label", "formattedPrice"]);
+      const rawReason = readStringFromSources([rec], ["reason", "description", "label", "source"]);
+      const reason = optionTitle && optionId
+        ? `${optionTitle} (${optionId})`
+        : optionTitle ?? (optionId && sku ? `${sku} · ${optionId}` : rawReason);
+      const balanceAfter = readNumberFromSources([rec], [
+        "balanceAfter",
+        "balance_after",
+        "remainingAfter",
+        "remaining_after",
+        "remaining",
+      ]);
+      const createdAt = readStringFromSources([rec], ["createdAt", "created_at", "timestamp", "at"]);
+
+      let action: ParsedIapQuotaLog["action"] = "other";
+      if (rawType.includes("consume") || rawType.includes("deduct") || rawType.includes("use") || (delta !== null && delta < 0)) {
+        action = "consume";
+      } else if (rawType.includes("init") || rawType.includes("free") || rawType.includes("default")) {
+        action = "initial";
+      } else if (rawType.includes("grant") || rawType.includes("purchase") || rawType.includes("buy") || (delta !== null && delta > 0)) {
+        action = "grant";
+      }
+
+      const actionLabel =
+        action === "consume"
+          ? "차감"
+          : action === "initial"
+            ? "기본 지급"
+            : action === "grant"
+              ? "충전"
+              : rawType || "기록";
+
+      const normalizedDelta =
+        delta === null
+          ? null
+          : action === "consume" && delta > 0
+            ? -delta
+            : delta;
+
+      return {
+        id: String(rec.id ?? rec.logId ?? `${createdAt ?? "log"}-${idx}`),
+        action,
+        actionLabel,
+        delta: normalizedDelta,
+        sku,
+        reason,
+        balanceAfter,
+        createdAt,
+      };
+    })
+    .filter((item): item is ParsedIapQuotaLog => item !== null);
+}
+
+function parseQuotaDetail(
+  res: IapQuotaResponse | null,
+  fallbackProducts: PublicIapProduct[],
+  fallbackRules: PublicIapRuleItem[],
+  fallbackInitialLimit: number | null,
+  fallbackKey = DEFAULT_QUOTA_KEY,
+): ParsedIapQuotaDetail {
+  const root = asRecord(res);
+  const defaultInit = asRecord(root?.defaultInitialQuota);
+  const resolvedInitial =
+    readNumberFromSources([root, defaultInit], ["initialLimitCount", "limitCount", "count"]) ??
+    fallbackInitialLimit;
+
+  const quotasArr = Array.isArray(root?.quotas)
+    ? root.quotas
+        .map((item) => asRecord(item))
+        .filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+
+  let parsedQuotas: ParsedIapQuota[] = quotasArr.map((area) => {
+    const parsed = parseSingleQuotaRecord([area], fallbackKey);
+    if (parsed.initialLimitCount === null && resolvedInitial !== null) {
+      parsed.initialLimitCount = resolvedInitial;
+    }
+    return parsed;
+  });
+
+  if (parsedQuotas.length === 0 && res) {
+    parsedQuotas = [parseQuotaSnapshot(res, fallbackKey)];
+  }
+
+  const rawProducts =
+    (Array.isArray(res?.availableProducts) && res.availableProducts.length > 0
+      ? res.availableProducts
+      : Array.isArray(res?.products) && res.products.length > 0
+        ? res.products
+        : fallbackProducts) ?? [];
+
+  const rules =
+    (Array.isArray(res?.rules) && res.rules.length > 0 ? res.rules : fallbackRules) ?? [];
+
+  return {
+    quotas: parsedQuotas,
+    initialLimitCount: resolvedInitial,
+    products: rawProducts,
+    rules,
+    logs: parseQuotaLogs(res?.logs),
+    syncedAt: readStringFromSources([root], ["syncedAt", "updatedAt"]),
+  };
 }
 
 function makeIdempotencyKey(prefix: string): string {
@@ -91,8 +350,29 @@ function makeIdempotencyKey(prefix: string): string {
 
 export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) {
   const [quota, setQuota] = useState<ParsedIapQuota | null>(null);
+  const [detail, setDetail] = useState<ParsedIapQuotaDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const key = getSyncChannelKey(accessToken, quotaKey);
+    let setForKey = quotaSnapshotListeners.get(key);
+    if (!setForKey) {
+      setForKey = new Set();
+      quotaSnapshotListeners.set(key, setForKey);
+    }
+    const listener = (next: ParsedIapQuota | null) => {
+      setQuota(next);
+    };
+    setForKey.add(listener);
+    return () => {
+      setForKey?.delete(listener);
+      if (setForKey && setForKey.size === 0) {
+        quotaSnapshotListeners.delete(key);
+      }
+    };
+  }, [accessToken, quotaKey]);
 
   const refresh = useCallback(async (): Promise<ParsedIapQuota | null> => {
     if (!accessToken) {
@@ -106,6 +386,7 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
       const res = await getIapQuota(accessToken, { quotaKey });
       const parsed = parseQuotaSnapshot(res, quotaKey);
       setQuota(parsed);
+      broadcastQuotaSnapshot(accessToken, quotaKey, parsed);
       return parsed;
     } catch (caught) {
       const message =
@@ -116,6 +397,62 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
       setLoading(false);
     }
   }, [accessToken, quotaKey]);
+
+  const refreshDetailed = useCallback(
+    async (options: { includeLogs?: boolean } = {}): Promise<ParsedIapQuotaDetail | null> => {
+      setDetailLoading(true);
+      if (!accessToken) {
+        setError("");
+      }
+      try {
+        const [quotaRes, rulesRes, productsRes] = await Promise.all([
+          accessToken
+            ? getIapQuota(accessToken, {
+                includeProducts: true,
+                includeLogs: options.includeLogs ?? true,
+                lang: "ko-KR",
+                limit: 20,
+              }).catch(() => null)
+            : Promise.resolve(null),
+          getPublicIapRules({ lang: "ko-KR" }).catch(() => null),
+          getPublicIapProducts().catch(() => null),
+        ]);
+
+        const fallbackProducts = Array.isArray(productsRes?.products) ? productsRes.products : [];
+        const fallbackRules = Array.isArray(rulesRes?.rules) ? rulesRes.rules : [];
+        const fallbackInitial =
+          typeof rulesRes?.defaultInitialQuota?.limitCount === "number"
+            ? rulesRes.defaultInitialQuota.limitCount
+            : typeof productsRes?.defaultInitialQuota?.limitCount === "number"
+              ? productsRes.defaultInitialQuota.limitCount
+              : null;
+
+        if (quotaRes) {
+          const parsed = parseQuotaSnapshot(quotaRes, quotaKey);
+          setQuota(parsed);
+          broadcastQuotaSnapshot(accessToken, quotaKey, parsed);
+        }
+
+        const nextDetail = parseQuotaDetail(
+          quotaRes,
+          fallbackProducts,
+          fallbackRules,
+          fallbackInitial,
+          quotaKey,
+        );
+        setDetail(nextDetail);
+        return nextDetail;
+      } catch (caught) {
+        const message =
+          caught instanceof Error ? caught.message : "상품 이용현황을 조회하지 못했습니다.";
+        setError(message);
+        return null;
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [accessToken, quotaKey],
+  );
 
   useEffect(() => {
     if (!accessToken) {
@@ -146,19 +483,27 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
           idempotencyKey: options?.idempotencyKey ?? makeIdempotencyKey("glossary"),
         });
         const parsed = parseQuotaSnapshot(res, quotaKey);
-        setQuota((prev) => ({
-          quotaKey: parsed.quotaKey || prev?.quotaKey || quotaKey,
-          unlimited: parsed.unlimited || Boolean(res.unlimited),
-          unlimitedUntil: parsed.unlimitedUntil ?? prev?.unlimitedUntil ?? null,
-          remaining:
-            parsed.remaining !== null
-              ? parsed.remaining
-              : res.unlimited
-                ? (prev?.remaining ?? null)
-                : prev?.remaining !== null && prev?.remaining !== undefined
-                  ? Math.max(0, prev.remaining - amount)
-                  : null,
-        }));
+        setQuota((prev) => {
+          const merged: ParsedIapQuota = {
+            quotaKey: parsed.quotaKey || prev?.quotaKey || quotaKey,
+            unlimited: parsed.unlimited || Boolean(res.unlimited),
+            unlimitedUntil: parsed.unlimitedUntil ?? prev?.unlimitedUntil ?? null,
+            initialLimitCount: parsed.initialLimitCount ?? prev?.initialLimitCount ?? null,
+            usedCount: parsed.usedCount ?? prev?.usedCount ?? null,
+            totalGranted: parsed.totalGranted ?? prev?.totalGranted ?? null,
+            updatedAt: parsed.updatedAt ?? prev?.updatedAt ?? null,
+            remaining:
+              parsed.remaining !== null
+                ? parsed.remaining
+                : res.unlimited
+                  ? (prev?.remaining ?? null)
+                  : prev?.remaining !== null && prev?.remaining !== undefined
+                    ? Math.max(0, prev.remaining - amount)
+                    : null,
+          };
+          broadcastQuotaSnapshot(accessToken, quotaKey, merged);
+          return merged;
+        });
         return {
           ok: true,
           unlimited: Boolean(res.unlimited) || parsed.unlimited,
@@ -172,12 +517,19 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
             caught.message.includes("INSUFFICIENT_QUOTA") ||
             caught.message.includes("부족"));
         if (isInsufficient) {
-          setQuota((prev) => ({
-            quotaKey: prev?.quotaKey ?? quotaKey,
+          const exhausted: ParsedIapQuota = {
+            quotaKey,
             unlimited: false,
             unlimitedUntil: null,
             remaining: 0,
+          };
+          setQuota((prev) => ({
+            ...exhausted,
+            initialLimitCount: prev?.initialLimitCount ?? null,
+            usedCount: prev?.usedCount ?? null,
+            totalGranted: prev?.totalGranted ?? null,
           }));
+          broadcastQuotaSnapshot(accessToken, quotaKey, exhausted);
         }
         return {
           ok: false,
@@ -201,6 +553,7 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
       const parsed = parseQuotaSnapshot(res, quotaKey);
       if (parsed.remaining !== null || parsed.unlimited) {
         setQuota(parsed);
+        broadcastQuotaSnapshot(accessToken, quotaKey, parsed);
       }
       void refresh();
       return res;
@@ -210,9 +563,12 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
 
   return {
     quota,
+    detail,
     loading,
+    detailLoading,
     error,
     refresh,
+    refreshDetailed,
     consume,
     grant,
   };

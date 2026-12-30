@@ -230,6 +230,42 @@ export type PublicIapPurchaseOption = {
   [key: string]: unknown;
 };
 
+export type PublicIapDefaultInitialQuota = {
+  quotaKey?: string;
+  count?: number;
+  limitCount?: number;
+  matchedSku?: string | null;
+  source?: string | null;
+};
+
+export type PublicIapRuleItem = {
+  sku: string;
+  productType?: string | null;
+  title?: string | null;
+  formattedPrice?: string | null;
+  priceMicros?: number | null;
+  currency?: string | null;
+  productSynced?: boolean;
+  quotaKey?: string;
+  grantType?: "count" | "unlimited_days" | "unlimited_forever" | string;
+  limitCount?: number | null;
+  grantCount?: number | null;
+  unlimitedDays?: number | null;
+  isUnlimited?: boolean;
+  label?: string | null;
+  ruleSource?: string | null;
+  [key: string]: unknown;
+};
+
+export type PublicIapRulesResponse = {
+  ok?: boolean;
+  syncedAt?: string;
+  count?: number;
+  defaultInitialQuota?: PublicIapDefaultInitialQuota | null;
+  rules?: PublicIapRuleItem[];
+  error?: string;
+};
+
 export type PublicIapProduct = {
   sku: string;
   productType?: string;
@@ -246,6 +282,9 @@ export type PublicIapProduct = {
   defaultPurchaseOptionId?: string | null;
   basePlans?: Record<string, unknown>[];
   offers?: PublicIapPurchaseOption[];
+  grantRule?: Record<string, unknown> | null;
+  usageLimit?: number | Record<string, unknown> | null;
+  [key: string]: unknown;
 };
 
 export type PublicIapProductsResponse = {
@@ -253,12 +292,24 @@ export type PublicIapProductsResponse = {
   source?: string;
   syncedAt?: string;
   count?: number;
+  defaultInitialQuota?: PublicIapDefaultInitialQuota | null;
   products?: PublicIapProduct[];
   error?: string;
 };
 
 export function getPublicIapProducts(): Promise<PublicIapProductsResponse> {
   return apiRequest<PublicIapProductsResponse>("/api/iap/products");
+}
+
+export function getPublicIapRules(
+  options: { quotaKey?: string; lang?: string } = {},
+): Promise<PublicIapRulesResponse> {
+  const params = new URLSearchParams();
+  if (options.quotaKey) params.set("quotaKey", options.quotaKey);
+  if (options.lang) params.set("lang", options.lang);
+  const query = params.toString();
+  const path = query ? `/api/iap/rules?${query}` : "/api/iap/rules";
+  return apiRequest<PublicIapRulesResponse>(path);
 }
 
 export type IapQuotaResponse = {
@@ -268,28 +319,77 @@ export type IapQuotaResponse = {
   balance?: number;
   count?: number;
   remainingCount?: number;
+  initialLimitCount?: number;
+  defaultInitialQuota?: PublicIapDefaultInitialQuota | null;
   unlimited?: boolean;
   isUnlimited?: boolean;
   unlimitedUntil?: string | null;
   unlimited_until?: string | null;
   quota?: Record<string, unknown>;
-  logs?: unknown[];
+  quotas?: Array<Record<string, unknown>>;
+  products?: PublicIapProduct[];
+  availableProducts?: PublicIapProduct[];
+  rules?: PublicIapRuleItem[];
+  logs?: Array<Record<string, unknown>>;
   message?: string;
   error?: string;
   [key: string]: unknown;
 };
 
-export type IapQuotaGrantRequest = {
-  sku: string;
+export type IapPurchaseDetails = {
+  sku?: string;
   productId?: string;
-  productType?: "inapp" | "subscription";
-  purchaseToken?: string;
+  productTitle?: string | null;
+  productType?: "inapp" | "subscription" | string;
+  purchaseOptionId?: string | null;
+  basePlanId?: string | null;
+  offerId?: string | null;
+  offerTags?: string[];
+  quantity?: number | null;
+  orderId?: string | null;
+  expiryTime?: string | null;
+  purchaseState?: string | number | null;
+  consumptionState?: string | number | null;
+  acknowledgementState?: string | number | null;
+  isConsumed?: boolean;
+  isAcknowledged?: boolean;
+  isActive?: boolean;
+  selectedOption?: PublicIapPurchaseOption | null;
+  usageLimit?: Record<string, unknown> | null;
+  [key: string]: unknown;
+};
+
+export type IapVerifyRequest = {
+  purchaseToken: string;
+  sku?: string;
+  productId?: string;
+  productType?: "auto" | "inapp" | "subscription";
+  strict?: boolean;
+};
+
+export type IapVerifyResponse = IapPurchaseDetails & {
+  ok?: boolean;
+  alreadyProcessed?: boolean;
+  product?: PublicIapProduct | null;
+  purchaseDetails?: IapPurchaseDetails | null;
+  message?: string;
+  error?: string;
+};
+
+export type IapQuotaGrantRequest = {
+  sku?: string;
+  productId?: string;
+  productType?: "inapp" | "subscription" | "auto";
+  purchaseToken: string;
   orderId?: string;
   idempotencyKey?: string;
 };
 
 export type IapQuotaGrantResponse = {
   ok?: boolean;
+  sku?: string;
+  productId?: string;
+  productType?: "inapp" | "subscription" | string;
   alreadyProcessed?: boolean;
   granted?: number;
   grantedCount?: number;
@@ -298,6 +398,9 @@ export type IapQuotaGrantResponse = {
   unlimited?: boolean;
   unlimitedUntil?: string | null;
   quota?: Record<string, unknown>;
+  purchaseDetails?: IapPurchaseDetails | null;
+  selectedOption?: PublicIapPurchaseOption | null;
+  usageLimit?: Record<string, unknown> | null;
   message?: string;
   error?: string;
   [key: string]: unknown;
@@ -323,15 +426,39 @@ export type IapQuotaConsumeResponse = {
   [key: string]: unknown;
 };
 
+export function verifyIapPurchase(
+  accessToken: string,
+  payload: IapVerifyRequest,
+): Promise<IapVerifyResponse> {
+  return apiRequest<IapVerifyResponse>("/api/iap/verify", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getIapQuota(
   accessToken: string,
-  options: { quotaKey?: string; includeLogs?: boolean; limit?: number } = {},
+  options: {
+    quotaKey?: string;
+    includeProducts?: boolean;
+    includeLogs?: boolean;
+    lang?: string;
+    limit?: number;
+  } = {},
 ): Promise<IapQuotaResponse> {
   const params = new URLSearchParams();
   if (options.quotaKey) params.set("quotaKey", options.quotaKey);
+  if (typeof options.includeProducts === "boolean") {
+    params.set("includeProducts", String(options.includeProducts));
+  }
   if (typeof options.includeLogs === "boolean") {
     params.set("includeLogs", String(options.includeLogs));
   }
+  if (options.lang) params.set("lang", options.lang);
   if (typeof options.limit === "number") params.set("limit", String(options.limit));
   const query = params.toString();
   const path = query ? `/api/iap/quota?${query}` : "/api/iap/quota";

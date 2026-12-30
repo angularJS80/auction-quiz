@@ -1709,6 +1709,27 @@ export default function App() {
 
   function selectOption(question: QuizQuestion, index: number) {
     if (question.isSubmitted) return;
+    if (index < 0) {
+      setSelectedIndexes((current) => {
+        if (current[question.id] === undefined) return current;
+        const next = { ...current };
+        delete next[question.id];
+        return next;
+      });
+      if (category === "wrong") return;
+      try {
+        const answersKey = getUserScopedStorageKey(QUIZ_STORAGE_KEYS.answers, userKey);
+        const storageKey = category === "favorites" ? `fav_${question.id}` : `${activeDay}_${question.id}`;
+        const answers = JSON.parse(localStorage.getItem(answersKey) || "{}");
+        if (answers && typeof answers === "object" && storageKey in answers) {
+          delete answers[storageKey];
+          localStorage.setItem(answersKey, JSON.stringify(answers));
+        }
+      } catch {
+        // Ignore storage errors when clearing selection.
+      }
+      return;
+    }
     setSelectedIndexes((current) => ({ ...current, [question.id]: index }));
     if (category === "wrong") return;
     try {

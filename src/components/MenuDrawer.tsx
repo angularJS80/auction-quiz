@@ -48,6 +48,7 @@ import { DeveloperInfoModal } from "./DeveloperInfoModal";
 import { WithdrawAccountModal } from "./WithdrawAccountModal";
 import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
 import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
+import { DrawerProductUsageSection } from "./DrawerProductUsageSection";
 
 type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -400,6 +401,11 @@ export function MenuDrawer({
               profileNickname={profileNickname}
               needsNickname={needsNickname}
               onNicknameUpdated={onNicknameUpdated}
+            />
+
+            <DrawerProductUsageSection
+              accessToken={session?.access_token}
+              drawerOpen={open}
             />
 
             <section>
