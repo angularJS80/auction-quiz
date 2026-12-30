@@ -14,11 +14,13 @@ import {
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
   type PublicIapProduct,
+  type PublicIapPurchaseOption,
 } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import {
   parseMagnifierCountFromProductId,
   useAndroidBilling,
+  type BillingPurchaseOption,
 } from "../hooks/useAndroidBilling";
 import type { ParsedIapQuota } from "../hooks/useIapQuota";
 
@@ -40,6 +42,19 @@ type GrantFeedback = {
   rawPayload?: string;
 };
 
+type DisplayOption = {
+  id: string;
+  purchaseOptionId?: string;
+  label: string;
+  formattedPrice: string;
+  priceMicros?: number;
+  currency?: string;
+  offerToken?: string;
+  countHint: number | null;
+  unitPriceLabel: string | null;
+  isDefault: boolean;
+};
+
 function isMagnifierProduct(product: PublicIapProduct): boolean {
   const status = String(product.status ?? "").trim().toLowerCase();
   if (status && status !== "active") return false;
@@ -53,17 +68,175 @@ function isMagnifierProduct(product: PublicIapProduct): boolean {
   );
 }
 
+function formatPriceMicros(micros?: number, currency?: string): string {
+  if (typeof micros !== "number" || !Number.isFinite(micros)) return "-";
+  const amount = Math.round(micros / 1_000_000);
+  return currency === "KRW"
+    ? `₩${amount.toLocaleString("ko-KR")}`
+    : `${amount.toLocaleString("ko-KR")}${currency ? ` ${currency}` : ""}`;
+}
+
 function formatProductPrice(product: PublicIapProduct): string {
   if (typeof product.formattedPrice === "string" && product.formattedPrice.trim()) {
     return product.formattedPrice.trim();
   }
-  if (typeof product.priceMicros === "number" && Number.isFinite(product.priceMicros)) {
-    const amount = Math.round(product.priceMicros / 1_000_000);
-    return product.currency === "KRW"
-      ? `₩${amount.toLocaleString("ko-KR")}`
-      : `${amount.toLocaleString("ko-KR")}${product.currency ? ` ${product.currency}` : ""}`;
+  return formatPriceMicros(product.priceMicros, product.currency);
+}
+
+function parseOptionCountHint(label?: string, metaId?: string): number | null {
+  const fromId = metaId ? parseMagnifierCountFromProductId(metaId) : null;
+  if (fromId !== null) return fromId;
+  const hyphenMatch = (metaId ?? "").trim().match(/-(\d+)$/);
+  if (hyphenMatch) {
+    const n = Number(hyphenMatch[1]);
+    if (Number.isSafeInteger(n) && n > 0) return n;
   }
-  return "-";
+  const labelMatch = (label ?? "").match(/(\d+)\s*(?:회|개|장|건)/);
+  if (labelMatch) {
+    const n = Number(labelMatch[1]);
+    if (Number.isSafeInteger(n) && n > 0) return n;
+  }
+  return null;
+}
+
+function formatUnitPrice(
+  micros?: number,
+  currency?: string,
+  count?: number | null,
+): string | null {
+  if (!count || count <= 0 || typeof micros !== "number" || !Number.isFinite(micros)) {
+    return null;
+  }
+  const perUse = Math.round(micros / 1_000_000 / count);
+  if (perUse <= 0) return null;
+  if (currency === "KRW" || !currency) {
+    return `회당 ₩${perUse.toLocaleString("ko-KR")}`;
+  }
+  return `회당 ${perUse.toLocaleString("ko-KR")} ${currency}`;
+}
+
+function resolveOptionLabel(
+  productTitle: string | undefined,
+  explicitLabel: string | undefined,
+  metaId: string | undefined,
+  countHint: number | null,
+  fallbackIndex: number,
+): string {
+  if (explicitLabel && explicitLabel !== metaId) return explicitLabel;
+  if (countHint !== null) {
+    const base = productTitle?.trim() || "돋보기";
+    return `${base} ${countHint}회`;
+  }
+  return metaId || `옵션 ${fallbackIndex + 1}`;
+}
+
+function matchNativeOfferToken(
+  nativeOpts: BillingPurchaseOption[],
+  purchaseOptionId: string | undefined,
+  priceMicros: number | undefined,
+  formattedPrice: string,
+): string | undefined {
+  if (nativeOpts.length === 0) return undefined;
+  if (purchaseOptionId) {
+    const target = purchaseOptionId.toLowerCase();
+    const byId = nativeOpts.find(
+      (n) =>
+        n.purchaseOptionId?.toLowerCase() === target ||
+        n.offerId?.toLowerCase() === target ||
+        n.basePlanId?.toLowerCase() === target,
+    );
+    if (byId?.offerToken) return byId.offerToken;
+  }
+  if (typeof priceMicros === "number" && Number.isFinite(priceMicros)) {
+    const byMicros = nativeOpts.find((n) => n.priceAmountMicros === priceMicros);
+    if (byMicros?.offerToken) return byMicros.offerToken;
+  }
+  if (formattedPrice && formattedPrice !== "-") {
+    const byPrice = nativeOpts.find((n) => n.formattedPrice === formattedPrice);
+    if (byPrice?.offerToken) return byPrice.offerToken;
+  }
+  return undefined;
+}
+
+function buildOptionsForProduct(
+  product: PublicIapProduct,
+  nativeOpts: BillingPurchaseOption[],
+): DisplayOption[] {
+  const backendList: PublicIapPurchaseOption[] = Array.isArray(product.purchaseOptions)
+    ? product.purchaseOptions
+    : Array.isArray(product.offers)
+      ? product.offers
+      : [];
+
+  const activeBackend = backendList.filter((opt) => {
+    const state = String(opt.state ?? opt.status ?? "").trim().toUpperCase();
+    if (state && state !== "ACTIVE") return false;
+    const avail = String(opt.availability ?? "").trim().toUpperCase();
+    if (avail && avail !== "AVAILABLE") return false;
+    return true;
+  });
+
+  if (activeBackend.length > 0) {
+    const mapped: DisplayOption[] = activeBackend.map((opt, idx) => {
+      const metaId =
+        opt.purchaseOptionId || opt.purchase_option_id || opt.offerId || opt.offer_id || opt.basePlanId;
+      const priceMicros =
+        typeof opt.priceMicros === "number" && Number.isFinite(opt.priceMicros)
+          ? opt.priceMicros
+          : typeof opt.priceAmountMicros === "number" && Number.isFinite(opt.priceAmountMicros)
+            ? opt.priceAmountMicros
+            : undefined;
+      const currency = opt.currency || opt.priceCurrencyCode;
+      const formattedPrice =
+        (typeof opt.formattedPrice === "string" && opt.formattedPrice.trim()) ||
+        (typeof opt.formatted_price === "string" && opt.formatted_price.trim()) ||
+        formatPriceMicros(priceMicros, currency);
+      const explicitLabel = opt.title || opt.name || opt.label;
+      const countHint = parseOptionCountHint(explicitLabel, metaId);
+      const label = resolveOptionLabel(product.title, explicitLabel, metaId, countHint, idx);
+      const offerToken =
+        opt.offerToken ||
+        opt.offer_token ||
+        matchNativeOfferToken(nativeOpts, metaId, priceMicros, formattedPrice);
+
+      return {
+        id: metaId || offerToken || `be-opt-${idx}`,
+        purchaseOptionId: metaId,
+        label,
+        formattedPrice,
+        priceMicros,
+        currency,
+        offerToken,
+        countHint,
+        unitPriceLabel: formatUnitPrice(priceMicros, currency, countHint),
+        isDefault: Boolean(product.defaultPurchaseOptionId && metaId === product.defaultPurchaseOptionId),
+      };
+    });
+
+    return mapped.sort((a, b) => (a.priceMicros ?? Number.MAX_SAFE_INTEGER) - (b.priceMicros ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  if (nativeOpts.length > 0) {
+    return nativeOpts.map((opt, idx) => {
+      const metaId = opt.purchaseOptionId || opt.offerId || opt.basePlanId;
+      const countHint = parseOptionCountHint(opt.label, metaId);
+      return {
+        id: opt.id,
+        purchaseOptionId: metaId,
+        label: resolveOptionLabel(product.title, opt.label, metaId, countHint, idx),
+        formattedPrice:
+          opt.formattedPrice || formatPriceMicros(opt.priceAmountMicros, opt.priceCurrencyCode),
+        priceMicros: opt.priceAmountMicros,
+        currency: opt.priceCurrencyCode,
+        offerToken: opt.offerToken,
+        countHint,
+        unitPriceLabel: formatUnitPrice(opt.priceAmountMicros, opt.priceCurrencyCode, countHint),
+        isDefault: idx === 0,
+      };
+    });
+  }
+
+  return [];
 }
 
 function formatQuotaLabel(quota: ParsedIapQuota | null, loading?: boolean): string {
@@ -95,9 +268,11 @@ export function MagnifierPurchaseSheet({
   const {
     bridgeAvailable,
     billingReady,
+    products: nativeProducts,
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
+    queryProductDetails,
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
@@ -107,6 +282,7 @@ export function MagnifierPurchaseSheet({
 
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
   const [selectedSku, setSelectedSku] = useState("");
+  const [selectedOptionId, setSelectedOptionId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [rawOpen, setRawOpen] = useState(false);
@@ -136,12 +312,15 @@ export function MagnifierPurchaseSheet({
 
   useEffect(() => {
     if (!open) return;
-    refreshBillingStatus();
+    const { available } = refreshBillingStatus();
     void loadProducts();
+    if (available) {
+      queryProductDetails();
+    }
     if (accessToken) {
       void onRefreshQuota();
     }
-  }, [accessToken, loadProducts, onRefreshQuota, open, refreshBillingStatus]);
+  }, [accessToken, loadProducts, onRefreshQuota, open, queryProductDetails, refreshBillingStatus]);
 
   useEffect(() => {
     if (!open) return;
@@ -156,6 +335,42 @@ export function MagnifierPurchaseSheet({
     onClose();
     return true;
   });
+
+  const optionsBySku = useMemo(() => {
+    const map: Record<string, DisplayOption[]> = {};
+    for (const product of products) {
+      const nativeMatch = nativeProducts.find((item) => item.productId === product.sku);
+      map[product.sku] = buildOptionsForProduct(product, nativeMatch?.purchaseOptions ?? []);
+    }
+    return map;
+  }, [nativeProducts, products]);
+
+  const selectedProduct = useMemo(
+    () => products.find((item) => item.sku === selectedSku) ?? null,
+    [products, selectedSku],
+  );
+
+  const selectedProductOptions = useMemo(
+    () => (selectedProduct ? (optionsBySku[selectedProduct.sku] ?? []) : []),
+    [optionsBySku, selectedProduct],
+  );
+
+  useEffect(() => {
+    if (selectedProductOptions.length === 0) {
+      setSelectedOptionId("");
+      return;
+    }
+    setSelectedOptionId((prev) => {
+      if (selectedProductOptions.some((opt) => opt.id === prev)) return prev;
+      const defaultOpt = selectedProductOptions.find((opt) => opt.isDefault);
+      return (defaultOpt ?? selectedProductOptions[0]).id;
+    });
+  }, [selectedProductOptions]);
+
+  const selectedOption = useMemo(
+    () => selectedProductOptions.find((opt) => opt.id === selectedOptionId) ?? null,
+    [selectedOptionId, selectedProductOptions],
+  );
 
   // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
   useEffect(() => {
@@ -264,16 +479,16 @@ export function MagnifierPurchaseSheet({
     selectedSku,
   ]);
 
-  const selectedProduct = useMemo(
-    () => products.find((item) => item.sku === selectedSku) ?? null,
-    [products, selectedSku],
-  );
-
   if (!open) return null;
 
   const badgeLabel = !bridgeAvailable ? "웹 브라우저" : billingReady ? "결제 가능" : "결제 대기";
   const badgeClass = bridgeAvailable && billingReady ? "is-current" : "is-old";
   const isBusy = purchasingSku !== null || granting;
+  const activePriceLabel = selectedOption
+    ? selectedOption.formattedPrice
+    : selectedProduct
+      ? formatProductPrice(selectedProduct)
+      : "-";
   const activeFeedback: GrantFeedback | null = grantFeedback
     ? grantFeedback
     : lastResult
@@ -320,6 +535,7 @@ export function MagnifierPurchaseSheet({
               className="glossary-icon-btn"
               onClick={() => {
                 void loadProducts();
+                if (bridgeAvailable) queryProductDetails();
                 if (accessToken) void onRefreshQuota();
               }}
               disabled={loading || quotaLoading}
@@ -378,40 +594,92 @@ export function MagnifierPurchaseSheet({
               {products.map((product) => {
                 const isSelected = product.sku === selectedProduct?.sku;
                 const count = parseMagnifierCountFromProductId(product.sku);
+                const opts = optionsBySku[product.sku] ?? [];
+                const showOptions = opts.length > 1;
                 return (
-                  <button
-                    key={product.sku}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`magnifier-product-card${isSelected ? " is-selected" : ""}`}
-                    onClick={() => setSelectedSku(product.sku)}
-                  >
-                    <div className="magnifier-product-main">
-                      <div className="magnifier-product-head">
-                        <strong>{product.title || product.sku}</strong>
-                        {count !== null && (
-                          <span className="admin-billing-count-tag">{count}회</span>
+                  <div key={product.sku} className="magnifier-product-group">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`magnifier-product-card${isSelected ? " is-selected" : ""}`}
+                      onClick={() => setSelectedSku(product.sku)}
+                    >
+                      <div className="magnifier-product-main">
+                        <div className="magnifier-product-head">
+                          <strong>{product.title || product.sku}</strong>
+                          {count !== null && (
+                            <span className="admin-billing-count-tag">{count}회</span>
+                          )}
+                          {showOptions && (
+                            <span className="admin-billing-state-tag">옵션 {opts.length}개</span>
+                          )}
+                        </div>
+                        {product.description && (
+                          <p className="magnifier-product-desc">{product.description}</p>
+                        )}
+                        <span className="admin-billing-product-id">{product.sku}</span>
+                      </div>
+                      <div className="magnifier-product-right">
+                        <strong className="magnifier-product-price">
+                          {showOptions ? `${opts[0].formattedPrice}~` : formatProductPrice(product)}
+                        </strong>
+                        {isSelected && !showOptions && (
+                          <CheckCircle2
+                            size={16}
+                            className="magnifier-product-check"
+                            aria-hidden="true"
+                          />
                         )}
                       </div>
-                      {product.description && (
-                        <p className="magnifier-product-desc">{product.description}</p>
-                      )}
-                      <span className="admin-billing-product-id">{product.sku}</span>
-                    </div>
-                    <div className="magnifier-product-right">
-                      <strong className="magnifier-product-price">
-                        {formatProductPrice(product)}
-                      </strong>
-                      {isSelected && (
-                        <CheckCircle2
-                          size={16}
-                          className="magnifier-product-check"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-                  </button>
+                    </button>
+
+                    {isSelected && showOptions && (
+                      <div
+                        className="magnifier-option-list"
+                        role="radiogroup"
+                        aria-label="구매 옵션 선택"
+                      >
+                        {opts.map((opt) => {
+                          const optSelected = opt.id === selectedOption?.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={optSelected}
+                              className={`magnifier-option-card${optSelected ? " is-selected" : ""}`}
+                              onClick={() => setSelectedOptionId(opt.id)}
+                            >
+                              <div className="magnifier-option-copy">
+                                <div className="magnifier-product-head">
+                                  <strong>{opt.label}</strong>
+                                  {opt.isDefault && (
+                                    <span className="admin-billing-state-tag">기본</span>
+                                  )}
+                                </div>
+                                <span className="admin-billing-product-id">
+                                  {opt.unitPriceLabel
+                                    ? `${opt.unitPriceLabel}${opt.purchaseOptionId ? ` · ${opt.purchaseOptionId}` : ""}`
+                                    : (opt.purchaseOptionId ?? "")}
+                                </span>
+                              </div>
+                              <div className="magnifier-option-right">
+                                <strong>{opt.formattedPrice}</strong>
+                                {optSelected && (
+                                  <CheckCircle2
+                                    size={15}
+                                    className="magnifier-product-check"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -427,6 +695,7 @@ export function MagnifierPurchaseSheet({
                 purchaseProduct(selectedProduct.sku, {
                   productType:
                     selectedProduct.productType === "subscription" ? "subscription" : "inapp",
+                  ...(selectedOption?.offerToken ? { offerToken: selectedOption.offerToken } : {}),
                 });
               }}
             >
@@ -440,7 +709,9 @@ export function MagnifierPurchaseSheet({
                   ? "지급 처리 중..."
                   : purchasingSku !== null
                     ? "결제 요청 중..."
-                    : `${formatProductPrice(selectedProduct)} 결제하기`}
+                    : selectedOption && selectedProductOptions.length > 1
+                      ? `${selectedOption.label} · ${activePriceLabel} 결제하기`
+                      : `${activePriceLabel} 결제하기`}
               </span>
             </button>
           )}

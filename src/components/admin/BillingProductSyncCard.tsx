@@ -20,6 +20,7 @@ import {
   type AdminIapProductRecord,
   type AdminIapRuleRecord,
   type AdminIapStatusResponse,
+  type PublicIapPurchaseOption,
 } from "../../api";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
 
@@ -43,6 +44,8 @@ type NormalizedIapProduct = {
   productType?: string;
   active: boolean | null;
   magnifierCount: number | null;
+  purchaseOptions: PublicIapPurchaseOption[];
+  defaultPurchaseOptionId: string | null;
   raw: AdminIapProductRecord;
 };
 
@@ -219,6 +222,10 @@ function extractProducts(payload: unknown): NormalizedIapProduct[] {
             ? item.product_type
             : undefined;
 
+      const purchaseOptions = Array.isArray(item.purchaseOptions) ? item.purchaseOptions : [];
+      const defaultPurchaseOptionId =
+        typeof item.defaultPurchaseOptionId === "string" ? item.defaultPurchaseOptionId : null;
+
       return {
         productId,
         title,
@@ -226,6 +233,8 @@ function extractProducts(payload: unknown): NormalizedIapProduct[] {
         productType,
         active,
         magnifierCount: parseMagnifierCountFromProductId(productId),
+        purchaseOptions,
+        defaultPurchaseOptionId,
         raw: item,
       };
     })
@@ -624,48 +633,76 @@ export function BillingProductSyncCard({ accessToken, compact = false }: Billing
       {products.length > 0 && (
         <div className="admin-billing-products" role="list" aria-label="조회된 결제 상품 목록">
           {products.map((product) => (
-            <div
-              key={product.productId}
-              className={`admin-billing-product-item${product.active === false ? " is-inactive" : ""}`}
-              role="listitem"
-            >
-              <div className="admin-billing-product-copy">
-                <div className="admin-billing-product-title-row">
-                  <strong>{product.title}</strong>
-                  {product.active === false && (
-                    <span className="admin-billing-state-tag is-off">비활성</span>
+            <div key={product.productId} className="admin-billing-product-group" role="listitem">
+              <div
+                className={`admin-billing-product-item${product.active === false ? " is-inactive" : ""}`}
+              >
+                <div className="admin-billing-product-copy">
+                  <div className="admin-billing-product-title-row">
+                    <strong>{product.title}</strong>
+                    {product.active === false && (
+                      <span className="admin-billing-state-tag is-off">비활성</span>
+                    )}
+                    {product.productType && (
+                      <span className="admin-billing-state-tag">{product.productType}</span>
+                    )}
+                    {product.purchaseOptions.length > 0 && (
+                      <span className="admin-billing-state-tag">
+                        옵션 {product.purchaseOptions.length}
+                      </span>
+                    )}
+                  </div>
+                  <span className="admin-billing-product-id">{product.productId}</span>
+                </div>
+                <div className="admin-billing-product-meta">
+                  {product.magnifierCount !== null && (
+                    <span className="admin-billing-count-tag">돋보기 {product.magnifierCount}회</span>
                   )}
-                  {product.productType && (
-                    <span className="admin-billing-state-tag">{product.productType}</span>
+                  <strong className="admin-billing-product-price">{product.formattedPrice}</strong>
+                  {!compact && (
+                    <button
+                      type="button"
+                      className="admin-intent-preset-btn"
+                      onClick={() => {
+                        setRuleSku(product.productId);
+                        const count = parseMagnifierCountFromProductId(product.productId);
+                        if (product.productType === "subscription") {
+                          setRuleGrantType("unlimited_days");
+                          setRuleGrantValue("30");
+                        } else {
+                          setRuleGrantType("count");
+                          setRuleGrantValue(String(count ?? 10));
+                        }
+                      }}
+                    >
+                      규칙 선택
+                    </button>
                   )}
                 </div>
-                <span className="admin-billing-product-id">{product.productId}</span>
               </div>
-              <div className="admin-billing-product-meta">
-                {product.magnifierCount !== null && (
-                  <span className="admin-billing-count-tag">돋보기 {product.magnifierCount}회</span>
-                )}
-                <strong className="admin-billing-product-price">{product.formattedPrice}</strong>
-                {!compact && (
-                  <button
-                    type="button"
-                    className="admin-intent-preset-btn"
-                    onClick={() => {
-                      setRuleSku(product.productId);
-                      const count = parseMagnifierCountFromProductId(product.productId);
-                      if (product.productType === "subscription") {
-                        setRuleGrantType("unlimited_days");
-                        setRuleGrantValue("30");
-                      } else {
-                        setRuleGrantType("count");
-                        setRuleGrantValue(String(count ?? 10));
-                      }
-                    }}
-                  >
-                    규칙 선택
-                  </button>
-                )}
-              </div>
+              {product.purchaseOptions.length > 0 && (
+                <div className="admin-billing-suboptions">
+                  {product.purchaseOptions.map((opt, idx) => {
+                    const optId = opt.purchaseOptionId || opt.purchase_option_id || `opt-${idx}`;
+                    const state = String(opt.state ?? opt.status ?? "").toUpperCase();
+                    const isDefault = product.defaultPurchaseOptionId === optId;
+                    const price =
+                      typeof opt.formattedPrice === "string" && opt.formattedPrice.trim()
+                        ? opt.formattedPrice
+                        : "-";
+                    return (
+                      <div key={optId} className="admin-billing-suboption-row">
+                        <span className="admin-billing-product-id">
+                          {optId}
+                          {isDefault ? " · 기본" : ""}
+                          {state && state !== "ACTIVE" ? ` · ${state}` : ""}
+                        </span>
+                        <strong>{price}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -133,6 +133,9 @@ export type AdminIapProductRecord = {
   isActive?: boolean;
   is_active?: boolean;
   status?: string;
+  purchaseOptions?: PublicIapPurchaseOption[];
+  defaultPurchaseOptionId?: string | null;
+  basePlans?: Record<string, unknown>[];
   [key: string]: unknown;
 };
 
@@ -198,6 +201,35 @@ export function reloadAdminIapCache(accessToken: string): Promise<AdminIapMutati
   });
 }
 
+export type PublicIapPurchaseOption = {
+  purchaseOptionId?: string;
+  purchase_option_id?: string;
+  offerId?: string;
+  offer_id?: string;
+  basePlanId?: string;
+  offerToken?: string;
+  offer_token?: string;
+  title?: string;
+  name?: string;
+  label?: string;
+  description?: string;
+  state?: string;
+  type?: string;
+  availability?: string;
+  regionCode?: string;
+  legacyCompatible?: boolean;
+  multiQuantityEnabled?: boolean;
+  offerTags?: string[];
+  status?: string;
+  priceMicros?: number;
+  priceAmountMicros?: number;
+  currency?: string;
+  priceCurrencyCode?: string;
+  formattedPrice?: string;
+  formatted_price?: string;
+  [key: string]: unknown;
+};
+
 export type PublicIapProduct = {
   sku: string;
   productType?: string;
@@ -210,6 +242,10 @@ export type PublicIapProduct = {
   purchaseType?: string;
   defaultLanguage?: string;
   syncedAt?: string;
+  purchaseOptions?: PublicIapPurchaseOption[];
+  defaultPurchaseOptionId?: string | null;
+  basePlans?: Record<string, unknown>[];
+  offers?: PublicIapPurchaseOption[];
 };
 
 export type PublicIapProductsResponse = {

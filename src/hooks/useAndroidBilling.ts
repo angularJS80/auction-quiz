@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+export type BillingPurchaseOption = {
+  id: string;
+  label: string;
+  purchaseOptionId?: string;
+  offerId?: string;
+  basePlanId?: string;
+  offerToken?: string;
+  formattedPrice?: string;
+  priceAmountMicros?: number;
+  priceCurrencyCode?: string;
+  raw?: Record<string, unknown>;
+};
+
 export type BillingProductDetail = {
   productId: string;
   title?: string;
@@ -11,6 +24,7 @@ export type BillingProductDetail = {
   priceAmountMicros?: number;
   priceCurrencyCode?: string;
   offerToken?: string;
+  purchaseOptions?: BillingPurchaseOption[];
   magnifierCount?: number | null;
   raw?: Record<string, unknown>;
 };
@@ -85,28 +99,149 @@ export function parseMagnifierCountFromProductId(productId: string): number | nu
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
+function extractPurchaseOptionsFromRecord(record: Record<string, unknown>): BillingPurchaseOption[] {
+  const candidates: unknown[] = [];
+  for (const key of [
+    "purchaseOptions",
+    "purchase_options",
+    "oneTimePurchaseOfferDetailsList",
+    "oneTimePurchaseOffers",
+    "offers",
+    "subscriptionOfferDetails",
+    "offerDetails",
+  ]) {
+    if (Array.isArray(record[key])) {
+      candidates.push(...(record[key] as unknown[]));
+    }
+  }
+
+  if (
+    candidates.length === 0 &&
+    record.oneTimePurchaseOfferDetails &&
+    typeof record.oneTimePurchaseOfferDetails === "object"
+  ) {
+    candidates.push(record.oneTimePurchaseOfferDetails);
+  }
+
+  const parsed: BillingPurchaseOption[] = [];
+  candidates.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object") return;
+    const item = entry as Record<string, unknown>;
+
+    const purchaseOptionId =
+      typeof item.purchaseOptionId === "string"
+        ? item.purchaseOptionId.trim()
+        : typeof item.purchase_option_id === "string"
+          ? item.purchase_option_id.trim()
+          : undefined;
+    const offerId =
+      typeof item.offerId === "string"
+        ? item.offerId.trim()
+        : typeof item.offer_id === "string"
+          ? item.offer_id.trim()
+          : undefined;
+    const basePlanId =
+      typeof item.basePlanId === "string"
+        ? item.basePlanId.trim()
+        : typeof item.base_plan_id === "string"
+          ? item.base_plan_id.trim()
+          : undefined;
+    const offerToken =
+      typeof item.offerToken === "string" && item.offerToken.trim()
+        ? item.offerToken.trim()
+        : typeof item.offer_token === "string" && item.offer_token.trim()
+          ? item.offer_token.trim()
+          : undefined;
+
+    const firstPhase =
+      item.pricingPhases &&
+      typeof item.pricingPhases === "object" &&
+      Array.isArray((item.pricingPhases as Record<string, unknown>).pricingPhaseList)
+        ? ((item.pricingPhases as Record<string, unknown>).pricingPhaseList as Record<string, unknown>[])[0]
+        : null;
+
+    const formattedPrice =
+      typeof item.formattedPrice === "string" && item.formattedPrice.trim()
+        ? item.formattedPrice.trim()
+        : typeof item.formatted_price === "string" && item.formatted_price.trim()
+          ? item.formatted_price.trim()
+          : typeof firstPhase?.formattedPrice === "string" && firstPhase.formattedPrice.trim()
+            ? firstPhase.formattedPrice.trim()
+            : typeof item.price === "string" && item.price.trim()
+              ? item.price.trim()
+              : undefined;
+
+    const rawMicros =
+      typeof item.priceAmountMicros === "number"
+        ? item.priceAmountMicros
+        : typeof item.priceMicros === "number"
+          ? item.priceMicros
+          : typeof firstPhase?.priceAmountMicros === "number"
+            ? firstPhase.priceAmountMicros
+            : undefined;
+    const priceAmountMicros =
+      typeof rawMicros === "number" && Number.isFinite(rawMicros) ? rawMicros : undefined;
+
+    const priceCurrencyCode =
+      typeof item.priceCurrencyCode === "string"
+        ? item.priceCurrencyCode
+        : typeof item.currency === "string"
+          ? item.currency
+          : typeof firstPhase?.priceCurrencyCode === "string"
+            ? firstPhase.priceCurrencyCode
+            : undefined;
+
+    const rawLabel =
+      typeof item.title === "string" && item.title.trim()
+        ? item.title.trim()
+        : typeof item.name === "string" && item.name.trim()
+          ? item.name.trim()
+          : typeof item.label === "string" && item.label.trim()
+            ? item.label.trim()
+            : purchaseOptionId || offerId || basePlanId || `옵션 ${index + 1}`;
+
+    const id = offerToken || purchaseOptionId || offerId || basePlanId || `opt-${index}`;
+    parsed.push({
+      id,
+      label: rawLabel,
+      purchaseOptionId,
+      offerId,
+      basePlanId,
+      offerToken,
+      formattedPrice,
+      priceAmountMicros,
+      priceCurrencyCode,
+      raw: item,
+    });
+  });
+
+  return parsed;
+}
+
 function normalizeProductItem(raw: unknown): BillingProductDetail | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   const productId = String(record.productId ?? record.id ?? record.sku ?? "").trim();
   if (!productId) return null;
 
+  const purchaseOptions = extractPurchaseOptionsFromRecord(record);
+
   const formattedPrice =
     typeof record.formattedPrice === "string"
       ? record.formattedPrice
       : typeof record.price === "string"
         ? record.price
-        : undefined;
+        : purchaseOptions[0]?.formattedPrice;
 
   const priceAmountMicros =
     typeof record.priceAmountMicros === "number" && Number.isFinite(record.priceAmountMicros)
       ? record.priceAmountMicros
-      : undefined;
+      : purchaseOptions[0]?.priceAmountMicros;
 
   const offerToken =
     typeof record.offerToken === "string" && record.offerToken.trim()
       ? record.offerToken.trim()
-      : undefined;
+      : purchaseOptions[0]?.offerToken;
 
   return {
     productId,
@@ -120,6 +255,7 @@ function normalizeProductItem(raw: unknown): BillingProductDetail | null {
     priceCurrencyCode:
       typeof record.priceCurrencyCode === "string" ? record.priceCurrencyCode : undefined,
     offerToken,
+    purchaseOptions: purchaseOptions.length > 0 ? purchaseOptions : undefined,
     magnifierCount: parseMagnifierCountFromProductId(productId),
     raw: record,
   };
@@ -459,7 +595,10 @@ export function useAndroidBilling() {
   }, [clearWaitTimeout, refreshBillingStatus]);
 
   const purchaseProduct = useCallback(
-    (productId: string, options?: { offerToken?: string; accountId?: string }) => {
+    (
+      productId: string,
+      options?: { offerToken?: string; accountId?: string; productType?: "inapp" | "subscription" },
+    ) => {
       const cleanedSku = productId.trim();
       if (!cleanedSku) return false;
 
@@ -498,18 +637,20 @@ export function useAndroidBilling() {
       });
 
       try {
-        const productType = options?.productType ?? (cleanedSku.includes("month") || cleanedSku.includes("pass") || cleanedSku.includes("sub") ? "subscription" : "inapp");
-        if (options?.offerToken || options?.accountId || productType === "subscription") {
-          billingDebugLog("bridge.purchase(sub)", {
+        if (options?.offerToken || options?.accountId) {
+          billingDebugLog("bridge.purchase(offer)", {
             productId: cleanedSku,
-            productType,
-            hasOfferToken: Boolean(options?.offerToken),
-            hasAccountId: Boolean(options?.accountId),
+            productType: options.productType,
+            hasOfferToken: Boolean(options.offerToken),
+            hasAccountId: Boolean(options.accountId),
           });
-          bridge.purchase(cleanedSku, options?.offerToken ?? "", options?.accountId ?? "", productType);
+          bridge.purchase(cleanedSku, options.offerToken ?? "", options.accountId ?? "");
         } else {
-          billingDebugLog("bridge.purchase(inapp)", { productId: cleanedSku, productType });
-          bridge.purchase(cleanedSku, productType);
+          billingDebugLog("bridge.purchase(inapp)", {
+            productId: cleanedSku,
+            productType: options?.productType ?? "inapp",
+          });
+          bridge.purchase(cleanedSku);
         }
         return true;
       } catch (error) {
