@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  ApiError,
   getPublicIapProducts,
   verifyIapPurchase,
   type IapPurchaseDetails,
@@ -587,10 +588,15 @@ export function MagnifierPurchaseSheet({
           purchaseToken: token,
         });
         if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
-          throw new Error(
+          const errMessage =
             (typeof res.error === "string" && res.error.trim()) ||
-              (typeof res.message === "string" && res.message.trim()) ||
-              "구매 적용 응답이 정상이 아닙니다.",
+            (typeof res.message === "string" && res.message.trim()) ||
+            "구매 적용 응답이 정상이 아닙니다.";
+          throw new ApiError(
+            errMessage,
+            200,
+            typeof res.code === "string" ? res.code : undefined,
+            res,
           );
         }
         const receipt = extractVerifiedReceipt(res, productsRef.current);
@@ -617,12 +623,24 @@ export function MagnifierPurchaseSheet({
           title: already ? "중복 결제 확인됨" : "서버 검증 · 지급 완료",
           message: `${msg}${consumeNote}`,
           receipt,
-          rawPayload: safeStringify({ androidEvent: rawEvent, grantResponse: res }),
+          rawPayload: safeStringify(res),
         });
         clearLastPurchaseEvent();
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "결제 검증 및 횟수 지급에 실패했습니다.";
+        const backendPayload =
+          caught instanceof ApiError && caught.payload !== undefined
+            ? caught.payload
+            : {
+                ok: false,
+                ...(caught instanceof ApiError ? { status: caught.status, code: caught.code } : {}),
+                error: message,
+              };
+        const backendReceipt =
+          backendPayload && typeof backendPayload === "object"
+            ? extractVerifiedReceipt(backendPayload as IapQuotaGrantResponse, productsRef.current)
+            : null;
         setFailedGrant({
           purchaseToken: token,
           productType,
@@ -632,7 +650,8 @@ export function MagnifierPurchaseSheet({
           tone: "err",
           title: "서버 검증 실패",
           message,
-          rawPayload: safeStringify({ androidEvent: rawEvent, error: message }),
+          receipt: backendReceipt,
+          rawPayload: safeStringify(backendPayload),
         });
       } finally {
         setGranting(false);

@@ -5,12 +5,14 @@ export const API_BASE = "https://auction-quiz-api.unbone80.workers.dev";
 export class ApiError extends Error {
   status: number;
   code?: string;
+  payload?: unknown;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, payload?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.payload = payload;
   }
 }
 
@@ -19,7 +21,18 @@ export async function apiRequest<T>(
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
-  const data = await response.json() as T & {
+  const rawText = await response.text();
+  let parsed: unknown = {};
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = { rawText };
+    }
+  }
+  const data = (
+    parsed && typeof parsed === "object" ? parsed : { value: parsed }
+  ) as T & {
     ok?: boolean;
     error?: string;
     message?: string;
@@ -30,6 +43,7 @@ export async function apiRequest<T>(
       data.error || data.message || `HTTP ${response.status}`,
       response.status,
       typeof data.code === "string" ? data.code : undefined,
+      parsed,
     );
   }
   return data;
