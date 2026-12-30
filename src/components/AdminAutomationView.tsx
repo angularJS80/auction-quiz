@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   Clock,
+  CreditCard,
   FlaskConical,
   LoaderCircle,
   Power,
@@ -31,13 +32,14 @@ import {
 } from "./admin/GlossaryAutoConfigSection";
 import { AdminAutoSubmitSection } from "./admin/AdminAutoSubmitSection";
 import { AdminAdModeSection } from "./admin/AdminAdModeSection";
+import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
 
 type AdminAutomationViewProps = {
   accessToken?: string;
   onAdModeUpdated?: (mode: AdModeResponse) => void;
 };
 
-type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "auto-submit";
+type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "billing" | "auto-submit";
 
 const FALLBACK_MODELS: AiModelOption[] = [
   { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
@@ -463,6 +465,16 @@ export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutom
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === "billing"}
+              className={`admin-tool-btn${activeTab === "billing" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("billing")}
+            >
+              <CreditCard size={13} aria-hidden="true" />
+              <span>결제 상품</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === "auto-submit"}
               className={`admin-tool-btn${activeTab === "auto-submit" ? " is-active" : ""}`}
               onClick={() => setActiveTab("auto-submit")}
@@ -544,6 +556,10 @@ export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutom
               onMessage={setMessage}
               onError={setError}
             />
+          )}
+
+          {activeTab === "billing" && (
+            <BillingProductSyncCard />
           )}
 
           {activeTab === "auto-submit" && (

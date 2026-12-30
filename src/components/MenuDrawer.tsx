@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CreditCard,
   Flame,
   FlaskConical,
   Gauge,
@@ -46,6 +47,7 @@ import { LogoutSection, NicknameSection } from "./AccountInfoSection";
 import { DeveloperInfoModal } from "./DeveloperInfoModal";
 import { WithdrawAccountModal } from "./WithdrawAccountModal";
 import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
+import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
 
 type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -213,6 +215,7 @@ export function MenuDrawer({
   const [globalAdMessage, setGlobalAdMessage] = useState("");
   const [globalAdError, setGlobalAdError] = useState("");
   const [intentTestOpen, setIntentTestOpen] = useState(false);
+  const [billingSyncOpen, setBillingSyncOpen] = useState(false);
   const globalAdEnabled = adminAdMode ? Boolean(adminAdMode.globalEnabled ?? adminAdMode.enabled) : null;
 
   useBackAction(80, open, () => {
@@ -941,10 +944,25 @@ export function MenuDrawer({
                     <span>카카오 intent:// 열기 테스트</span>
                     <ChevronDown size={13} className="drawer-collapse-chevron" aria-hidden="true" />
                   </button>
+                  <button
+                    type="button"
+                    className={`drawer-admin-btn is-span-full${billingSyncOpen ? " is-active" : ""}`}
+                    aria-expanded={billingSyncOpen}
+                    onClick={() => setBillingSyncOpen((current) => !current)}
+                  >
+                    <CreditCard size={14} aria-hidden="true" />
+                    <span>결제 상품 동기화</span>
+                    <ChevronDown size={13} className="drawer-collapse-chevron" aria-hidden="true" />
+                  </button>
                 </div>
                 {intentTestOpen && (
                   <div className="drawer-admin-intent-wrap">
                     <KakaoIntentTestCard isBridgeAvailable={fcm?.isBridgeAvailable} compact />
+                  </div>
+                )}
+                {billingSyncOpen && (
+                  <div className="drawer-admin-intent-wrap">
+                    <BillingProductSyncCard compact />
                   </div>
                 )}
                 {kvStatus && (
