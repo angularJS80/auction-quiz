@@ -52,7 +52,21 @@ export const BILLING_EVENT_NAMES = [
   "auction-quiz-product-details",
   "auction-quiz-billing-ready",
   "auction-quiz-products-ready",
+  "auction-quiz-purchase",
+  "auction-quiz-billing-purchase",
+  "auction-quiz-purchase-result",
+  "auction-quiz-billing-purchases",
 ] as const;
+
+export type OwnedPurchaseItem = {
+  sku?: string;
+  productType?: "inapp" | "subscription";
+  purchaseToken: string;
+  orderId?: string;
+  isAcknowledged?: boolean;
+  purchaseState?: number | string;
+  raw: Record<string, unknown>;
+};
 
 export type BillingSyncResult = {
   eventName: string;
@@ -316,6 +330,7 @@ export function useAndroidBilling() {
   const [products, setProducts] = useState<BillingProductDetail[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [purchasingSku, setPurchasingSku] = useState<string | null>(null);
+  const [ownedPurchases, setOwnedPurchases] = useState<OwnedPurchaseItem[]>([]);
   const [lastResult, setLastResult] = useState<BillingSyncResult | null>(null);
   const [lastPurchaseEvent, setLastPurchaseEvent] = useState<{
     seq: number;
@@ -327,6 +342,7 @@ export function useAndroidBilling() {
     status?: string;
     ok?: boolean;
     cancelled?: boolean;
+    alreadyOwned?: boolean;
     message?: string;
     raw: unknown;
   } | null>(null);
@@ -383,6 +399,81 @@ export function useAndroidBilling() {
         return undefined;
       };
 
+      const readFirstProductId = (srcList: Record<string, unknown>[]): string | undefined => {
+        for (const src of srcList) {
+          for (const key of ["sku", "productId", "product_id"]) {
+            const value = src[key];
+            if (typeof value === "string" && value.trim()) return value.trim();
+          }
+          for (const arrKey of ["products", "productIds", "product_ids", "skus"]) {
+            const arr = src[arrKey];
+            if (Array.isArray(arr) && typeof arr[0] === "string" && arr[0].trim()) {
+              return arr[0].trim();
+            }
+          }
+        }
+        return undefined;
+      };
+
+      const parseOwnedList = (): OwnedPurchaseItem[] | null => {
+        const listCandidates = [
+          record?.purchases,
+          record?.ownedPurchases,
+          record?.items,
+          nestedPurchase && Array.isArray(nestedPurchase.purchases) ? nestedPurchase.purchases : null,
+          Array.isArray(detail) ? detail : null,
+        ];
+        for (const candidate of listCandidates) {
+          if (!Array.isArray(candidate)) continue;
+          const items: OwnedPurchaseItem[] = [];
+          for (const entry of candidate) {
+            if (!entry || typeof entry !== "object") continue;
+            const obj = entry as Record<string, unknown>;
+            const tok =
+              typeof obj.purchaseToken === "string" && obj.purchaseToken.trim()
+                ? obj.purchaseToken.trim()
+                : typeof obj.purchase_token === "string" && obj.purchase_token.trim()
+                  ? obj.purchase_token.trim()
+                  : typeof obj.token === "string" && obj.token.trim()
+                    ? obj.token.trim()
+                    : "";
+            if (!tok) continue;
+            const rawType = String(obj.productType ?? obj.product_type ?? "").toLowerCase();
+            items.push({
+              sku: readFirstProductId([obj]),
+              productType:
+                rawType === "subscription" || rawType === "subs"
+                  ? "subscription"
+                  : rawType === "inapp"
+                    ? "inapp"
+                    : undefined,
+              purchaseToken: tok,
+              orderId:
+                typeof obj.orderId === "string"
+                  ? obj.orderId.trim()
+                  : typeof obj.order_id === "string"
+                    ? obj.order_id.trim()
+                    : undefined,
+              isAcknowledged:
+                typeof obj.isAcknowledged === "boolean"
+                  ? obj.isAcknowledged
+                  : typeof obj.acknowledged === "boolean"
+                    ? obj.acknowledged
+                    : undefined,
+              purchaseState:
+                typeof obj.purchaseState === "number" || typeof obj.purchaseState === "string"
+                  ? obj.purchaseState
+                  : undefined,
+              raw: obj,
+            });
+          }
+          if (items.length > 0 || (candidate === record?.purchases || candidate === record?.ownedPurchases)) {
+            return items;
+          }
+        }
+        return null;
+      };
+
       const isReadyFlag =
         typeof record?.ready === "boolean"
           ? record.ready
@@ -396,6 +487,11 @@ export function useAndroidBilling() {
       }
       setBridgeAvailable(isBillingBridgeAvailable());
 
+      const parsedOwned = parseOwnedList();
+      if (parsedOwned !== null) {
+        setOwnedPurchases(parsedOwned);
+      }
+
       const extracted = extractProductList(detail);
       const rawError =
         typeof record?.error === "string" && record.error.trim()
@@ -405,9 +501,10 @@ export function useAndroidBilling() {
             : "";
 
       const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
+      const responseCode = record?.responseCode ?? record?.code;
       const purchaseToken = readStr(["purchaseToken", "purchase_token", "token"]);
       const orderId = readStr(["orderId", "order_id"]);
-      const eventSku = readStr(["sku", "productId", "product_id"]);
+      const eventSku = readFirstProductId(sources);
       const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();
       const productType: "inapp" | "subscription" | undefined =
         rawProductType === "subscription" || rawProductType === "subs"
@@ -417,9 +514,17 @@ export function useAndroidBilling() {
             : undefined;
       const isCancelled =
         statusText.includes("cancel") || record?.cancelled === true || record?.canceled === true;
+      const isAlreadyOwned =
+        responseCode === 7 ||
+        responseCode === "ITEM_ALREADY_OWNED" ||
+        statusText.includes("already_owned") ||
+        rawError.toLowerCase().includes("already") ||
+        (readStr(["message"]) ?? "").includes("이미") ||
+        rawError.includes("이미");
       const isSuccess =
         !rawError &&
         !isCancelled &&
+        !isAlreadyOwned &&
         (record?.ok === true ||
           Boolean(purchaseToken) ||
           statusText.includes("success") ||
@@ -430,7 +535,11 @@ export function useAndroidBilling() {
         statusText.includes("consume") || statusText.includes("acknowledge");
       if (
         !isConsumeOrAckEvent &&
-        (purchaseToken || isCancelled || statusText.includes("purchase") || statusText.includes("error"))
+        (purchaseToken ||
+          isCancelled ||
+          isAlreadyOwned ||
+          statusText.includes("purchase") ||
+          statusText.includes("error"))
       ) {
         purchaseSeqRef.current += 1;
         setLastPurchaseEvent({
@@ -443,6 +552,7 @@ export function useAndroidBilling() {
           status: statusText || undefined,
           ok: isSuccess,
           cancelled: isCancelled,
+          alreadyOwned: isAlreadyOwned,
           message: rawError || readStr(["message"]),
           raw: detail,
         });
@@ -710,6 +820,24 @@ export function useAndroidBilling() {
     }
   }, []);
 
+  const queryOwnedPurchases = useCallback(() => {
+    const bridge = window.AuctionQuizBilling;
+    if (!bridge || typeof bridge.queryPurchases !== "function") {
+      billingDebugWarn("queryPurchases unavailable");
+      return false;
+    }
+    try {
+      billingDebugLog("bridge.queryPurchases()");
+      bridge.queryPurchases();
+      return true;
+    } catch (error) {
+      billingDebugWarn("bridge.queryPurchases error", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }, []);
+
   const clearLastResult = useCallback(() => {
     setLastResult(null);
   }, []);
@@ -722,12 +850,14 @@ export function useAndroidBilling() {
     bridgeAvailable,
     billingReady,
     products,
+    ownedPurchases,
     syncing,
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
     refreshBillingStatus,
     queryProductDetails,
+    queryOwnedPurchases,
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
