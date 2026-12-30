@@ -7951,11 +7951,16 @@ html.android-wv {
 
 .drawer-admin-intent-wrap {
   margin-top: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .admin-intent-test-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
   padding: 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -8109,7 +8114,9 @@ html.android-wv {
 
 .admin-intent-result {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+  min-width: 0;
   padding: 9px 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
@@ -8138,14 +8145,27 @@ html.android-wv {
 
 .admin-intent-result-meta {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   font-size: 0.7rem;
+}
+
+.admin-intent-result-meta strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-intent-result-meta span {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .admin-intent-result p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .admin-billing-status-grid {
@@ -8157,6 +8177,7 @@ html.android-wv {
 .admin-billing-stat {
   display: grid;
   gap: 2px;
+  min-width: 0;
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -8181,12 +8202,19 @@ html.android-wv {
   white-space: nowrap;
 }
 
+.admin-billing-open-rules-btn {
+  width: 100%;
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  color: var(--primary);
+}
+
 .admin-billing-filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
+  min-width: 0;
 }
 
 .admin-billing-source-tabs {
@@ -8203,6 +8231,7 @@ html.android-wv {
   color: var(--muted);
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
 }
 
 .admin-billing-check input {

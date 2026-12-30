@@ -7,6 +7,7 @@ import {
   RefreshCw,
   RotateCw,
   Save,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import {
@@ -27,6 +28,7 @@ import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling"
 type BillingProductSyncCardProps = {
   accessToken?: string;
   compact?: boolean;
+  onOpenFullSettings?: () => void;
 };
 
 type ApiActionResult = {
@@ -66,7 +68,6 @@ function formatTimestamp(value: unknown): string {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
   });
 }
 
@@ -241,7 +242,11 @@ function extractProducts(payload: unknown): NormalizedIapProduct[] {
     .filter((item): item is NormalizedIapProduct => item !== null);
 }
 
-export function BillingProductSyncCard({ accessToken, compact = false }: BillingProductSyncCardProps) {
+export function BillingProductSyncCard({
+  accessToken,
+  compact = false,
+  onOpenFullSettings,
+}: BillingProductSyncCardProps) {
   const [status, setStatus] = useState<AdminIapStatusResponse | null>(null);
   const [products, setProducts] = useState<NormalizedIapProduct[]>([]);
   const [source, setSource] = useState<"memory" | "db">("memory");
@@ -590,6 +595,17 @@ export function BillingProductSyncCard({ accessToken, compact = false }: Billing
           <span>조회</span>
         </button>
       </div>
+
+      {compact && onOpenFullSettings && (
+        <button
+          type="button"
+          className="admin-intent-action-btn admin-billing-open-rules-btn"
+          onClick={onOpenFullSettings}
+        >
+          <SlidersHorizontal size={13} aria-hidden="true" />
+          <span>지급 규칙 설정 열기 (SKU)</span>
+        </button>
+      )}
 
       <div className="admin-billing-filter-row">
         <div className="admin-billing-source-tabs" role="group" aria-label="조회 소스">

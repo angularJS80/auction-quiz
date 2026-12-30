@@ -37,6 +37,8 @@ import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
 type AdminAutomationViewProps = {
   accessToken?: string;
   onAdModeUpdated?: (mode: AdModeResponse) => void;
+  initialTab?: AutomationTab;
+  initialTabSignal?: number;
 };
 
 type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "billing" | "auto-submit";
@@ -46,14 +48,25 @@ const FALLBACK_MODELS: AiModelOption[] = [
   { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
 ];
 
-export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutomationViewProps) {
+export function AdminAutomationView({
+  accessToken,
+  onAdModeUpdated,
+  initialTab,
+  initialTabSignal = 0,
+}: AdminAutomationViewProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [kvBusy, setKvBusy] = useState(false);
   const [cronBusy, setCronBusy] = useState(false);
   const [useFreshCache, setUseFreshCache] = useState(false);
-  const [activeTab, setActiveTab] = useState<AutomationTab>("ai-auto");
+  const [activeTab, setActiveTab] = useState<AutomationTab>(initialTab ?? "ai-auto");
+
+  useEffect(() => {
+    if (initialTab && initialTabSignal > 0) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, initialTabSignal]);
 
   async function handleKvRefresh() {
     if (!accessToken) return;

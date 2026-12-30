@@ -49,6 +49,7 @@ type AppHeaderProps = {
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
   onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
+  onOpenBillingRules?: () => void;
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
   diagnosisLocked?: boolean;
@@ -84,6 +85,7 @@ export function AppHeader({
   onNicknameConfirmed,
   onSignedOut,
   onAdminAdModeChanged,
+  onOpenBillingRules,
   onAccountWithdrawn,
   isAuthenticated = true,
   diagnosisLocked = false,
@@ -217,6 +219,7 @@ export function AppHeader({
               onDifficultyChange={onDifficultyChange}
               onSignedOut={onSignedOut}
               onAdminAdModeChanged={onAdminAdModeChanged}
+              onOpenBillingRules={onOpenBillingRules}
               onAccountWithdrawn={onAccountWithdrawn}
             />
           )}

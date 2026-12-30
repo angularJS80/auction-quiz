@@ -296,6 +296,10 @@ export default function App() {
   const [adModeRefreshKey, setAdModeRefreshKey] = useState(0);
   const network = useNetworkStatus();
   const [view, setView] = useState<"quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create">("quiz");
+  const [automationTarget, setAutomationTarget] = useState<{ tab: "ai-auto" | "billing"; seq: number }>({
+    tab: "ai-auto",
+    seq: 0,
+  });
   const prevViewRef = useRef(view);
   const ads = useAuctionQuizAds(undefined, adMode);
   const effectiveGuestNickname = savedGuestNickname || getGuestNickname(anonymousUserKey);
@@ -1988,6 +1992,10 @@ export default function App() {
           setNotice("");
         }}
         onAdminAdModeChanged={() => setAdModeRefreshKey((current) => current + 1)}
+        onOpenBillingRules={() => {
+          setAutomationTarget((prev) => ({ tab: "billing", seq: prev.seq + 1 }));
+          setView("automation");
+        }}
         onAccountWithdrawn={(message) => {
           setSavedGuestNickname("");
           setSolveModeMap({});
@@ -2095,6 +2103,8 @@ export default function App() {
         ) : view === "automation" ? (
           <AdminAutomationView
             accessToken={session?.access_token}
+            initialTab={automationTarget.tab}
+            initialTabSignal={automationTarget.seq}
             onAdModeUpdated={() => setAdModeRefreshKey((current) => current + 1)}
           />
         ) : view === "version" ? (

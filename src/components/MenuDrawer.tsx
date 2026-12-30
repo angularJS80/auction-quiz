@@ -173,6 +173,7 @@ type MenuDrawerProps = {
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
   onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
+  onOpenBillingRules?: () => void;
   onAccountWithdrawn?: (message: string) => void;
 };
 
@@ -191,6 +192,7 @@ export function MenuDrawer({
   onDifficultyChange,
   onSignedOut,
   onAdminAdModeChanged,
+  onOpenBillingRules,
   onAccountWithdrawn,
 }: MenuDrawerProps) {
   const [open, setOpen] = useState(false);
@@ -962,7 +964,18 @@ export function MenuDrawer({
                 )}
                 {billingSyncOpen && (
                   <div className="drawer-admin-intent-wrap">
-                    <BillingProductSyncCard accessToken={session?.access_token} compact />
+                    <BillingProductSyncCard
+                      accessToken={session?.access_token}
+                      compact
+                      onOpenFullSettings={
+                        onOpenBillingRules
+                          ? () => {
+                              setOpen(false);
+                              onOpenBillingRules();
+                            }
+                          : undefined
+                      }
+                    />
                   </div>
                 )}
                 {kvStatus && (
