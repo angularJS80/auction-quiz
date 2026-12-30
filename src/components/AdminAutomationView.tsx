@@ -559,7 +559,7 @@ export function AdminAutomationView({ accessToken, onAdModeUpdated }: AdminAutom
           )}
 
           {activeTab === "billing" && (
-            <BillingProductSyncCard />
+            <BillingProductSyncCard accessToken={accessToken} />
           )}
 
           {activeTab === "auto-submit" && (

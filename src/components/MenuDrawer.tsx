@@ -962,7 +962,7 @@ export function MenuDrawer({
                 )}
                 {billingSyncOpen && (
                   <div className="drawer-admin-intent-wrap">
-                    <BillingProductSyncCard compact />
+                    <BillingProductSyncCard accessToken={session?.access_token} compact />
                   </div>
                 )}
                 {kvStatus && (

@@ -84,6 +84,99 @@ export function formatKvSyncSummary(data: KvCacheSyncResponse): string {
   return counts.length > 0 ? `${base} (${counts.join(" · ")})` : base;
 }
 
+export type AdminIapStatusResponse = {
+  ok?: boolean;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type AdminIapProductRecord = {
+  productId?: string;
+  product_id?: string;
+  id?: string;
+  sku?: string;
+  title?: string;
+  name?: string;
+  description?: string;
+  productType?: string;
+  product_type?: string;
+  formattedPrice?: string;
+  formatted_price?: string;
+  price?: string | number;
+  priceAmountMicros?: number;
+  price_amount_micros?: number;
+  priceCurrencyCode?: string;
+  price_currency_code?: string;
+  active?: boolean;
+  isActive?: boolean;
+  is_active?: boolean;
+  status?: string;
+  [key: string]: unknown;
+};
+
+export type AdminIapProductsResponse = {
+  ok?: boolean;
+  source?: string;
+  products?: AdminIapProductRecord[];
+  items?: AdminIapProductRecord[];
+  data?: AdminIapProductRecord[];
+  count?: number;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type AdminIapProductsQuery = {
+  source?: "memory" | "db";
+  includeInactive?: boolean;
+  includeRaw?: boolean;
+};
+
+export type AdminIapMutationResponse = {
+  ok?: boolean;
+  message?: string;
+  error?: string;
+  syncedCount?: number;
+  count?: number;
+  [key: string]: unknown;
+};
+
+export function getAdminIapStatus(accessToken: string): Promise<AdminIapStatusResponse> {
+  return apiRequest<AdminIapStatusResponse>("/api/admin/iap/status", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function getAdminIapProducts(
+  accessToken: string,
+  options: AdminIapProductsQuery = {},
+): Promise<AdminIapProductsResponse> {
+  const params = new URLSearchParams();
+  if (options.source) params.set("source", options.source);
+  if (options.includeInactive) params.set("includeInactive", "true");
+  if (options.includeRaw) params.set("includeRaw", "true");
+  const query = params.toString();
+  const path = query ? `/api/admin/iap/products?${query}` : "/api/admin/iap/products";
+  return apiRequest<AdminIapProductsResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function syncAdminIapProducts(accessToken: string): Promise<AdminIapMutationResponse> {
+  return apiRequest<AdminIapMutationResponse>("/api/admin/iap/sync", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function reloadAdminIapCache(accessToken: string): Promise<AdminIapMutationResponse> {
+  return apiRequest<AdminIapMutationResponse>("/api/admin/iap/cache/reload", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
 export type DayProgressItem = {
   answeredCount: number;
   correctCount: number;
