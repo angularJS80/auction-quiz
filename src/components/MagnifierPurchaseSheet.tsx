@@ -569,15 +569,12 @@ export function MagnifierPurchaseSheet({
       setGrantFeedback({
         tone: "info",
         title: "POST /api/iap/quota/grant",
-        message: "Google Play 결제를 서버에서 검증하고 상품 옵션을 확인하는 중...",
+        message: "purchaseToken만으로 Google Play 결제 검증 및 상품 확인 중...",
       });
 
       try {
         const res = await onGrantQuotaRef.current({
-          ...(sku ? { sku, productId: sku } : {}),
-          productType,
           purchaseToken: token,
-          ...(orderId ? { orderId } : {}),
         });
         const receipt = extractVerifiedReceipt(res, productsRef.current);
         const resolvedProductType: "inapp" | "subscription" =
@@ -633,8 +630,6 @@ export function MagnifierPurchaseSheet({
       }));
       void verifyIapPurchase(accessToken, {
         purchaseToken: item.purchaseToken,
-        ...(item.sku ? { sku: item.sku, productId: item.sku } : {}),
-        productType: item.productType ?? "auto",
         strict: false,
       })
         .then((res) => {
