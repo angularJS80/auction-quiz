@@ -292,25 +292,6 @@ export function AppHeader({
                 )}
               </button>
             )}
-            {(favoriteCount > 0 || category === "favorites") && (
-              <button
-                type="button"
-                className={`category-seg-btn${category === "favorites" ? " active" : ""}`}
-                aria-pressed={category === "favorites"}
-                onClick={() => onCategoryChange("favorites")}
-              >
-                <Star
-                  size={12}
-                  fill={category === "favorites" ? "currentColor" : "none"}
-                  className={category === "favorites" ? "category-seg-star" : undefined}
-                  aria-hidden="true"
-                />
-                <span>관심 {favoriteCount}</span>
-                {category === "favorites" && (
-                  <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
-                )}
-              </button>
-            )}
           </div>
           <div className="quiz-top-right">
             {category === "anyone" && (
@@ -339,6 +320,23 @@ export function AppHeader({
               )}
               <span>진단</span>
             </button>
+            {(favoriteCount > 0 || category === "favorites") && (
+              <button
+                type="button"
+                className={`category-seg-btn header-fav-icon-btn${category === "favorites" ? " active" : ""}`}
+                aria-pressed={category === "favorites"}
+                aria-label={`관심 문제 ${favoriteCount}건`}
+                title={`관심 문제 ${favoriteCount}건`}
+                onClick={() => onCategoryChange("favorites")}
+              >
+                <Star
+                  size={14}
+                  fill={category === "favorites" ? "currentColor" : "none"}
+                  className={category === "favorites" ? "category-seg-star" : undefined}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
           </div>
         </div>
       )}

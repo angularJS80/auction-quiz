@@ -415,6 +415,10 @@ export type IapQuotaGrantResponse = {
   purchaseDetails?: IapPurchaseDetails | null;
   selectedOption?: PublicIapPurchaseOption | null;
   usageLimit?: Record<string, unknown> | null;
+  consumptionState?: string | number | null;
+  acknowledgementState?: string | number | null;
+  isConsumed?: boolean;
+  isAcknowledged?: boolean;
   message?: string;
   error?: string;
   [key: string]: unknown;
@@ -506,6 +510,140 @@ export function consumeIapQuota(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(payload),
+  });
+}
+
+export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
+  purchaseToken?: string | null;
+  maskedPurchaseToken?: string | null;
+  userKey?: string | null;
+  quotaKey?: string | null;
+  alreadyGranted?: boolean;
+  alreadyProcessed?: boolean;
+  needsGrant?: boolean;
+  isConsumed?: boolean;
+  isAcknowledged?: boolean;
+  consumptionState?: string | number | null;
+  acknowledgementState?: string | number | null;
+  product?: PublicIapProduct | null;
+  purchaseDetails?: IapPurchaseDetails | null;
+  selectedOption?: PublicIapPurchaseOption | null;
+  usageLimit?: Record<string, unknown> | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  grantedAt?: string | null;
+  ok?: boolean;
+  error?: string | null;
+  message?: string | null;
+  [key: string]: unknown;
+};
+
+export type IapUnconsumedSummary = {
+  total?: number;
+  unconsumedCount?: number;
+  consumedCount?: number;
+  needsGrantCount?: number;
+  alreadyGrantedCount?: number;
+  refreshedCount?: number;
+  [key: string]: unknown;
+};
+
+export type IapUnconsumedPurchasesResponse = {
+  ok?: boolean;
+  purchases?: IapUnconsumedPurchaseItem[];
+  items?: IapUnconsumedPurchaseItem[];
+  results?: IapUnconsumedPurchaseItem[];
+  unconsumed?: IapUnconsumedPurchaseItem[];
+  summary?: IapUnconsumedSummary | null;
+  quotas?: Array<Record<string, unknown>>;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type IapUnconsumedQueryOptions = {
+  refreshPlay?: boolean;
+  includeConsumed?: boolean;
+  includeToken?: boolean;
+  productType?: "inapp" | "subscription";
+  quotaKey?: string;
+  limit?: number;
+};
+
+export type IapUnconsumedBatchVerifyPayload = {
+  purchaseTokens?: string[];
+  purchases?: Array<{
+    purchaseToken: string;
+    sku?: string;
+    productId?: string;
+    productType?: "inapp" | "subscription" | "auto";
+    orderId?: string;
+    [key: string]: unknown;
+  }>;
+};
+
+export function getUnconsumedIapPurchases(
+  accessToken: string,
+  options: IapUnconsumedQueryOptions = {},
+): Promise<IapUnconsumedPurchasesResponse> {
+  const params = new URLSearchParams();
+  if (typeof options.refreshPlay === "boolean") {
+    params.set("refreshPlay", String(options.refreshPlay));
+  }
+  if (typeof options.includeConsumed === "boolean") {
+    params.set("includeConsumed", String(options.includeConsumed));
+  }
+  if (typeof options.includeToken === "boolean") {
+    params.set("includeToken", String(options.includeToken));
+  }
+  if (options.productType) params.set("productType", options.productType);
+  if (options.quotaKey) params.set("quotaKey", options.quotaKey);
+  if (typeof options.limit === "number") params.set("limit", String(options.limit));
+  const query = params.toString();
+  const path = query ? `/api/iap/purchases/unconsumed?${query}` : "/api/iap/purchases/unconsumed";
+  return apiRequest<IapUnconsumedPurchasesResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function verifyUnconsumedIapPurchases(
+  accessToken: string,
+  payload: IapUnconsumedBatchVerifyPayload,
+): Promise<IapUnconsumedPurchasesResponse> {
+  return apiRequest<IapUnconsumedPurchasesResponse>("/api/iap/purchases/unconsumed", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAdminUnconsumedIapPurchases(
+  accessToken: string,
+  options: IapUnconsumedQueryOptions & { userKey?: string } = {},
+): Promise<IapUnconsumedPurchasesResponse> {
+  const params = new URLSearchParams();
+  if (options.userKey?.trim()) params.set("userKey", options.userKey.trim());
+  if (typeof options.refreshPlay === "boolean") {
+    params.set("refreshPlay", String(options.refreshPlay));
+  }
+  if (typeof options.includeConsumed === "boolean") {
+    params.set("includeConsumed", String(options.includeConsumed));
+  }
+  if (typeof options.includeToken === "boolean") {
+    params.set("includeToken", String(options.includeToken));
+  }
+  if (options.productType) params.set("productType", options.productType);
+  if (options.quotaKey) params.set("quotaKey", options.quotaKey);
+  if (typeof options.limit === "number") params.set("limit", String(options.limit));
+  const query = params.toString();
+  const path = query
+    ? `/api/admin/iap/purchases/unconsumed?${query}`
+    : "/api/admin/iap/purchases/unconsumed";
+  return apiRequest<IapUnconsumedPurchasesResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
 }
 

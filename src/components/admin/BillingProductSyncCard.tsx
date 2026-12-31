@@ -15,12 +15,14 @@ import {
   getAdminIapProducts,
   getAdminIapRules,
   getAdminIapStatus,
+  getAdminUnconsumedIapPurchases,
   reloadAdminIapCache,
   syncAdminIapProducts,
   upsertAdminIapRule,
   type AdminIapProductRecord,
   type AdminIapRuleRecord,
   type AdminIapStatusResponse,
+  type IapUnconsumedPurchaseItem,
   type PublicIapPurchaseOption,
 } from "../../api";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
@@ -263,6 +265,12 @@ export function BillingProductSyncCard({
   const [ruleGrantValue, setRuleGrantValue] = useState("10");
   const [ruleDescription, setRuleDescription] = useState("");
   const [ruleMessage, setRuleMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [unconsumedUserKey, setUnconsumedUserKey] = useState("");
+  const [unconsumedRefreshPlay, setUnconsumedRefreshPlay] = useState(false);
+  const [unconsumedIncludeConsumed, setUnconsumedIncludeConsumed] = useState(false);
+  const [unconsumedLoading, setUnconsumedLoading] = useState(false);
+  const [unconsumedItems, setUnconsumedItems] = useState<IapUnconsumedPurchaseItem[]>([]);
+  const [unconsumedMsg, setUnconsumedMsg] = useState<{ tone: "ok" | "err" | "info"; text: string } | null>(null);
 
   const fetchRules = useCallback(async () => {
     if (!accessToken || compact) return;
@@ -824,6 +832,139 @@ export function BillingProductSyncCard({
           </div>
           {ruleMessage && (
             <p className={`admin-billing-rule-msg is-${ruleMessage.tone}`}>{ruleMessage.text}</p>
+          )}
+        </div>
+      )}
+
+      {!compact && (
+        <div className="admin-billing-rules-box">
+          <div className="admin-intent-test-head">
+            <span className="admin-intent-test-title">
+              <span>미소비 결제 내역 조회 (admin)</span>
+            </span>
+          </div>
+          <div className="admin-billing-rule-form">
+            <input
+              type="text"
+              className="admin-intent-input"
+              placeholder="userKey (비우면 전체 조회)"
+              value={unconsumedUserKey}
+              onChange={(event) => setUnconsumedUserKey(event.target.value)}
+            />
+            <label className="admin-billing-check">
+              <input
+                type="checkbox"
+                checked={unconsumedRefreshPlay}
+                onChange={(event) => setUnconsumedRefreshPlay(event.target.checked)}
+              />
+              <span>Google Play 최신 갱신</span>
+            </label>
+            <label className="admin-billing-check">
+              <input
+                type="checkbox"
+                checked={unconsumedIncludeConsumed}
+                onChange={(event) => setUnconsumedIncludeConsumed(event.target.checked)}
+              />
+              <span>소비 완료 포함</span>
+            </label>
+            <button
+              type="button"
+              className="admin-intent-action-btn is-primary"
+              disabled={!accessToken || unconsumedLoading}
+              onClick={() => {
+                if (!accessToken) return;
+                setUnconsumedLoading(true);
+                setUnconsumedMsg(null);
+                void getAdminUnconsumedIapPurchases(accessToken, {
+                  userKey: unconsumedUserKey.trim() || undefined,
+                  refreshPlay: unconsumedRefreshPlay,
+                  includeConsumed: unconsumedIncludeConsumed,
+                  limit: 50,
+                })
+                  .then((res) => {
+                    const list = Array.isArray(res.purchases)
+                      ? res.purchases
+                      : Array.isArray(res.unconsumed)
+                        ? res.unconsumed
+                        : Array.isArray(res.items)
+                          ? res.items
+                          : [];
+                    setUnconsumedItems(list);
+                    setUnconsumedMsg({
+                      tone: "ok",
+                      text: `총 ${list.length}건을 조회했습니다.`,
+                    });
+                    setLastResult({
+                      endpoint: "GET /api/admin/iap/purchases/unconsumed",
+                      at: formatNowTime(),
+                      tone: "ok",
+                      message: `미소비 결제 내역 ${list.length}건 수신`,
+                      rawPayload: safeStringify(res),
+                    });
+                  })
+                  .catch((caught) => {
+                    const text =
+                      caught instanceof Error ? caught.message : "미소비 결제 내역 조회에 실패했습니다.";
+                    setUnconsumedMsg({ tone: "err", text });
+                    setLastResult({
+                      endpoint: "GET /api/admin/iap/purchases/unconsumed",
+                      at: formatNowTime(),
+                      tone: "err",
+                      message: text,
+                    });
+                  })
+                  .finally(() => setUnconsumedLoading(false));
+              }}
+            >
+              {unconsumedLoading ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
+              <span>미소비 내역 조회</span>
+            </button>
+          </div>
+          {unconsumedMsg && (
+            <p className={`admin-billing-rule-msg is-${unconsumedMsg.tone}`}>{unconsumedMsg.text}</p>
+          )}
+          {unconsumedItems.length > 0 && (
+            <div className="admin-billing-products" role="list" aria-label="미소비 결제 내역">
+              {unconsumedItems.map((item, idx) => {
+                const sku = item.sku ?? item.productId ?? "-";
+                const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
+                const isConsumed =
+                  item.isConsumed === true ||
+                  item.consumptionState === 1 ||
+                  String(item.consumptionState ?? "").toUpperCase() === "CONSUMED";
+                const cState = item.consumptionState ?? (isConsumed ? "CONSUMED" : "NOT_CONSUMED");
+                const aState = item.acknowledgementState ?? (item.isAcknowledged ? "ACKNOWLEDGED" : "-");
+                return (
+                  <div
+                    key={`${item.orderId ?? tokenMask}-${idx}`}
+                    className="admin-billing-product-item"
+                    role="listitem"
+                  >
+                    <div className="admin-billing-product-copy">
+                      <div className="admin-billing-product-title-row">
+                        <strong>{sku}</strong>
+                        <span className={`admin-billing-state-tag${isConsumed ? " is-off" : ""}`}>
+                          {String(cState)}
+                        </span>
+                        {aState !== "-" && (
+                          <span className="admin-billing-state-tag">{String(aState)}</span>
+                        )}
+                      </div>
+                      <span className="admin-billing-product-id">
+                        {item.userKey ? `user: ${item.userKey} · ` : ""}
+                        {item.orderId ? `order: ${item.orderId} · ` : ""}
+                        token: {String(tokenMask)}
+                      </span>
+                    </div>
+                    <div className="admin-billing-product-meta">
+                      <span className="admin-billing-product-id">
+                        {formatTimestamp(item.updatedAt ?? item.grantedAt ?? item.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

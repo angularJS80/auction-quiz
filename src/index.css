@@ -1022,6 +1022,11 @@ html.android-wv {
   flex-shrink: 0;
 }
 
+.header-fav-icon-btn {
+  min-width: 32px;
+  padding: 0;
+}
+
 @media (max-width: 390px) {
   .category-seg-group {
     gap: 4px;
@@ -1030,6 +1035,10 @@ html.android-wv {
   .category-seg-btn {
     padding: 0 7px;
     font-size: 0.73rem;
+  }
+
+  .header-fav-icon-btn {
+    padding: 0;
   }
 }
 
