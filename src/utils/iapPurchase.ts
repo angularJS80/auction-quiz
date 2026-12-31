@@ -86,10 +86,12 @@ export type PlayFinalizeState = {
   succeeded: boolean;
   failed: boolean;
   needsRetry: boolean;
+  unprocessed: boolean;
   consumed: boolean;
   acknowledged: boolean;
   status: string | null;
   error: string | null;
+  reason: string | null;
   retryCount: number;
 };
 
@@ -104,6 +106,16 @@ export function getPlayFinalizeState(source: unknown): PlayFinalizeState {
   const error =
     (typeof pf?.error === "string" && pf.error.trim()) ||
     (typeof root?.playFinalizeError === "string" && root.playFinalizeError.trim()) ||
+    null;
+  const reason =
+    error ||
+    (typeof pf?.reason === "string" && pf.reason.trim()) ||
+    (typeof pf?.skipReason === "string" && pf.skipReason.trim()) ||
+    (typeof root?.unprocessedReason === "string" && root.unprocessedReason.trim()) ||
+    (typeof root?.pendingReason === "string" && root.pendingReason.trim()) ||
+    (typeof root?.playFinalizeReason === "string" && root.playFinalizeReason.trim()) ||
+    (typeof root?.reason === "string" && root.reason.trim()) ||
+    (pf?.ok === false && typeof pf?.message === "string" && pf.message.trim() ? pf.message.trim() : null) ||
     null;
   const retryCountRaw =
     typeof pf?.retryCount === "number"
@@ -125,8 +137,15 @@ export function getPlayFinalizeState(source: unknown): PlayFinalizeState {
     pf?.acknowledged === true ||
     pf?.isAcknowledged === true ||
     statusUpper === "ACKNOWLEDGED";
+  const unprocessedStatus =
+    statusUpper === "SKIPPED" ||
+    statusUpper === "PENDING" ||
+    statusUpper === "UNPROCESSED" ||
+    statusUpper === "NOT_CONSUMED" ||
+    statusUpper === "UNACKNOWLEDGED";
+  const unprocessed = failed || needsRetry || unprocessedStatus;
   const succeeded =
-    !failed &&
+    !unprocessed &&
     (pf?.ok === true ||
       consumed ||
       acknowledged ||
@@ -135,16 +154,18 @@ export function getPlayFinalizeState(source: unknown): PlayFinalizeState {
       statusUpper === "COMPLETED" ||
       statusUpper === "ALREADY_CONSUMED" ||
       statusUpper === "ALREADY_ACKNOWLEDGED");
-  const hasFinalize = Boolean(pf || statusRaw || root?.needsRetry !== undefined || error);
+  const hasFinalize = Boolean(pf || statusRaw || root?.needsRetry !== undefined || error || reason);
   return {
     hasFinalize,
     succeeded,
     failed,
     needsRetry,
+    unprocessed,
     consumed,
     acknowledged,
     status: statusRaw,
     error,
+    reason,
     retryCount: Number.isFinite(retryCountRaw) ? retryCountRaw : 0,
   };
 }

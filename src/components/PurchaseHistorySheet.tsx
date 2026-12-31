@@ -420,9 +420,9 @@ export function PurchaseHistorySheet({
         existing.isAcknowledged = existing.isAcknowledged || isAcked;
         existing.isExplicitUnacked = existing.isAcknowledged ? false : (existing.isExplicitUnacked || isExplicitUnacked);
         existing.acknowledgementStatus = ackStatus ?? existing.acknowledgementStatus;
-        existing.needsRetry = finalize.needsRetry || finalize.failed;
+        existing.needsRetry = finalize.unprocessed || finalize.needsRetry || finalize.failed;
         existing.playFinalizeStatus = finalize.status;
-        existing.playFinalizeError = finalize.error;
+        existing.playFinalizeError = finalize.reason || finalize.error;
         existing.retryCount = finalize.retryCount;
         existing.timestamp = timestamp;
       } else {
@@ -436,9 +436,9 @@ export function PurchaseHistorySheet({
           isAcknowledged: isAcked,
           isExplicitUnacked,
           acknowledgementStatus: ackStatus,
-          needsRetry: finalize.needsRetry || finalize.failed,
+          needsRetry: finalize.unprocessed || finalize.needsRetry || finalize.failed,
           playFinalizeStatus: finalize.status,
-          playFinalizeError: finalize.error,
+          playFinalizeError: finalize.reason || finalize.error,
           retryCount: finalize.retryCount,
           timestamp,
           source: "server",
@@ -611,11 +611,15 @@ export function PurchaseHistorySheet({
             res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
           );
 
-        if (finalize.failed || finalize.needsRetry) {
+        if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
+          setRawOpen(true);
           setFeedback({
             tone: "warn",
-            title: "지급 완료 · Google Play 후처리 재시도 필요",
-            message: finalize.error || "Google Play 소모·확정 처리가 일시 실패해 재시도 대기 상태로 기록되었습니다.",
+            title: "지급 완료 · Google Play 후처리 미완료/재시도 필요",
+            message:
+              finalize.reason ||
+              finalize.error ||
+              "Google Play 소모·확정 처리가 완료되지 않아 미처리 사유와 함께 대기 상태로 기록되었습니다.",
             rawPayload: safeStringify(res),
           });
           await loadHistory(tab === "all");
@@ -660,6 +664,7 @@ export function PurchaseHistorySheet({
                   ? acknowledgePurchaseToken(purchaseToken)
                   : consumePurchaseToken(purchaseToken)
                 : false;
+            setRawOpen(true);
             setFeedback({
               tone: "warn",
               title: res.alreadyProcessed ? "이미 지급됨 · 후속 처리 필요" : "서버 지급 완료 · 후속 처리 실패",
@@ -668,7 +673,7 @@ export function PurchaseHistorySheet({
               }${fallbackSent ? " (안드로이드 앱 브리지로 보조 요청함)" : ""}`,
               rawPayload: safeStringify({
                 grant: res,
-                error: consumeErr instanceof ApiError ? consumeErr.payload : String(consumeErr),
+                error: consumeErr instanceof ApiError ? consumeErr.payload ?? consumeErr.message : String(consumeErr),
               }),
             });
             await loadHistory(tab === "all");
@@ -677,12 +682,20 @@ export function PurchaseHistorySheet({
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "구매 적용 처리에 실패했습니다.";
-        const errPayload = caught instanceof ApiError ? caught.payload : undefined;
+        const errPayload =
+          caught instanceof ApiError && caught.payload !== undefined
+            ? caught.payload
+            : {
+                ok: false,
+                ...(caught instanceof ApiError ? { status: caught.status, code: caught.code } : {}),
+                error: message,
+              };
+        setRawOpen(true);
         setFeedback({
           tone: "err",
-          title: "서버 검증 실패",
+          title: "서버 검증 실패 · 미처리",
           message,
-          rawPayload: errPayload !== undefined ? safeStringify(errPayload) : undefined,
+          rawPayload: safeStringify(errPayload),
         });
       } finally {
         setBusyKey(null);
@@ -751,11 +764,11 @@ export function PurchaseHistorySheet({
           if (!alreadyGranted || row.needsRetry) {
             const grantRes = await onGrantQuota({ purchaseToken: token });
             const finalize = getPlayFinalizeState(grantRes);
-            if (finalize.failed || finalize.needsRetry) {
+            if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
               failed += 1;
               errors.push(
                 `${row.orderId || row.sku || `건 ${i + 1}`}: ${
-                  finalize.error || "Google Play 후처리 재시도 실패"
+                  finalize.reason || finalize.error || "Google Play 후처리 재시도 실패"
                 }`,
               );
               continue;
@@ -821,11 +834,17 @@ export function PurchaseHistorySheet({
       ]
         .filter(Boolean)
         .join(" · ");
+      if (errors.length > 0) {
+        setRawOpen(true);
+      }
       setFeedback({
         tone: failed > 0 ? "warn" : "ok",
         title: "일괄 처리 완료",
         message: parts || "처리할 항목이 없습니다.",
-        rawPayload: errors.length > 0 ? errors.join("\n") : undefined,
+        rawPayload:
+          errors.length > 0
+            ? safeStringify({ consumedCount, ackedCount, failedCount: failed, errors })
+            : undefined,
       });
       if (bridgeAvailable) queryOwnedPurchases();
       await loadHistory(tab === "all");

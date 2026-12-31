@@ -322,6 +322,7 @@ export function MagnifierPurchaseSheet({
   useEffect(() => {
     if (!open) {
       setFailedGrant(null);
+      setRawOpen(false);
       return;
     }
     const { available } = refreshBillingStatus();
@@ -442,6 +443,7 @@ export function MagnifierPurchaseSheet({
 
       setGranting(true);
       setFailedGrant(null);
+      setRawOpen(false);
       setGrantFeedback({
         tone: "info",
         title: "POST /api/iap/quota/grant",
@@ -482,19 +484,21 @@ export function MagnifierPurchaseSheet({
             res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
           );
 
-        if (finalize.failed || finalize.needsRetry) {
+        if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
           setFailedGrant({
             purchaseToken: token,
             productType: resolvedProductType,
             rawEvent: res,
           });
+          setRawOpen(true);
           setGrantFeedback({
             tone: "warn",
-            title: "이용 횟수 지급 완료 · 후처리 재시도 필요",
+            title: "이용 횟수 지급 완료 · 후처리 미완료/재시도 필요",
             message: `${
+              finalize.reason ||
               finalize.error ||
-              "Google Play 소모·확정 요청이 일시적으로 실패했습니다."
-            } 지급된 횟수는 보존되었으며, 다시 시도를 눌러 중복 지급 없이 재처리할 수 있습니다.`,
+              "Google Play 소모·확정 요청이 아직 완료되지 않았습니다."
+            } 아래 응답 JSON에서 미처리 사유를 확인할 수 있으며, 지급된 횟수는 보존됩니다.`,
             receipt,
             showHistoryLink: true,
             rawPayload: safeStringify(res),
@@ -533,6 +537,9 @@ export function MagnifierPurchaseSheet({
               ? " (구독 승인 요청됨 — 앱 응답 대기 중)"
               : " (소모 처리 요청됨 — 앱 응답 대기 중)"
             : "";
+        if (already && !finalizedOnServer) {
+          setRawOpen(true);
+        }
         setFailedGrant(null);
         setGrantFeedback({
           tone: already && !finalizedOnServer ? "warn" : "ok",
@@ -568,9 +575,10 @@ export function MagnifierPurchaseSheet({
           productType,
           rawEvent,
         });
+        setRawOpen(true);
         setGrantFeedback({
           tone: "err",
-          title: "서버 검증 실패",
+          title: "서버 검증 실패 · 미처리",
           message,
           receipt: backendReceipt,
           rawPayload: safeStringify(backendPayload),
@@ -984,6 +992,20 @@ export function MagnifierPurchaseSheet({
                       {activeFeedback.tone === "warn" ? "소모·확정 재시도" : "구매 적용 다시 시도"}
                     </span>
                   </button>
+                </div>
+              )}
+              {activeFeedback.rawPayload && (
+                <div className="admin-billing-raw-wrap">
+                  <button
+                    type="button"
+                    className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
+                    onClick={() => setRawOpen((v) => !v)}
+                    aria-expanded={rawOpen}
+                  >
+                    <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </button>
+                  {rawOpen && <pre className="admin-billing-raw-pre">{activeFeedback.rawPayload}</pre>}
                 </div>
               )}
             </div>
