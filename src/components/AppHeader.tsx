@@ -264,7 +264,7 @@ export function AppHeader({
               {category === "anyone" && (
                 <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
               )}
-              <span>누구나Q</span>
+              <span>자율Q</span>
             </button>
             {onOpenWrongNotes && (
               <button
