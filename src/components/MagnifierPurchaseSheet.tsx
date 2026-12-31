@@ -916,30 +916,30 @@ export function MagnifierPurchaseSheet({
                       <div className="magnifier-product-right">
                         {showOptions ? (
                           <div
-                            className="magnifier-inline-select-wrap"
+                            className="magnifier-option-pills"
                             onClick={(event) => event.stopPropagation()}
+                            role="radiogroup"
+                            aria-label={`${product.title || product.sku} 옵션 선택`}
                           >
-                            <select
-                              id={`magnifier-inline-select-${product.sku}`}
-                              className="magnifier-inline-select"
-                              value={currentOpt?.id ?? ""}
-                              onChange={(event) => {
-                                setSelectedSku(product.sku);
-                                setSelectedOptionId(event.target.value);
-                              }}
-                              aria-label={`${product.title || product.sku} 옵션 선택`}
-                            >
-                              {opts.map((opt) => (
-                                <option key={opt.id} value={opt.id}>
-                                  {opt.label} · {opt.formattedPrice}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown
-                              size={13}
-                              className="magnifier-inline-select-arrow"
-                              aria-hidden="true"
-                            />
+                            {opts.map((opt) => {
+                              const isOptSelected = currentOpt?.id === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isOptSelected}
+                                  className={`magnifier-option-pill${isOptSelected ? " is-selected" : ""}`}
+                                  onClick={() => {
+                                    setSelectedSku(product.sku);
+                                    setSelectedOptionId(opt.id);
+                                  }}
+                                >
+                                  <span className="magnifier-option-pill-label">{opt.label}</span>
+                                  <span className="magnifier-option-pill-price">{opt.formattedPrice}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                         ) : (
                           <strong className="magnifier-product-price">

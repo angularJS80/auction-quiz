@@ -8934,44 +8934,52 @@ html.android-wv {
   flex-shrink: 0;
 }
 
-.magnifier-inline-select-wrap {
-  position: relative;
+.magnifier-option-pills {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
+  background: var(--surface-elevated);
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
 }
 
-.magnifier-inline-select {
-  appearance: none;
-  -webkit-appearance: none;
-  background: var(--card);
-  color: var(--text-strong);
-  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
-  border-radius: 8px;
-  padding: 5px 24px 5px 9px;
-  font-size: 0.8rem;
-  font-weight: 800;
+.magnifier-option-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
   cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  font-variant-numeric: tabular-nums;
+  transition: all 0.15s ease;
   white-space: nowrap;
 }
 
-.magnifier-product-card.is-selected .magnifier-inline-select {
-  border-color: var(--primary);
+.magnifier-option-pill:hover {
+  color: var(--text-strong);
   background: var(--card);
 }
 
-.magnifier-inline-select:focus {
+.magnifier-option-pill.is-selected {
+  background: var(--card);
+  color: var(--text-strong);
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.12);
 }
 
-.magnifier-inline-select-arrow {
-  position: absolute;
-  right: 7px;
+.magnifier-option-pill-label {
+  font-weight: 700;
+}
+
+.magnifier-option-pill-price {
+  font-weight: 800;
   color: var(--primary);
-  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .magnifier-product-price {
