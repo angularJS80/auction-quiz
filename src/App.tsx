@@ -2280,6 +2280,12 @@ export default function App() {
           onDeleteNote={deleteWrongNote}
           onDeleteSelected={deleteSelectedWrongNotes}
           onClearAll={clearWrongNotes}
+          onRetry={() => {
+            setWrongOpen(false);
+            setWrongAddedDelta(0);
+            setCategory("wrong");
+            setView("quiz");
+          }}
           onClose={() => setWrongOpen(false)}
         />
       )}

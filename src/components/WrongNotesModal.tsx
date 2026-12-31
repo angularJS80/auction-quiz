@@ -2,7 +2,7 @@
 // import { useEffect, useState } from "react";
 // import { Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 export type WrongNoteItem = {
@@ -20,6 +20,7 @@ type WrongNotesModalProps = {
   onDeleteNote?: (index: number) => void;
   onDeleteSelected?: (indices: number[]) => void;
   onClearAll?: () => void;
+  onRetry?: () => void;
   onClose: () => void;
 };
 
@@ -30,6 +31,7 @@ export function WrongNotesModal({
   onDeleteSelected,
   onClearAll,
   */
+  onRetry,
   onClose,
 }: WrongNotesModalProps) {
   /* [임시 비활성화: 오답 비우기 확인 및 선택 인덱스 상태 - 나중에 재활성화 시 복원]
@@ -107,6 +109,17 @@ export function WrongNotesModal({
               )
             )}
             */}
+            {notes.length > 0 && onRetry && (
+              <button
+                type="button"
+                className="wrong-retry-btn"
+                onClick={onRetry}
+                aria-label="오답 다시풀기"
+              >
+                <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
+                <span>다시풀기</span>
+              </button>
+            )}
             <button type="button" className="auth-button wrong-close-btn" onClick={onClose} aria-label="닫기">
               <X size={14} aria-hidden="true" />
               <span>닫기</span>

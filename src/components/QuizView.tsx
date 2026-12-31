@@ -831,7 +831,7 @@ export function QuizView({
               </button>
               <button
                 type="button"
-                className={`wrong-note-trigger-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}`}
+                className={`wrong-note-trigger-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}${category === "wrong" ? " is-reviewing" : ""}`}
                 onClick={onOpenWrongNotes}
                 title={
                   wrongAddedCount > 0
