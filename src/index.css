@@ -2233,9 +2233,9 @@ html.android-wv {
 
 /* Progress Bar & Meta Lines */
 .q-progress-track {
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
-  background: var(--surface-elevated);
+  background: color-mix(in srgb, var(--primary) 26%, var(--surface-elevated));
   overflow: hidden;
   margin-bottom: 10px;
 }

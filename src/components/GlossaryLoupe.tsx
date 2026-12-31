@@ -26,6 +26,7 @@ type GlossaryLoupeProps = {
   enabled?: boolean;
   accessToken?: string;
   idleHint?: boolean;
+  onIdleHintDismiss?: () => void;
 };
 
 type DragState = {
@@ -48,6 +49,7 @@ export function GlossaryLoupe({
   enabled = true,
   accessToken,
   idleHint = false,
+  onIdleHintDismiss,
 }: GlossaryLoupeProps) {
   const {
     knownTerms,
@@ -349,6 +351,7 @@ export function GlossaryLoupe({
     if (!enabled) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
+    onIdleHintDismiss?.();
 
     if (!isLoupeAvailable && accessToken) {
       setStoreNotice("돋보기 잔여 횟수가 부족합니다. 충전 후 이용해 주세요.");

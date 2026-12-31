@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUp,
@@ -146,6 +146,12 @@ export function QuizView({
   }>({ visible: false, top: 0, left: 0, width: 0 });
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
   const [idleHintActive, setIdleHintActive] = useState(false);
+  const [idleTimerKey, setIdleTimerKey] = useState(0);
+
+  const dismissIdleHintAndRestart = useCallback(() => {
+    setIdleHintActive(false);
+    setIdleTimerKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     setCurrentIndex(0);
@@ -209,7 +215,20 @@ export function QuizView({
       setIdleHintActive(true);
     }, 10000);
     return () => window.clearTimeout(timer);
-  }, [question?.id, loading, flipped, dayPickerOpen, hasSelectedAnswer]);
+  }, [question?.id, loading, flipped, dayPickerOpen, hasSelectedAnswer, idleTimerKey]);
+
+  useEffect(() => {
+    if (!idleHintActive) return;
+    function handleUserInteract() {
+      dismissIdleHintAndRestart();
+    }
+    window.addEventListener("pointerdown", handleUserInteract, { capture: true, passive: true });
+    window.addEventListener("keydown", handleUserInteract, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleUserInteract, { capture: true });
+      window.removeEventListener("keydown", handleUserInteract, { capture: true });
+    };
+  }, [idleHintActive, dismissIdleHintAndRestart]);
 
   useEffect(() => {
     if (!isQuestionUnsolved || loading || flipped || dayPickerOpen) {
@@ -664,6 +683,7 @@ export function QuizView({
       onSelectOption(question, -1);
     }
     setValidationMsg("");
+    dismissIdleHintAndRestart();
   }
   const categoryMetaLabel = category === "favorites" || category === "wrong"
     ? (question.categoryLabel || (
@@ -1252,6 +1272,7 @@ export function QuizView({
         enabled={!loading && !dayPickerOpen && Boolean(question)}
         accessToken={accessToken}
         idleHint={idleHintActive}
+        onIdleHintDismiss={dismissIdleHintAndRestart}
       />
     </div>
   );
