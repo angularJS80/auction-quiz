@@ -100,6 +100,7 @@ export function PurchaseHistorySheet({
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
@@ -108,6 +109,7 @@ export function PurchaseHistorySheet({
   const consumedTokensRef = useRef<Set<string>>(new Set());
   const verifiedStartedRef = useRef<Set<string>>(new Set());
   const processedConsumeSeqRef = useRef<number>(0);
+  const batchRunningRef = useRef<boolean>(false);
 
   useBackAction(120, open, () => {
     onClose();
@@ -280,18 +282,20 @@ export function PurchaseHistorySheet({
       }
       setConfirmedVersion((v) => v + 1);
       setRawOpen(false);
-      setFeedback({
-        tone: "ok",
-        title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인 완료" : "소모 처리 완료",
-        message:
-          lastConsumeEvent.message ||
-          (lastConsumeEvent.kind === "acknowledge"
-            ? "Google Play 구독 승인이 완료되었습니다."
-            : "Google Play 소모 처리가 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
-        rawPayload: safeStringify(lastConsumeEvent.raw),
-      });
-      queryOwnedPurchases();
-      void loadHistory(tab === "all");
+      if (!batchRunningRef.current) {
+        setFeedback({
+          tone: "ok",
+          title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인 완료" : "소모 처리 완료",
+          message:
+            lastConsumeEvent.message ||
+            (lastConsumeEvent.kind === "acknowledge"
+              ? "Google Play 구독 승인이 완료되었습니다."
+              : "Google Play 소모 처리가 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
+          rawPayload: safeStringify(lastConsumeEvent.raw),
+        });
+        queryOwnedPurchases();
+        void loadHistory(tab === "all");
+      }
     } else {
       if (token) {
         consumedTokensRef.current.delete(token);
@@ -523,6 +527,125 @@ export function PurchaseHistorySheet({
     [accessToken, acknowledgePurchaseToken, consumePurchaseToken, loadHistory, onGrantQuota, products, tab],
   );
 
+  const actionablePendingRows = useMemo(
+    () => pendingRows.filter((row) => Boolean(row.purchaseToken)),
+    [pendingRows],
+  );
+
+  const handleBatchResolve = useCallback(async () => {
+    if (batchRunningRef.current || actionablePendingRows.length === 0) return;
+    if (!accessToken && !bridgeAvailable) {
+      setFeedback({
+        tone: "warn",
+        title: "처리 불가",
+        message: "로그인 또는 안드로이드 앱 결제 브리지가 필요합니다.",
+      });
+      return;
+    }
+
+    batchRunningRef.current = true;
+    setRawOpen(false);
+    const total = actionablePendingRows.length;
+    let consumedOnServer = 0;
+    let nativeRequested = 0;
+    let failed = 0;
+    const errors: string[] = [];
+
+    try {
+      for (let i = 0; i < total; i += 1) {
+        const row = actionablePendingRows[i];
+        const token = row.purchaseToken;
+        if (!token) continue;
+        setBatchProgress({ done: i, total });
+
+        const verifyData = verifyMap[token]?.data ?? (row.serverItem ? toOwnedVerifyData(row.serverItem) : undefined);
+        const receipt = extractVerifiedReceipt(verifyData, products);
+        const resolvedType: "inapp" | "subscription" =
+          receipt?.productType ?? (row.productType === "subscription" ? "subscription" : "inapp");
+        const alreadyGranted = Boolean(
+          verifyData?.alreadyGranted ?? verifyData?.alreadyProcessed,
+        );
+
+        try {
+          if (!alreadyGranted && accessToken) {
+            const res = await onGrantQuota({ purchaseToken: token });
+            const isConsumedNow = isStateConsumed(
+              res.isConsumed ?? res.purchaseDetails?.isConsumed,
+              res.consumptionState ?? res.purchaseDetails?.consumptionState,
+            );
+            const isAckedNow = isStateAcknowledged(
+              res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
+              res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
+            );
+            if (isConsumedNow || isAckedNow) {
+              consumedTokensRef.current.add(token);
+              consumedOnServer += 1;
+              setConfirmedVersion((v) => v + 1);
+              continue;
+            }
+          }
+
+          if (bridgeAvailable) {
+            const sent =
+              resolvedType === "subscription"
+                ? acknowledgePurchaseToken(token)
+                : consumePurchaseToken(token);
+            if (sent) {
+              nativeRequested += 1;
+              await new Promise((resolve) => window.setTimeout(resolve, 250));
+            } else {
+              failed += 1;
+              errors.push(`${row.orderId || row.sku || `건 ${i + 1}`}: 소모 요청 실패`);
+            }
+          }
+        } catch (caught) {
+          failed += 1;
+          errors.push(
+            `${row.orderId || row.sku || `건 ${i + 1}`}: ${
+              caught instanceof Error ? caught.message : "처리 실패"
+            }`,
+          );
+        }
+      }
+
+      setBatchProgress({ done: total, total });
+      const parts = [
+        consumedOnServer > 0 ? `소비 완료 확인 ${consumedOnServer}건` : "",
+        nativeRequested > 0 ? `앱 소모·승인 요청 ${nativeRequested}건` : "",
+        failed > 0 ? `실패 ${failed}건` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      setFeedback({
+        tone: failed > 0 ? "warn" : "ok",
+        title: "일괄 처리 요청 완료",
+        message: `${parts || "처리할 항목이 없습니다."}${
+          nativeRequested > 0
+            ? " — 잠시 후 상단 새로고침으로 Google Play 반영 상태를 확인해 주세요."
+            : ""
+        }`,
+        rawPayload: errors.length > 0 ? errors.join("\n") : undefined,
+      });
+      if (bridgeAvailable) queryOwnedPurchases();
+      await loadHistory(tab === "all");
+    } finally {
+      batchRunningRef.current = false;
+      setBatchProgress(null);
+    }
+  }, [
+    accessToken,
+    acknowledgePurchaseToken,
+    actionablePendingRows,
+    bridgeAvailable,
+    consumePurchaseToken,
+    loadHistory,
+    onGrantQuota,
+    products,
+    queryOwnedPurchases,
+    tab,
+    verifyMap,
+  ]);
+
   if (!open) return null;
 
   return createPortal(
@@ -606,6 +729,29 @@ export function PurchaseHistorySheet({
               전체 내역 ({rows.length})
             </button>
           </div>
+
+          {tab === "pending" && actionablePendingRows.length > 1 && (
+            <div className="purchase-history-batch-bar">
+              <span className="purchase-history-batch-note">
+                {batchProgress
+                  ? `일괄 처리 중 (${batchProgress.done}/${batchProgress.total})...`
+                  : `이전 테스트 결제 포함 ${actionablePendingRows.length}건을 한 번에 정리`}
+              </span>
+              <button
+                type="button"
+                className="admin-intent-action-btn is-primary"
+                disabled={batchProgress !== null || busyKey !== null || loading}
+                onClick={() => void handleBatchResolve()}
+              >
+                {batchProgress ? (
+                  <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw size={13} aria-hidden="true" />
+                )}
+                <span>{batchProgress ? "처리 중..." : "전체 일괄 처리"}</span>
+              </button>
+            </div>
+          )}
 
           {error && <p className="drawer-fcm-feedback is-err">{error}</p>}
 
