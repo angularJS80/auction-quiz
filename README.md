@@ -184,8 +184,12 @@ webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackP
 - **인터랙티브 API 문서**: `https://auction-quiz-api.unbone80.workers.dev/docs`
 - **API 저장소**: `https://github.com/angularJS80/auction-quiz-api`
 
-### 주요 업데이트 이력 요약 (`v1.47.0` ~ `v1.60.0`)
+### 주요 업데이트 이력 요약 (`v1.47.0` ~ `v1.83.0`)
 
+- **v1.83.0 — Google Play 소모(`consume`) · 확정(`acknowledge`) 서버 처리**:
+  - `GET /api/iap/purchases/unconsumed`, `GET /api/admin/iap/purchases/unconsumed`: `isAcknowledged`, `acknowledgementStatus`, `summary.unacknowledgedCount` 상태 보강
+  - `POST /api/iap/purchases/consume`, `POST /api/iap/purchases/acknowledge`: 서버에서 Google Play 실제 소모/확정 요청 및 DB 갱신
+  - `POST /api/admin/iap/purchases/consume`: `mode: "both"`, `dryRun: true` 미리보기 및 일괄 정리 지원
 - **v1.60.0 — 오답노트 개별·선택 삭제**:
   - `DELETE /api/submissions`: 선택한 문항 ID 배열(`questionIds`, 비로그인 시 `userKey`)의 오답 기록 삭제
   - `DELETE /api/submissions/{questionId}`: 단일 문항 오답 기록 삭제
