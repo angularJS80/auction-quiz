@@ -390,6 +390,21 @@ export type IapVerifyResponse = IapPurchaseDetails & {
   error?: string;
 };
 
+export type IapPlayFinalizeResult = {
+  ok?: boolean;
+  status?: string | null;
+  action?: string | null;
+  consumed?: boolean;
+  acknowledged?: boolean;
+  isConsumed?: boolean;
+  isAcknowledged?: boolean;
+  needsRetry?: boolean;
+  retryCount?: number | null;
+  error?: string | null;
+  message?: string | null;
+  [key: string]: unknown;
+};
+
 export type IapQuotaGrantRequest = {
   sku?: string;
   productId?: string;
@@ -397,6 +412,7 @@ export type IapQuotaGrantRequest = {
   purchaseToken: string;
   orderId?: string;
   idempotencyKey?: string;
+  autoFinalize?: boolean;
 };
 
 export type IapQuotaGrantResponse = {
@@ -419,6 +435,11 @@ export type IapQuotaGrantResponse = {
   acknowledgementState?: string | number | null;
   isConsumed?: boolean;
   isAcknowledged?: boolean;
+  playFinalize?: IapPlayFinalizeResult | null;
+  playFinalizeStatus?: string | null;
+  playFinalizeError?: string | null;
+  playFinalizeRetryCount?: number | null;
+  needsRetry?: boolean;
   message?: string;
   error?: string;
   [key: string]: unknown;
@@ -528,6 +549,12 @@ export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   consumptionStatus?: string | null;
   acknowledgementState?: string | number | null;
   acknowledgementStatus?: string | null;
+  playFinalize?: IapPlayFinalizeResult | null;
+  playFinalizeStatus?: string | null;
+  playFinalizeError?: string | null;
+  playFinalizeRetryCount?: number | null;
+  retryCount?: number | null;
+  needsRetry?: boolean;
   product?: PublicIapProduct | null;
   purchaseDetails?: IapPurchaseDetails | null;
   selectedOption?: PublicIapPurchaseOption | null;
@@ -547,6 +574,8 @@ export type IapUnconsumedSummary = {
   consumedCount?: number;
   unacknowledgedCount?: number;
   acknowledgedCount?: number;
+  failedCount?: number;
+  needsRetryCount?: number;
   needsGrantCount?: number;
   alreadyGrantedCount?: number;
   refreshedCount?: number;

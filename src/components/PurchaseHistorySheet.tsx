@@ -25,6 +25,7 @@ import { useAndroidBilling } from "../hooks/useAndroidBilling";
 import {
   extractUnconsumedItems,
   extractVerifiedReceipt,
+  getPlayFinalizeState,
   isExplicitlyUnacknowledged,
   isStateAcknowledged,
   isStateConsumed,
@@ -64,6 +65,10 @@ type PurchaseRow = {
   isExplicitUnacked?: boolean;
   acknowledgementStatus?: string | null;
   isConsumed?: boolean;
+  needsRetry?: boolean;
+  playFinalizeStatus?: string | null;
+  playFinalizeError?: string | null;
+  retryCount?: number;
   timestamp?: string | null;
   source: "android" | "server" | "both";
   serverItem?: IapUnconsumedPurchaseItem;
@@ -405,6 +410,7 @@ export function PurchaseHistorySheet({
           verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
           ackStatus,
         );
+      const finalize = getPlayFinalizeState(sItem);
       const existing = token ? map.get(token) : undefined;
       const timestamp = sItem.updatedAt ?? sItem.grantedAt ?? sItem.createdAt ?? null;
       if (existing) {
@@ -414,6 +420,10 @@ export function PurchaseHistorySheet({
         existing.isAcknowledged = existing.isAcknowledged || isAcked;
         existing.isExplicitUnacked = existing.isAcknowledged ? false : (existing.isExplicitUnacked || isExplicitUnacked);
         existing.acknowledgementStatus = ackStatus ?? existing.acknowledgementStatus;
+        existing.needsRetry = finalize.needsRetry || finalize.failed;
+        existing.playFinalizeStatus = finalize.status;
+        existing.playFinalizeError = finalize.error;
+        existing.retryCount = finalize.retryCount;
         existing.timestamp = timestamp;
       } else {
         map.set(key, {
@@ -426,6 +436,10 @@ export function PurchaseHistorySheet({
           isAcknowledged: isAcked,
           isExplicitUnacked,
           acknowledgementStatus: ackStatus,
+          needsRetry: finalize.needsRetry || finalize.failed,
+          playFinalizeStatus: finalize.status,
+          playFinalizeError: finalize.error,
+          retryCount: finalize.retryCount,
           timestamp,
           source: "server",
           serverItem: sItem,
@@ -439,6 +453,7 @@ export function PurchaseHistorySheet({
   const pendingRows = useMemo(
     () =>
       rows.filter((row) => {
+        if (row.needsRetry) return true;
         if (row.productType === "subscription") return !row.isAcknowledged;
         return !row.isConsumed || Boolean(row.isExplicitUnacked);
       }),
@@ -451,6 +466,16 @@ export function PurchaseHistorySheet({
     }
     return rows.filter((row) => !row.isAcknowledged && Boolean(row.isExplicitUnacked)).length;
   }, [rows, serverSummary?.unacknowledgedCount]);
+
+  const failedCount = useMemo(() => {
+    if (typeof serverSummary?.failedCount === "number") {
+      return serverSummary.failedCount;
+    }
+    if (typeof serverSummary?.needsRetryCount === "number") {
+      return serverSummary.needsRetryCount;
+    }
+    return rows.filter((row) => Boolean(row.needsRetry)).length;
+  }, [rows, serverSummary?.failedCount, serverSummary?.needsRetryCount]);
 
   useEffect(() => {
     onPendingCountChange?.(pendingRows.length);
@@ -572,24 +597,42 @@ export function PurchaseHistorySheet({
         const receipt = extractVerifiedReceipt(res, products);
         const resolvedType: "inapp" | "subscription" =
           receipt?.productType ?? (productType === "subscription" ? "subscription" : "inapp");
-        const alreadyConsumed = isStateConsumed(
-          res.isConsumed ?? res.purchaseDetails?.isConsumed,
-          res.consumptionState ?? res.purchaseDetails?.consumptionState,
-        );
-        const alreadyAcked = isStateAcknowledged(
-          res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
-          res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
-        );
-        if (resolvedType === "subscription" ? alreadyAcked : alreadyConsumed) {
-          if (alreadyConsumed) consumedTokensRef.current.add(purchaseToken);
-          if (alreadyAcked) ackedTokensRef.current.add(purchaseToken);
+        const finalize = getPlayFinalizeState(res);
+        const alreadyConsumed =
+          finalize.consumed ||
+          isStateConsumed(
+            res.isConsumed ?? res.purchaseDetails?.isConsumed,
+            res.consumptionState ?? res.purchaseDetails?.consumptionState,
+          );
+        const alreadyAcked =
+          finalize.acknowledged ||
+          isStateAcknowledged(
+            res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
+            res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
+          );
+
+        if (finalize.failed || finalize.needsRetry) {
+          setFeedback({
+            tone: "warn",
+            title: "지급 완료 · Google Play 후처리 재시도 필요",
+            message: finalize.error || "Google Play 소모·확정 처리가 일시 실패해 재시도 대기 상태로 기록되었습니다.",
+            rawPayload: safeStringify(res),
+          });
+          await loadHistory(tab === "all");
+        } else if (
+          finalize.succeeded ||
+          (resolvedType === "subscription" ? alreadyAcked : alreadyConsumed)
+        ) {
+          if (alreadyConsumed || resolvedType === "inapp") consumedTokensRef.current.add(purchaseToken);
+          if (alreadyAcked || resolvedType === "subscription") ackedTokensRef.current.add(purchaseToken);
           setConfirmedVersion((v) => v + 1);
           setFeedback({
             tone: "ok",
-            title: "구매 적용 · 소비 확인 완료",
-            message: res.message || "결제 반영과 상태 확인이 완료되었습니다.",
+            title: res.alreadyProcessed ? "후처리 재시도 완료" : "구매 적용 · 소모 완료",
+            message: res.message || "결제 반영과 Google Play 상태 처리가 완료되었습니다.",
             rawPayload: safeStringify(res),
           });
+          if (bridgeAvailable) queryOwnedPurchases();
           await loadHistory(tab === "all");
         } else {
           try {
@@ -611,7 +654,6 @@ export function PurchaseHistorySheet({
             if (bridgeAvailable) queryOwnedPurchases();
             await loadHistory(tab === "all");
           } catch (consumeErr) {
-            // Fall back to native bridge if available, while surfacing the server error clearly.
             const fallbackSent =
               bridgeAvailable
                 ? resolvedType === "subscription"
@@ -706,8 +748,41 @@ export function PurchaseHistorySheet({
         };
 
         try {
-          if (!alreadyGranted) {
-            await onGrantQuota({ purchaseToken: token });
+          if (!alreadyGranted || row.needsRetry) {
+            const grantRes = await onGrantQuota({ purchaseToken: token });
+            const finalize = getPlayFinalizeState(grantRes);
+            if (finalize.failed || finalize.needsRetry) {
+              failed += 1;
+              errors.push(
+                `${row.orderId || row.sku || `건 ${i + 1}`}: ${
+                  finalize.error || "Google Play 후처리 재시도 실패"
+                }`,
+              );
+              continue;
+            }
+            const consumedNow =
+              finalize.consumed ||
+              isStateConsumed(
+                grantRes.isConsumed ?? grantRes.purchaseDetails?.isConsumed,
+                grantRes.consumptionState ?? grantRes.purchaseDetails?.consumptionState,
+              );
+            const ackedNow =
+              finalize.acknowledged ||
+              isStateAcknowledged(
+                grantRes.isAcknowledged ?? grantRes.purchaseDetails?.isAcknowledged,
+                grantRes.acknowledgementState ?? grantRes.purchaseDetails?.acknowledgementState,
+              );
+            if (finalize.succeeded || consumedNow || ackedNow) {
+              if (resolvedType === "subscription" || ackedNow) {
+                ackedTokensRef.current.add(token);
+                ackedCount += 1;
+              } else {
+                consumedTokensRef.current.add(token);
+                consumedCount += 1;
+              }
+              setConfirmedVersion((v) => v + 1);
+              continue;
+            }
           }
 
           if (resolvedType === "subscription") {
@@ -798,9 +873,12 @@ export function PurchaseHistorySheet({
                 {unacknowledgedCount > 0 && (
                   <span className="admin-billing-state-tag">미확정 {unacknowledgedCount}</span>
                 )}
+                {failedCount > 0 && (
+                  <span className="admin-billing-state-tag">실패 {failedCount}</span>
+                )}
               </div>
               <span className="glossary-sheet-sub">
-                서버에서 Google Play 소모·확정 상태 확인 및 직접 정리
+                서버에서 Google Play 소모·확정 상태 확인 및 재시도
               </span>
             </div>
           </div>
@@ -903,11 +981,14 @@ export function PurchaseHistorySheet({
                   receipt?.productType ??
                   (row.productType === "subscription" ? "subscription" : "inapp");
                 const isSub = resolvedType === "subscription";
+                const isFailedRetry = Boolean(row.needsRetry);
                 const isConsumedOnlyUnacked =
                   !isSub && Boolean(row.isConsumed) && Boolean(row.isExplicitUnacked);
-                const isDone = isSub
-                  ? Boolean(row.isAcknowledged)
-                  : Boolean(row.isConsumed) && !row.isExplicitUnacked;
+                const isDone =
+                  !isFailedRetry &&
+                  (isSub
+                    ? Boolean(row.isAcknowledged)
+                    : Boolean(row.isConsumed) && !row.isExplicitUnacked);
                 const alreadyGranted = Boolean(
                   verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
                 );
@@ -933,6 +1014,8 @@ export function PurchaseHistorySheet({
                           <span className="admin-billing-count-tag">
                             {isSub ? "구독 승인됨" : "소비 완료"}
                           </span>
+                        ) : isFailedRetry ? (
+                          <span className="admin-billing-state-tag">실패 · 재시도 필요</span>
                         ) : isConsumedOnlyUnacked ? (
                           <span className="admin-billing-state-tag">소비 완료 · 미확정</span>
                         ) : alreadyGranted ? (
@@ -950,18 +1033,23 @@ export function PurchaseHistorySheet({
                         {receipt?.sku || row.sku || "상품 자동 판별"}
                         {orderLabel ? ` · ${orderLabel}` : ""}
                         {row.acknowledgementStatus ? ` · ${row.acknowledgementStatus}` : ""}
+                        {typeof row.retryCount === "number" && row.retryCount > 0
+                          ? ` · 재시도 ${row.retryCount}회`
+                          : ""}
                       </span>
                       {timeLabel && (
                         <span className="admin-billing-product-id">{timeLabel}</span>
                       )}
-                      {verifyState?.error && (
-                        <span className="magnifier-verify-err">{verifyState.error}</span>
+                      {(row.playFinalizeError || verifyState?.error) && (
+                        <span className="magnifier-verify-err">
+                          {row.playFinalizeError || verifyState?.error}
+                        </span>
                       )}
                     </div>
 
                     {!isDone && token && (
                       <div className="admin-intent-actions">
-                        {!alreadyGranted ? (
+                        {!alreadyGranted || isFailedRetry ? (
                           <button
                             type="button"
                             className="admin-intent-action-btn is-primary"
@@ -981,11 +1069,13 @@ export function PurchaseHistorySheet({
                               <LoaderCircle size={13} className="spin" aria-hidden="true" />
                             ) : null}
                             <span>
-                              {verifyState?.error || verifiedData?.ok === false
-                                ? "구매 적용 다시 시도"
-                                : isSub
-                                  ? "구매 적용 + 구독 승인"
-                                  : "구매 적용 + 소모 처리"}
+                              {isFailedRetry
+                                ? "소모·확정 재시도"
+                                : verifyState?.error || verifiedData?.ok === false
+                                  ? "구매 적용 다시 시도"
+                                  : isSub
+                                    ? "구매 적용 + 구독 승인"
+                                    : "구매 적용 + 소모 처리"}
                             </span>
                           </button>
                         ) : isConsumedOnlyUnacked ? (

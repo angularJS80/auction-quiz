@@ -28,7 +28,12 @@ import {
   type PublicIapPurchaseOption,
 } from "../../api";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
-import { isExplicitlyUnacknowledged, isStateAcknowledged, isStateConsumed } from "../../utils/iapPurchase";
+import {
+  getPlayFinalizeState,
+  isExplicitlyUnacknowledged,
+  isStateAcknowledged,
+  isStateConsumed,
+} from "../../utils/iapPurchase";
 
 type BillingProductSyncCardProps = {
   accessToken?: string;
@@ -899,6 +904,9 @@ export function BillingProductSyncCard({
                       typeof res.summary?.unacknowledgedCount === "number"
                         ? `미확정 ${res.summary.unacknowledgedCount}`
                         : "",
+                      typeof res.summary?.failedCount === "number"
+                        ? `실패 ${res.summary.failedCount}`
+                        : "",
                     ]
                       .filter(Boolean)
                       .join(" · ");
@@ -1076,6 +1084,11 @@ export function BillingProductSyncCard({
                   미확정 {unconsumedSummary.unacknowledgedCount}
                 </span>
               )}
+              {typeof unconsumedSummary.failedCount === "number" && (
+                <span className="admin-billing-state-tag">
+                  실패 {unconsumedSummary.failedCount}
+                </span>
+              )}
             </div>
           )}
           {unconsumedMsg && (
@@ -1086,6 +1099,7 @@ export function BillingProductSyncCard({
               {unconsumedItems.map((item, idx) => {
                 const sku = item.sku ?? item.productId ?? "-";
                 const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
+                const finalize = getPlayFinalizeState(item);
                 const isConsumed = isStateConsumed(item.isConsumed, item.consumptionState);
                 const isAcked = isStateAcknowledged(
                   item.isAcknowledged,
@@ -1119,12 +1133,20 @@ export function BillingProductSyncCard({
                             {String(aState)}
                           </span>
                         )}
+                        {(finalize.failed || finalize.needsRetry) && (
+                          <span className="admin-billing-state-tag">
+                            실패 · 재시도{finalize.retryCount > 0 ? ` (${finalize.retryCount})` : ""}
+                          </span>
+                        )}
                       </div>
                       <span className="admin-billing-product-id">
                         {item.userKey ? `user: ${item.userKey} · ` : ""}
                         {item.orderId ? `order: ${item.orderId} · ` : ""}
                         token: {String(tokenMask)}
                       </span>
+                      {finalize.error && (
+                        <span className="magnifier-verify-err">{finalize.error}</span>
+                      )}
                     </div>
                     <div className="admin-billing-product-meta">
                       <span className="admin-billing-product-id">

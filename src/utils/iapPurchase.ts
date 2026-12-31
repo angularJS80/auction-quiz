@@ -81,6 +81,74 @@ export function isExplicitlyUnacknowledged(
   );
 }
 
+export type PlayFinalizeState = {
+  hasFinalize: boolean;
+  succeeded: boolean;
+  failed: boolean;
+  needsRetry: boolean;
+  consumed: boolean;
+  acknowledged: boolean;
+  status: string | null;
+  error: string | null;
+  retryCount: number;
+};
+
+export function getPlayFinalizeState(source: unknown): PlayFinalizeState {
+  const root = asObj(source);
+  const pf = asObj(root?.playFinalize);
+  const statusRaw =
+    (typeof pf?.status === "string" && pf.status.trim()) ||
+    (typeof root?.playFinalizeStatus === "string" && root.playFinalizeStatus.trim()) ||
+    null;
+  const statusUpper = (statusRaw ?? "").toUpperCase();
+  const error =
+    (typeof pf?.error === "string" && pf.error.trim()) ||
+    (typeof root?.playFinalizeError === "string" && root.playFinalizeError.trim()) ||
+    null;
+  const retryCountRaw =
+    typeof pf?.retryCount === "number"
+      ? pf.retryCount
+      : typeof root?.playFinalizeRetryCount === "number"
+        ? root.playFinalizeRetryCount
+        : typeof root?.retryCount === "number"
+          ? root.retryCount
+          : 0;
+  const needsRetry =
+    pf?.needsRetry === true || root?.needsRetry === true || statusUpper === "FAILED";
+  const failed =
+    needsRetry || pf?.ok === false || statusUpper === "FAILED" || statusUpper === "ERROR";
+  const consumed =
+    pf?.consumed === true ||
+    pf?.isConsumed === true ||
+    statusUpper === "CONSUMED";
+  const acknowledged =
+    pf?.acknowledged === true ||
+    pf?.isAcknowledged === true ||
+    statusUpper === "ACKNOWLEDGED";
+  const succeeded =
+    !failed &&
+    (pf?.ok === true ||
+      consumed ||
+      acknowledged ||
+      statusUpper === "SUCCEEDED" ||
+      statusUpper === "SUCCESS" ||
+      statusUpper === "COMPLETED" ||
+      statusUpper === "ALREADY_CONSUMED" ||
+      statusUpper === "ALREADY_ACKNOWLEDGED");
+  const hasFinalize = Boolean(pf || statusRaw || root?.needsRetry !== undefined || error);
+  return {
+    hasFinalize,
+    succeeded,
+    failed,
+    needsRetry,
+    consumed,
+    acknowledged,
+    status: statusRaw,
+    error,
+    retryCount: Number.isFinite(retryCountRaw) ? retryCountRaw : 0,
+  };
+}
+
 export function extractUnconsumedItems(res: {
   purchases?: IapUnconsumedPurchaseItem[];
   unconsumed?: IapUnconsumedPurchaseItem[];

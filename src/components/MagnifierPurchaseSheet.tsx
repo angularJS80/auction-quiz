@@ -27,6 +27,7 @@ import {
 import type { ParsedIapQuota } from "../hooks/useIapQuota";
 import {
   extractVerifiedReceipt,
+  getPlayFinalizeState,
   isStateAcknowledged,
   isStateConsumed,
   safeStringify,
@@ -257,6 +258,7 @@ export function MagnifierPurchaseSheet({
     lastPurchaseEvent,
     lastConsumeEvent,
     queryProductDetails,
+    queryOwnedPurchases,
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
@@ -466,39 +468,81 @@ export function MagnifierPurchaseSheet({
         const resolvedProductType: "inapp" | "subscription" =
           receipt?.productType ??
           (productType === "subscription" ? "subscription" : "inapp");
-        const alreadyConsumedOnServer = isStateConsumed(
-          res.isConsumed ?? res.purchaseDetails?.isConsumed,
-          res.consumptionState ?? res.purchaseDetails?.consumptionState,
-        );
-        const alreadyAckedOnServer = isStateAcknowledged(
-          res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
-          res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
-        );
-        const consumedOrAcked =
-          resolvedProductType === "subscription"
-            ? alreadyAckedOnServer || runConsumeOrAck(resolvedProductType)
-            : alreadyConsumedOnServer || runConsumeOrAck(resolvedProductType);
+        const finalize = getPlayFinalizeState(res);
+        const alreadyConsumedOnServer =
+          finalize.consumed ||
+          isStateConsumed(
+            res.isConsumed ?? res.purchaseDetails?.isConsumed,
+            res.consumptionState ?? res.purchaseDetails?.consumptionState,
+          );
+        const alreadyAckedOnServer =
+          finalize.acknowledged ||
+          isStateAcknowledged(
+            res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
+            res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
+          );
+
+        if (finalize.failed || finalize.needsRetry) {
+          setFailedGrant({
+            purchaseToken: token,
+            productType: resolvedProductType,
+            rawEvent: res,
+          });
+          setGrantFeedback({
+            tone: "warn",
+            title: "이용 횟수 지급 완료 · 후처리 재시도 필요",
+            message: `${
+              finalize.error ||
+              "Google Play 소모·확정 요청이 일시적으로 실패했습니다."
+            } 지급된 횟수는 보존되었으며, 다시 시도를 눌러 중복 지급 없이 재처리할 수 있습니다.`,
+            receipt,
+            showHistoryLink: true,
+            rawPayload: safeStringify(res),
+          });
+          return;
+        }
+
+        const finalizedOnServer =
+          finalize.succeeded ||
+          (resolvedProductType === "subscription" ? alreadyAckedOnServer : alreadyConsumedOnServer);
+
+        const consumedOrAcked = finalizedOnServer
+          ? true
+          : !finalize.hasFinalize
+            ? runConsumeOrAck(resolvedProductType)
+            : false;
+
+        if (finalizedOnServer && bridgeAvailable) {
+          queryOwnedPurchases();
+        }
+
         handledTokensRef.current.add(token);
         const already = Boolean(res.alreadyProcessed);
         const msg =
           typeof res.message === "string" && res.message.trim()
             ? res.message.trim()
             : already
-              ? "이미 지급 처리된 결제입니다."
+              ? "이미 지급된 결제로 확인되었습니다."
               : "결제 검증 및 이용 횟수 지급이 완료되었습니다.";
-        const consumeNote = consumedOrAcked
+        const consumeNote = finalizedOnServer
           ? resolvedProductType === "subscription"
-            ? alreadyAckedOnServer
-              ? " (구독 승인 완료 확인됨)"
-              : " (구독 승인 요청됨 — 앱 응답 대기 중)"
-            : alreadyConsumedOnServer
-              ? " (소비 완료 확인됨 — 재구매 가능)"
+            ? " (서버 구독 확정 완료)"
+            : " (서버 소비·확정 완료 — 재구매 가능)"
+          : consumedOrAcked
+            ? resolvedProductType === "subscription"
+              ? " (구독 승인 요청됨 — 앱 응답 대기 중)"
               : " (소모 처리 요청됨 — 앱 응답 대기 중)"
-          : "";
+            : "";
         setFailedGrant(null);
         setGrantFeedback({
-          tone: already ? "warn" : "ok",
-          title: already ? "중복 결제 확인됨" : "서버 검증 · 지급 완료",
+          tone: already && !finalizedOnServer ? "warn" : "ok",
+          title: already
+            ? finalizedOnServer
+              ? "재시도 처리 완료"
+              : "중복 결제 확인됨"
+            : finalizedOnServer
+              ? "지급 · 소모 처리 완료"
+              : "서버 검증 · 지급 완료",
           message: `${msg}${consumeNote}`,
           receipt,
           rawPayload: safeStringify(res),
@@ -535,7 +579,7 @@ export function MagnifierPurchaseSheet({
         setGranting(false);
       }
     },
-    [acknowledgePurchaseToken, clearLastPurchaseEvent, consumePurchaseToken],
+    [acknowledgePurchaseToken, bridgeAvailable, clearLastPurchaseEvent, consumePurchaseToken, queryOwnedPurchases],
   );
 
   // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
@@ -917,7 +961,7 @@ export function MagnifierPurchaseSheet({
                   </button>
                 </div>
               )}
-              {failedGrant && activeFeedback.tone === "err" && (
+              {failedGrant && (activeFeedback.tone === "err" || activeFeedback.tone === "warn") && (
                 <div className="admin-intent-actions">
                   <button
                     type="button"
@@ -936,7 +980,9 @@ export function MagnifierPurchaseSheet({
                     ) : (
                       <RefreshCw size={13} aria-hidden="true" />
                     )}
-                    <span>구매 적용 다시 시도</span>
+                    <span>
+                      {activeFeedback.tone === "warn" ? "소모·확정 재시도" : "구매 적용 다시 시도"}
+                    </span>
                   </button>
                 </div>
               )}
