@@ -178,7 +178,7 @@ type MenuDrawerProps = {
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
   onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
-  onOpenBillingRules?: () => void;
+  onOpenBillingRules?: (tab?: "billing" | "orders") => void;
   onAccountWithdrawn?: (message: string) => void;
 };
 
@@ -1006,6 +1006,19 @@ export function MenuDrawer({
                     <span>결제 상품 동기화</span>
                     <ChevronDown size={13} className="drawer-collapse-chevron" aria-hidden="true" />
                   </button>
+                  {onOpenBillingRules && (
+                    <button
+                      type="button"
+                      className="drawer-admin-btn is-span-full"
+                      onClick={() => {
+                        setOpen(false);
+                        onOpenBillingRules("orders");
+                      }}
+                    >
+                      <ReceiptText size={14} aria-hidden="true" />
+                      <span>전체 사용자 주문내역</span>
+                    </button>
+                  )}
                 </div>
                 {intentTestOpen && (
                   <div className="drawer-admin-intent-wrap">
@@ -1021,7 +1034,7 @@ export function MenuDrawer({
                         onOpenBillingRules
                           ? () => {
                               setOpen(false);
-                              onOpenBillingRules();
+                              onOpenBillingRules("billing");
                             }
                           : undefined
                       }

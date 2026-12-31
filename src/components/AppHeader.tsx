@@ -51,7 +51,7 @@ type AppHeaderProps = {
   onNicknameConfirmed?: (nickname: string, userId?: string) => void;
   onSignedOut?: () => void;
   onAdminAdModeChanged?: () => void;
-  onOpenBillingRules?: () => void;
+  onOpenBillingRules?: (tab?: "billing" | "orders") => void;
   onAccountWithdrawn?: (message: string) => void;
   isAuthenticated?: boolean;
   diagnosisLocked?: boolean;

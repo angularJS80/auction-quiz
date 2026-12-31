@@ -9392,6 +9392,125 @@ html.android-wv {
   gap: 4px;
 }
 
+.admin-billing-orders-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-billing-order-search-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-billing-search-input-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+}
+
+.admin-billing-search-input-box:focus-within {
+  border-color: var(--primary);
+}
+
+.admin-billing-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+}
+
+.admin-billing-search-input:focus {
+  outline: none;
+}
+
+.admin-billing-user-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-billing-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-billing-user-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.admin-billing-user-chip small {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+  color: var(--muted);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-billing-user-chip.is-server {
+  border-style: dashed;
+  color: var(--primary);
+}
+
+.admin-billing-active-user-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  font-size: 0.74rem;
+  color: var(--text-strong);
+}
+
+.admin-billing-active-user-bar code {
+  font-size: 0.68rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.admin-billing-order-user-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-billing-empty-note {
+  margin: 4px 0;
+  padding: 14px 10px;
+  text-align: center;
+  border-radius: 9px;
+  border: 1px dashed var(--border);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.admin-billing-load-more-btn {
+  width: 100%;
+  justify-content: center;
+}
+
 .magnifier-product-group {
   display: grid;
   gap: 6px;

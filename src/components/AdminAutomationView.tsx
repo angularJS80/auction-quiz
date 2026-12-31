@@ -6,6 +6,7 @@ import {
   FlaskConical,
   LoaderCircle,
   Power,
+  ReceiptText,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -41,7 +42,7 @@ type AdminAutomationViewProps = {
   initialTabSignal?: number;
 };
 
-type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "billing" | "auto-submit";
+type AutomationTab = "ai-auto" | "study-auto" | "glossary-auto" | "ad-mode" | "billing" | "orders" | "auto-submit";
 
 const FALLBACK_MODELS: AiModelOption[] = [
   { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
@@ -488,6 +489,16 @@ export function AdminAutomationView({
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === "orders"}
+              className={`admin-tool-btn${activeTab === "orders" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("orders")}
+            >
+              <ReceiptText size={13} aria-hidden="true" />
+              <span>전체 주문내역</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === "auto-submit"}
               className={`admin-tool-btn${activeTab === "auto-submit" ? " is-active" : ""}`}
               onClick={() => setActiveTab("auto-submit")}
@@ -572,7 +583,11 @@ export function AdminAutomationView({
           )}
 
           {activeTab === "billing" && (
-            <BillingProductSyncCard accessToken={accessToken} />
+            <BillingProductSyncCard accessToken={accessToken} section="products" />
+          )}
+
+          {activeTab === "orders" && (
+            <BillingProductSyncCard accessToken={accessToken} section="orders" />
           )}
 
           {activeTab === "auto-submit" && (
