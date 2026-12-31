@@ -356,8 +356,18 @@ export function useAndroidBilling() {
     message?: string;
     raw: unknown;
   } | null>(null);
+  const [lastConsumeEvent, setLastConsumeEvent] = useState<{
+    seq: number;
+    eventName: string;
+    kind: "consume" | "acknowledge";
+    purchaseToken?: string;
+    ok: boolean;
+    message?: string;
+    raw: unknown;
+  } | null>(null);
   const timeoutRef = useRef<number | null>(null);
   const purchaseSeqRef = useRef(0);
+  const consumeSeqRef = useRef(0);
 
   const clearWaitTimeout = useCallback(() => {
     if (timeoutRef.current !== null) {
@@ -557,6 +567,16 @@ export function useAndroidBilling() {
 
       const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
       const responseCode = record?.responseCode ?? record?.code;
+      const isConsumeOrAckEvent =
+        statusText.includes("consume") || statusText.includes("acknowledge");
+      const singleOwnedFallback =
+        !isConsumeOrAckEvent &&
+        eventName !== "auction-quiz-billing-purchases" &&
+        parsedOwned &&
+        parsedOwned.length === 1 &&
+        (statusText.includes("purchased") || statusText.includes("success") || statusText.includes("complete"))
+          ? parsedOwned[0]
+          : undefined;
       const purchaseToken =
         readStr(["purchaseToken", "purchase_token", "token"]) ??
         (typeof record?.purchase === "string" && record.purchase.trim()
@@ -565,16 +585,17 @@ export function useAndroidBilling() {
         (typeof record?.data === "string" && record.data.trim()
           ? record.data.trim()
           : undefined) ??
-        directStringToken;
-      const orderId = readStr(["orderId", "order_id"]);
-      const eventSku = readFirstProductId(sources);
+        directStringToken ??
+        singleOwnedFallback?.purchaseToken;
+      const orderId = readStr(["orderId", "order_id"]) ?? singleOwnedFallback?.orderId;
+      const eventSku = readFirstProductId(sources) ?? singleOwnedFallback?.sku;
       const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();
       const productType: "inapp" | "subscription" | undefined =
         rawProductType === "subscription" || rawProductType === "subs"
           ? "subscription"
           : rawProductType === "inapp"
             ? "inapp"
-            : undefined;
+            : singleOwnedFallback?.productType;
       const isCancelled =
         statusText.includes("cancel") || record?.cancelled === true || record?.canceled === true;
       const isAlreadyOwned =
@@ -594,8 +615,24 @@ export function useAndroidBilling() {
           statusText.includes("purchased") ||
           statusText.includes("complete"));
 
-      const isConsumeOrAckEvent =
-        statusText.includes("consume") || statusText.includes("acknowledge");
+      if (isConsumeOrAckEvent) {
+        const consumeOk = !rawError && record?.ok !== false && !statusText.includes("error") && !statusText.includes("fail");
+        const kind: "consume" | "acknowledge" = statusText.includes("acknowledge") ? "acknowledge" : "consume";
+        if (consumeOk && purchaseToken) {
+          setOwnedPurchases((prev) => prev.filter((item) => item.purchaseToken !== purchaseToken));
+        }
+        consumeSeqRef.current += 1;
+        setLastConsumeEvent({
+          seq: consumeSeqRef.current,
+          eventName,
+          kind,
+          purchaseToken,
+          ok: consumeOk,
+          message: rawError || readStr(["message"]),
+          raw: detail,
+        });
+      }
+
       if (
         !isConsumeOrAckEvent &&
         (purchaseToken ||
@@ -969,6 +1006,7 @@ export function useAndroidBilling() {
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
+    lastConsumeEvent,
     refreshBillingStatus,
     queryProductDetails,
     queryOwnedPurchases,

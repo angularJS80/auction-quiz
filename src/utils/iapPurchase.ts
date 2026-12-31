@@ -1,0 +1,200 @@
+import type {
+  IapPurchaseDetails,
+  IapQuotaGrantResponse,
+  IapUnconsumedPurchaseItem,
+  IapVerifyResponse,
+  PublicIapProduct,
+  PublicIapPurchaseOption,
+} from "../api";
+
+export type VerifiedReceiptSummary = {
+  sku?: string;
+  productType?: "inapp" | "subscription";
+  title?: string;
+  optionLabel?: string;
+  optionId?: string;
+  price?: string;
+  usageLabel?: string;
+  orderId?: string;
+};
+
+export type OwnedVerifyData = IapVerifyResponse & {
+  needsGrant?: boolean;
+  alreadyGranted?: boolean;
+};
+
+function asObj(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export function isStateConsumed(
+  isConsumed: unknown,
+  consumptionState: unknown,
+): boolean {
+  if (isConsumed === true) return true;
+  if (consumptionState === 1 || consumptionState === "1") return true;
+  const text = String(consumptionState ?? "").trim().toUpperCase();
+  return text === "CONSUMED" || text === "CONSUMPTION_STATE_CONSUMED";
+}
+
+export function isStateAcknowledged(
+  isAcknowledged: unknown,
+  acknowledgementState: unknown,
+): boolean {
+  if (isAcknowledged === true) return true;
+  if (acknowledgementState === 1 || acknowledgementState === "1") return true;
+  const text = String(acknowledgementState ?? "").trim().toUpperCase();
+  return text === "ACKNOWLEDGED" || text === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+}
+
+export function extractUnconsumedItems(res: {
+  purchases?: IapUnconsumedPurchaseItem[];
+  unconsumed?: IapUnconsumedPurchaseItem[];
+  items?: IapUnconsumedPurchaseItem[];
+  results?: IapUnconsumedPurchaseItem[];
+}): IapUnconsumedPurchaseItem[] {
+  if (Array.isArray(res.purchases)) return res.purchases;
+  if (Array.isArray(res.unconsumed)) return res.unconsumed;
+  if (Array.isArray(res.items)) return res.items;
+  if (Array.isArray(res.results)) return res.results;
+  return [];
+}
+
+export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyData {
+  const pd = item.purchaseDetails ?? null;
+  const consumed = isStateConsumed(
+    item.isConsumed ?? pd?.isConsumed,
+    item.consumptionState ?? pd?.consumptionState,
+  );
+  const acked = isStateAcknowledged(
+    item.isAcknowledged ?? pd?.isAcknowledged,
+    item.acknowledgementState ?? pd?.acknowledgementState,
+  );
+  const alreadyGranted =
+    typeof item.alreadyGranted === "boolean"
+      ? item.alreadyGranted
+      : typeof item.alreadyProcessed === "boolean"
+        ? item.alreadyProcessed
+        : typeof item.needsGrant === "boolean"
+          ? !item.needsGrant
+          : false;
+  return {
+    ...item,
+    ok: item.ok !== false && !item.error,
+    sku: item.sku ?? pd?.sku ?? item.productId ?? pd?.productId,
+    productId: item.productId ?? pd?.productId ?? item.sku ?? pd?.sku,
+    productType: item.productType ?? pd?.productType,
+    orderId: item.orderId ?? pd?.orderId,
+    consumptionState: item.consumptionState ?? pd?.consumptionState,
+    acknowledgementState: item.acknowledgementState ?? pd?.acknowledgementState,
+    isConsumed: consumed,
+    isAcknowledged: acked,
+    alreadyProcessed: alreadyGranted,
+    alreadyGranted,
+    needsGrant: typeof item.needsGrant === "boolean" ? item.needsGrant : !alreadyGranted,
+    usageLimit: item.usageLimit ?? pd?.usageLimit ?? null,
+    selectedOption: item.selectedOption ?? pd?.selectedOption ?? null,
+    purchaseDetails: pd ?? item,
+    error: typeof item.error === "string" ? item.error : undefined,
+    message: typeof item.message === "string" ? item.message : undefined,
+  };
+}
+
+export function extractVerifiedReceipt(
+  source: IapVerifyResponse | IapQuotaGrantResponse | null | undefined,
+  catalog: PublicIapProduct[],
+): VerifiedReceiptSummary | null {
+  if (!source) return null;
+  const root = asObj(source);
+  const pd = asObj((source as { purchaseDetails?: IapPurchaseDetails | null }).purchaseDetails) ?? root;
+  const selOpt =
+    asObj((source as { selectedOption?: PublicIapPurchaseOption | null }).selectedOption) ??
+    asObj(pd?.selectedOption);
+  const usageLimit =
+    asObj((source as { usageLimit?: Record<string, unknown> | null }).usageLimit) ??
+    asObj(pd?.usageLimit);
+  const productObj = asObj((source as { product?: PublicIapProduct | null }).product);
+
+  const sku =
+    (typeof source.sku === "string" && source.sku.trim()) ||
+    (typeof source.productId === "string" && source.productId.trim()) ||
+    (typeof pd?.sku === "string" && pd.sku.trim()) ||
+    (typeof pd?.productId === "string" && pd.productId.trim()) ||
+    undefined;
+
+  const rawType = String(pd?.productType ?? source.productType ?? "").toLowerCase();
+  const productType: "inapp" | "subscription" | undefined =
+    rawType === "subscription" || rawType === "subs"
+      ? "subscription"
+      : rawType === "inapp"
+        ? "inapp"
+        : undefined;
+
+  const catalogMatch = sku ? catalog.find((p) => p.sku === sku) : undefined;
+  const title =
+    (typeof productObj?.title === "string" && productObj.title.trim()) ||
+    (typeof pd?.productTitle === "string" && pd.productTitle.trim()) ||
+    catalogMatch?.title ||
+    sku;
+
+  const optionId =
+    (typeof pd?.purchaseOptionId === "string" && pd.purchaseOptionId.trim()) ||
+    (typeof selOpt?.purchaseOptionId === "string" && selOpt.purchaseOptionId.trim()) ||
+    (typeof pd?.basePlanId === "string" && pd.basePlanId.trim()) ||
+    (typeof pd?.offerId === "string" && pd.offerId.trim()) ||
+    undefined;
+
+  const optionLabel =
+    (typeof selOpt?.title === "string" && selOpt.title.trim()) ||
+    (typeof selOpt?.name === "string" && selOpt.name.trim()) ||
+    (typeof selOpt?.label === "string" && selOpt.label.trim()) ||
+    optionId;
+
+  const price =
+    (typeof selOpt?.formattedPrice === "string" && selOpt.formattedPrice.trim()) ||
+    (typeof productObj?.formattedPrice === "string" && productObj.formattedPrice.trim()) ||
+    undefined;
+
+  const grantCountVal =
+    typeof (source as IapQuotaGrantResponse).grantedCount === "number"
+      ? (source as IapQuotaGrantResponse).grantedCount
+      : typeof (source as IapQuotaGrantResponse).granted === "number"
+        ? (source as IapQuotaGrantResponse).granted
+        : typeof usageLimit?.grantCount === "number"
+          ? usageLimit.grantCount
+          : typeof usageLimit?.limitCount === "number"
+            ? usageLimit.limitCount
+            : null;
+
+  const usageLabel =
+    (typeof usageLimit?.label === "string" && usageLimit.label.trim()) ||
+    (typeof grantCountVal === "number" && grantCountVal > 0 ? `${grantCountVal}회 이용` : undefined);
+
+  const orderId =
+    (typeof pd?.orderId === "string" && pd.orderId.trim()) ||
+    (typeof (source as IapVerifyResponse).orderId === "string" &&
+      (source as IapVerifyResponse).orderId?.trim()) ||
+    undefined;
+
+  if (!sku && !title && !optionId && !orderId && !usageLabel) return null;
+  return {
+    sku,
+    productType,
+    title,
+    optionLabel,
+    optionId,
+    price,
+    usageLabel,
+    orderId,
+  };
+}
+
+export function safeStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}

@@ -17,6 +17,7 @@ import {
   KeyRound,
   LoaderCircle,
   Megaphone,
+  ReceiptText,
   RefreshCw,
   Settings,
   Settings2,
@@ -51,6 +52,7 @@ import { KakaoIntentTestCard } from "./admin/KakaoIntentTestCard";
 import { BillingProductSyncCard } from "./admin/BillingProductSyncCard";
 import { DrawerProductUsageSection } from "./DrawerProductUsageSection";
 import { MagnifierPurchaseSheet } from "./MagnifierPurchaseSheet";
+import { PurchaseHistorySheet } from "./PurchaseHistorySheet";
 
 type AppView = "quiz" | "rank" | "diagnosis" | "admin" | "automation" | "version" | "create";
 type QuizDifficulty = "rank" | "all" | "하" | "중" | "상";
@@ -222,6 +224,8 @@ export function MenuDrawer({
   const [intentTestOpen, setIntentTestOpen] = useState(false);
   const [billingSyncOpen, setBillingSyncOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [pendingPurchaseCount, setPendingPurchaseCount] = useState(0);
   const [storeInitialSku, setStoreInitialSku] = useState<string | undefined>("quiz_magnifier");
   const {
     quota: storeQuota,
@@ -423,6 +427,30 @@ export function MenuDrawer({
                 setStoreOpen(true);
               }}
             />
+
+            {session && (
+              <section>
+                <button
+                  type="button"
+                  className="drawer-collapse-trigger"
+                  onClick={() => {
+                    setOpen(false);
+                    setHistoryOpen(true);
+                  }}
+                >
+                  <h3 className="drawer-history-link-title">
+                    <ReceiptText size={14} aria-hidden="true" />
+                    <span>결제 내역</span>
+                  </h3>
+                  <span className="drawer-collapse-right">
+                    {pendingPurchaseCount > 0 && (
+                      <span className="admin-billing-state-tag">미처리 {pendingPurchaseCount}</span>
+                    )}
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </span>
+                </button>
+              </section>
+            )}
 
             <section>
               <button
@@ -1090,6 +1118,24 @@ export function MenuDrawer({
           void refreshStoreDetail({ includeLogs: true });
           return result;
         }}
+        onOpenHistory={() => {
+          setStoreOpen(false);
+          setHistoryOpen(true);
+        }}
+      />
+      <PurchaseHistorySheet
+        open={historyOpen}
+        onClose={() => {
+          setHistoryOpen(false);
+          void refreshStoreDetail({ includeLogs: true });
+        }}
+        accessToken={session?.access_token}
+        onGrantQuota={async (payload) => {
+          const result = await grantStoreQuota(payload);
+          void refreshStoreDetail({ includeLogs: true });
+          return result;
+        }}
+        onPendingCountChange={setPendingPurchaseCount}
       />
     </div>
   );

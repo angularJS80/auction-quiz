@@ -13,13 +13,8 @@ import {
 import {
   ApiError,
   getPublicIapProducts,
-  getUnconsumedIapPurchases,
-  verifyUnconsumedIapPurchases,
-  type IapPurchaseDetails,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
-  type IapUnconsumedPurchaseItem,
-  type IapVerifyResponse,
   type PublicIapProduct,
   type PublicIapPurchaseOption,
 } from "../api";
@@ -30,6 +25,13 @@ import {
   type BillingPurchaseOption,
 } from "../hooks/useAndroidBilling";
 import type { ParsedIapQuota } from "../hooks/useIapQuota";
+import {
+  extractVerifiedReceipt,
+  isStateAcknowledged,
+  isStateConsumed,
+  safeStringify,
+  type VerifiedReceiptSummary,
+} from "../utils/iapPurchase";
 
 type MagnifierPurchaseSheetProps = {
   open: boolean;
@@ -42,17 +44,7 @@ type MagnifierPurchaseSheetProps = {
   initialOptionId?: string;
   onRefreshQuota: () => Promise<ParsedIapQuota | null>;
   onGrantQuota: (payload: IapQuotaGrantRequest) => Promise<IapQuotaGrantResponse>;
-};
-
-type VerifiedReceiptSummary = {
-  sku?: string;
-  productType?: "inapp" | "subscription";
-  title?: string;
-  optionLabel?: string;
-  optionId?: string;
-  price?: string;
-  usageLabel?: string;
-  orderId?: string;
+  onOpenHistory?: () => void;
 };
 
 type GrantFeedback = {
@@ -60,102 +52,9 @@ type GrantFeedback = {
   title: string;
   message: string;
   receipt?: VerifiedReceiptSummary | null;
+  showHistoryLink?: boolean;
   rawPayload?: string;
 };
-
-type OwnedVerifyState = {
-  loading: boolean;
-  data?: IapVerifyResponse & { needsGrant?: boolean; alreadyGranted?: boolean };
-  error?: string;
-};
-
-type StuckPurchaseEntry = {
-  key: string;
-  purchaseToken?: string;
-  sku?: string;
-  productType?: "inapp" | "subscription";
-  orderId?: string;
-  isAcknowledged?: boolean;
-  isConsumed?: boolean;
-  source: "android" | "server" | "both";
-  serverItem?: IapUnconsumedPurchaseItem;
-  raw: unknown;
-};
-
-function isStateConsumed(
-  isConsumed: unknown,
-  consumptionState: unknown,
-): boolean {
-  if (isConsumed === true) return true;
-  if (consumptionState === 1 || consumptionState === "1") return true;
-  const text = String(consumptionState ?? "").trim().toUpperCase();
-  return text === "CONSUMED" || text === "CONSUMPTION_STATE_CONSUMED";
-}
-
-function isStateAcknowledged(
-  isAcknowledged: unknown,
-  acknowledgementState: unknown,
-): boolean {
-  if (isAcknowledged === true) return true;
-  if (acknowledgementState === 1 || acknowledgementState === "1") return true;
-  const text = String(acknowledgementState ?? "").trim().toUpperCase();
-  return text === "ACKNOWLEDGED" || text === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
-}
-
-function extractUnconsumedItems(res: {
-  purchases?: IapUnconsumedPurchaseItem[];
-  unconsumed?: IapUnconsumedPurchaseItem[];
-  items?: IapUnconsumedPurchaseItem[];
-  results?: IapUnconsumedPurchaseItem[];
-}): IapUnconsumedPurchaseItem[] {
-  if (Array.isArray(res.purchases)) return res.purchases;
-  if (Array.isArray(res.unconsumed)) return res.unconsumed;
-  if (Array.isArray(res.items)) return res.items;
-  if (Array.isArray(res.results)) return res.results;
-  return [];
-}
-
-function toOwnedVerifyData(
-  item: IapUnconsumedPurchaseItem,
-): IapVerifyResponse & { needsGrant?: boolean; alreadyGranted?: boolean } {
-  const pd = item.purchaseDetails ?? null;
-  const consumed = isStateConsumed(
-    item.isConsumed ?? pd?.isConsumed,
-    item.consumptionState ?? pd?.consumptionState,
-  );
-  const acked = isStateAcknowledged(
-    item.isAcknowledged ?? pd?.isAcknowledged,
-    item.acknowledgementState ?? pd?.acknowledgementState,
-  );
-  const alreadyGranted =
-    typeof item.alreadyGranted === "boolean"
-      ? item.alreadyGranted
-      : typeof item.alreadyProcessed === "boolean"
-        ? item.alreadyProcessed
-        : typeof item.needsGrant === "boolean"
-          ? !item.needsGrant
-          : false;
-  return {
-    ...item,
-    ok: item.ok !== false && !item.error,
-    sku: item.sku ?? pd?.sku ?? item.productId ?? pd?.productId,
-    productId: item.productId ?? pd?.productId ?? item.sku ?? pd?.sku,
-    productType: item.productType ?? pd?.productType,
-    orderId: item.orderId ?? pd?.orderId,
-    consumptionState: item.consumptionState ?? pd?.consumptionState,
-    acknowledgementState: item.acknowledgementState ?? pd?.acknowledgementState,
-    isConsumed: consumed,
-    isAcknowledged: acked,
-    alreadyProcessed: alreadyGranted,
-    alreadyGranted,
-    needsGrant: typeof item.needsGrant === "boolean" ? item.needsGrant : !alreadyGranted,
-    usageLimit: item.usageLimit ?? pd?.usageLimit ?? null,
-    selectedOption: item.selectedOption ?? pd?.selectedOption ?? null,
-    purchaseDetails: pd ?? item,
-    error: typeof item.error === "string" ? item.error : undefined,
-    message: typeof item.message === "string" ? item.message : undefined,
-  };
-}
 
 type DisplayOption = {
   id: string;
@@ -336,109 +235,6 @@ function formatQuotaLabel(quota: ParsedIapQuota | null, loading?: boolean): stri
   return "-";
 }
 
-function safeStringify(value: unknown): string {
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
-}
-
-function asObj(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function extractVerifiedReceipt(
-  source: IapVerifyResponse | IapQuotaGrantResponse | null | undefined,
-  catalog: PublicIapProduct[],
-): VerifiedReceiptSummary | null {
-  if (!source) return null;
-  const root = asObj(source);
-  const pd = asObj((source as { purchaseDetails?: IapPurchaseDetails | null }).purchaseDetails) ?? root;
-  const selOpt =
-    asObj((source as { selectedOption?: PublicIapPurchaseOption | null }).selectedOption) ??
-    asObj(pd?.selectedOption);
-  const usageLimit =
-    asObj((source as { usageLimit?: Record<string, unknown> | null }).usageLimit) ??
-    asObj(pd?.usageLimit);
-  const productObj = asObj((source as { product?: PublicIapProduct | null }).product);
-
-  const sku =
-    (typeof source.sku === "string" && source.sku.trim()) ||
-    (typeof source.productId === "string" && source.productId.trim()) ||
-    (typeof pd?.sku === "string" && pd.sku.trim()) ||
-    (typeof pd?.productId === "string" && pd.productId.trim()) ||
-    undefined;
-
-  const rawType = String(pd?.productType ?? source.productType ?? "").toLowerCase();
-  const productType: "inapp" | "subscription" | undefined =
-    rawType === "subscription" || rawType === "subs"
-      ? "subscription"
-      : rawType === "inapp"
-        ? "inapp"
-        : undefined;
-
-  const catalogMatch = sku ? catalog.find((p) => p.sku === sku) : undefined;
-  const title =
-    (typeof productObj?.title === "string" && productObj.title.trim()) ||
-    (typeof pd?.productTitle === "string" && pd.productTitle.trim()) ||
-    catalogMatch?.title ||
-    sku;
-
-  const optionId =
-    (typeof pd?.purchaseOptionId === "string" && pd.purchaseOptionId.trim()) ||
-    (typeof selOpt?.purchaseOptionId === "string" && selOpt.purchaseOptionId.trim()) ||
-    (typeof pd?.basePlanId === "string" && pd.basePlanId.trim()) ||
-    (typeof pd?.offerId === "string" && pd.offerId.trim()) ||
-    undefined;
-
-  const optionLabel =
-    (typeof selOpt?.title === "string" && selOpt.title.trim()) ||
-    (typeof selOpt?.name === "string" && selOpt.name.trim()) ||
-    (typeof selOpt?.label === "string" && selOpt.label.trim()) ||
-    optionId;
-
-  const price =
-    (typeof selOpt?.formattedPrice === "string" && selOpt.formattedPrice.trim()) ||
-    (typeof productObj?.formattedPrice === "string" && productObj.formattedPrice.trim()) ||
-    undefined;
-
-  const grantCountVal =
-    typeof (source as IapQuotaGrantResponse).grantedCount === "number"
-      ? (source as IapQuotaGrantResponse).grantedCount
-      : typeof (source as IapQuotaGrantResponse).granted === "number"
-        ? (source as IapQuotaGrantResponse).granted
-        : typeof usageLimit?.grantCount === "number"
-          ? usageLimit.grantCount
-          : typeof usageLimit?.limitCount === "number"
-            ? usageLimit.limitCount
-            : null;
-
-  const usageLabel =
-    (typeof usageLimit?.label === "string" && usageLimit.label.trim()) ||
-    (typeof grantCountVal === "number" && grantCountVal > 0 ? `${grantCountVal}회 이용` : undefined);
-
-  const orderId =
-    (typeof pd?.orderId === "string" && pd.orderId.trim()) ||
-    (typeof (source as IapVerifyResponse).orderId === "string" &&
-      (source as IapVerifyResponse).orderId?.trim()) ||
-    undefined;
-
-  if (!sku && !title && !optionId && !orderId && !usageLabel) return null;
-  return {
-    sku,
-    productType,
-    title,
-    optionLabel,
-    optionId,
-    price,
-    usageLabel,
-    orderId,
-  };
-}
-
 export function MagnifierPurchaseSheet({
   open,
   onClose,
@@ -450,17 +246,17 @@ export function MagnifierPurchaseSheet({
   initialOptionId,
   onRefreshQuota,
   onGrantQuota,
+  onOpenHistory,
 }: MagnifierPurchaseSheetProps) {
   const {
     bridgeAvailable,
     billingReady,
     products: nativeProducts,
-    ownedPurchases,
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
+    lastConsumeEvent,
     queryProductDetails,
-    queryOwnedPurchases,
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
@@ -482,12 +278,9 @@ export function MagnifierPurchaseSheet({
     productType: "inapp" | "subscription" | "auto";
     rawEvent: unknown;
   } | null>(null);
-  const [ownedVerifyMap, setOwnedVerifyMap] = useState<Record<string, OwnedVerifyState>>({});
-  const [serverUnconsumed, setServerUnconsumed] = useState<IapUnconsumedPurchaseItem[]>([]);
   const processedSeqRef = useRef<number>(0);
-  const consumedTokensRef = useRef<Set<string>>(new Set());
+  const processedConsumeSeqRef = useRef<number>(0);
   const handledTokensRef = useRef<Set<string>>(new Set());
-  const verifiedTokensStartedRef = useRef<Set<string>>(new Set());
   const productsRef = useRef<PublicIapProduct[]>(products);
   productsRef.current = products;
   const selectedSkuRef = useRef<string>(selectedSku);
@@ -526,9 +319,6 @@ export function MagnifierPurchaseSheet({
 
   useEffect(() => {
     if (!open) {
-      verifiedTokensStartedRef.current.clear();
-      setOwnedVerifyMap({});
-      setServerUnconsumed([]);
       setFailedGrant(null);
       return;
     }
@@ -536,38 +326,9 @@ export function MagnifierPurchaseSheet({
     void loadProducts(initialSku);
     if (available) {
       queryProductDetails();
-      queryOwnedPurchases();
     }
     if (accessToken) {
       void onRefreshQuota();
-      void getUnconsumedIapPurchases(accessToken, {
-        refreshPlay: true,
-        includeToken: true,
-        limit: 20,
-      })
-        .then((res) => {
-          const items = extractUnconsumedItems(res);
-          setServerUnconsumed(items);
-          setOwnedVerifyMap((prev) => {
-            const next = { ...prev };
-            for (const item of items) {
-              const token = typeof item.purchaseToken === "string" ? item.purchaseToken.trim() : "";
-              if (!token) continue;
-              if (next[token]?.data) continue;
-              next[token] = {
-                loading: false,
-                data: toOwnedVerifyData({
-                  ...item,
-                  alreadyGranted: item.alreadyGranted ?? item.alreadyProcessed ?? true,
-                }),
-              };
-            }
-            return next;
-          });
-        })
-        .catch(() => {
-          // Non-fatal: Android ownedPurchases batch check remains available.
-        });
     }
   }, [
     accessToken,
@@ -575,7 +336,6 @@ export function MagnifierPurchaseSheet({
     loadProducts,
     onRefreshQuota,
     open,
-    queryOwnedPurchases,
     queryProductDetails,
     refreshBillingStatus,
   ]);
@@ -643,17 +403,9 @@ export function MagnifierPurchaseSheet({
       const { productType = "auto", purchaseToken: token, rawEvent, forceConsumeOnly } = input;
       const runConsumeOrAck = (resolvedType: "inapp" | "subscription" | "auto") => {
         if (resolvedType === "subscription") {
-          const ok = acknowledgePurchaseToken(token);
-          if (ok) {
-            consumedTokensRef.current.add(token);
-          }
-          return ok;
+          return acknowledgePurchaseToken(token);
         }
-        const ok = consumePurchaseToken(token);
-        if (ok) {
-          consumedTokensRef.current.add(token);
-        }
-        return ok;
+        return consumePurchaseToken(token);
       };
 
       if (forceConsumeOnly) {
@@ -726,16 +478,7 @@ export function MagnifierPurchaseSheet({
           resolvedProductType === "subscription"
             ? alreadyAckedOnServer || runConsumeOrAck(resolvedProductType)
             : alreadyConsumedOnServer || runConsumeOrAck(resolvedProductType);
-        if (alreadyConsumedOnServer || alreadyAckedOnServer) {
-          consumedTokensRef.current.add(token);
-        }
         handledTokensRef.current.add(token);
-        setServerUnconsumed((prev) =>
-          prev.filter((row) => {
-            const rowToken = typeof row.purchaseToken === "string" ? row.purchaseToken.trim() : "";
-            return rowToken !== token;
-          }),
-        );
         const already = Boolean(res.alreadyProcessed);
         const msg =
           typeof res.message === "string" && res.message.trim()
@@ -747,10 +490,10 @@ export function MagnifierPurchaseSheet({
           ? resolvedProductType === "subscription"
             ? alreadyAckedOnServer
               ? " (구독 승인 완료 확인됨)"
-              : " (구독 승인 호출 완료)"
+              : " (구독 승인 요청됨 — 앱 응답 대기 중)"
             : alreadyConsumedOnServer
               ? " (소비 완료 확인됨 — 재구매 가능)"
-              : " (소모 처리 완료 — 재구매 가능)"
+              : " (소모 처리 요청됨 — 앱 응답 대기 중)"
           : "";
         setFailedGrant(null);
         setGrantFeedback({
@@ -795,103 +538,19 @@ export function MagnifierPurchaseSheet({
     [acknowledgePurchaseToken, clearLastPurchaseEvent, consumePurchaseToken],
   );
 
-  // Batch-verify owned purchases via POST /api/iap/purchases/unconsumed (max 20 per request).
-  useEffect(() => {
-    if (!open || !accessToken || ownedPurchases.length === 0) return;
-    const pending = ownedPurchases.filter(
-      (item) =>
-        !consumedTokensRef.current.has(item.purchaseToken) &&
-        !verifiedTokensStartedRef.current.has(item.purchaseToken),
-    );
-    if (pending.length === 0) return;
-
-    for (const item of pending) {
-      verifiedTokensStartedRef.current.add(item.purchaseToken);
-    }
-    setOwnedVerifyMap((prev) => {
-      const next = { ...prev };
-      for (const item of pending) {
-        next[item.purchaseToken] = { loading: true };
-      }
-      return next;
-    });
-
-    const chunks: typeof pending[] = [];
-    for (let i = 0; i < pending.length; i += 20) {
-      chunks.push(pending.slice(i, i + 20));
-    }
-
-    for (const chunk of chunks) {
-      void verifyUnconsumedIapPurchases(accessToken, {
-        purchases: chunk.map((item) => ({
-          purchaseToken: item.purchaseToken,
-          ...(item.sku ? { sku: item.sku, productId: item.sku } : {}),
-          ...(item.productType ? { productType: item.productType } : {}),
-          ...(item.orderId ? { orderId: item.orderId } : {}),
-        })),
-      })
-        .then((res) => {
-          const items = extractUnconsumedItems(res);
-          const byToken = new Map<string, IapUnconsumedPurchaseItem>();
-          for (const row of items) {
-            const token = typeof row.purchaseToken === "string" ? row.purchaseToken.trim() : "";
-            if (token) byToken.set(token, row);
-          }
-          setOwnedVerifyMap((prev) => {
-            const next = { ...prev };
-            for (const orig of chunk) {
-              const matched = byToken.get(orig.purchaseToken);
-              if (!matched) {
-                next[orig.purchaseToken] = {
-                  loading: false,
-                  error: "서버 일괄 검증 결과에서 해당 결제를 찾지 못했습니다.",
-                };
-              } else if (matched.error && matched.ok === false) {
-                next[orig.purchaseToken] = {
-                  loading: false,
-                  data: toOwnedVerifyData(matched),
-                  error: matched.error,
-                };
-              } else {
-                next[orig.purchaseToken] = {
-                  loading: false,
-                  data: toOwnedVerifyData(matched),
-                };
-              }
-            }
-            return next;
-          });
-        })
-        .catch((caught) => {
-          const errMsg = caught instanceof Error ? caught.message : "결제 상태 검증 실패";
-          setOwnedVerifyMap((prev) => {
-            const next = { ...prev };
-            for (const orig of chunk) {
-              next[orig.purchaseToken] = {
-                loading: false,
-                error: errMsg,
-              };
-            }
-            return next;
-          });
-        });
-    }
-  }, [accessToken, open, ownedPurchases]);
-
   // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
-  // Refs prevent unrelated re-renders (e.g. products reload) from cancelling consumePurchase().
   useEffect(() => {
     if (!lastPurchaseEvent) return;
     if (lastPurchaseEvent.seq === processedSeqRef.current) return;
     processedSeqRef.current = lastPurchaseEvent.seq;
 
     if (lastPurchaseEvent.alreadyOwned) {
-      queryOwnedPurchases();
       setGrantFeedback({
         tone: "warn",
         title: "미소비 일회성 결제 감지",
         message:
-          "이전 결제가 소모(consume)되지 않아 재구매가 막혀 있습니다. 보유 내역을 서버에서 검증 중이니 아래 복구 버튼으로 지급·소모 처리해 주세요.",
+          "이전 결제가 아직 소모되지 않아 재구매가 막혀 있습니다. 메뉴의 결제 내역 화면에서 확인·소모 처리해 주세요.",
+        showHistoryLink: true,
         rawPayload: safeStringify(lastPurchaseEvent.raw),
       });
       return;
@@ -920,86 +579,40 @@ export function MagnifierPurchaseSheet({
       purchaseToken: token,
       rawEvent: lastPurchaseEvent.raw,
     });
-  }, [lastPurchaseEvent, processTokenGrantAndConsume, queryOwnedPurchases]);
+  }, [lastPurchaseEvent, processTokenGrantAndConsume]);
 
-  const stuckOwnedPurchases = useMemo<StuckPurchaseEntry[]>(() => {
-    const map = new Map<string, StuckPurchaseEntry>();
-    for (const item of ownedPurchases) {
-      const token = item.purchaseToken;
-      if (!token || consumedTokensRef.current.has(token)) continue;
-      const verified = ownedVerifyMap[token]?.data;
-      if (
-        isStateConsumed(verified?.isConsumed, verified?.consumptionState) ||
-        (item.productType === "subscription" &&
-          isStateAcknowledged(
-            verified?.isAcknowledged ?? item.isAcknowledged,
-            verified?.acknowledgementState,
-          ))
-      ) {
-        continue;
-      }
-      if (verified?.isAcknowledged === true) continue;
-      map.set(token, {
-        key: token,
-        purchaseToken: token,
-        sku: item.sku,
-        productType: item.productType,
-        orderId: item.orderId,
-        isAcknowledged: item.isAcknowledged,
-        source: "android",
-        raw: item.raw,
+  // Reflect actual Android consume/acknowledge result instead of hiding async errors.
+  useEffect(() => {
+    if (!lastConsumeEvent) return;
+    if (lastConsumeEvent.seq === processedConsumeSeqRef.current) return;
+    processedConsumeSeqRef.current = lastConsumeEvent.seq;
+
+    if (lastConsumeEvent.ok) {
+      setGrantFeedback({
+        tone: "ok",
+        title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인 완료" : "소모 처리 완료",
+        message:
+          lastConsumeEvent.message ||
+          (lastConsumeEvent.kind === "acknowledge"
+            ? "Google Play 구독 승인이 완료되었습니다."
+            : "Google Play 소모 처리가 완료되어 이제 같은 상품을 다시 결제할 수 있습니다."),
+        rawPayload: safeStringify(lastConsumeEvent.raw),
+      });
+    } else {
+      setGrantFeedback({
+        tone: "err",
+        title:
+          lastConsumeEvent.kind === "acknowledge"
+            ? "안드로이드 구독 승인 실패"
+            : "안드로이드 소모(consume) 실패",
+        message:
+          lastConsumeEvent.message ||
+          "Google Play 소모 처리가 실패했습니다. 결제 내역 화면에서 다시 시도해 주세요.",
+        showHistoryLink: true,
+        rawPayload: safeStringify(lastConsumeEvent.raw),
       });
     }
-    for (const sItem of serverUnconsumed) {
-      const token = typeof sItem.purchaseToken === "string" ? sItem.purchaseToken.trim() : "";
-      const key = token || (typeof sItem.orderId === "string" && sItem.orderId.trim() ? `order:${sItem.orderId.trim()}` : "");
-      if (!key) continue;
-      if (token && consumedTokensRef.current.has(token)) continue;
-      const pd = sItem.purchaseDetails ?? null;
-      const verified = token ? ownedVerifyMap[token]?.data : undefined;
-      if (
-        isStateConsumed(
-          verified?.isConsumed ?? sItem.isConsumed ?? pd?.isConsumed,
-          verified?.consumptionState ?? sItem.consumptionState ?? pd?.consumptionState,
-        )
-      ) {
-        continue;
-      }
-      const rawType = String(sItem.productType ?? pd?.productType ?? "").toLowerCase();
-      const productType: "inapp" | "subscription" | undefined =
-        rawType === "subscription" || rawType === "subs"
-          ? "subscription"
-          : rawType === "inapp"
-            ? "inapp"
-            : undefined;
-      if (
-        productType === "subscription" &&
-        isStateAcknowledged(
-          verified?.isAcknowledged ?? sItem.isAcknowledged ?? pd?.isAcknowledged,
-          verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
-        )
-      ) {
-        continue;
-      }
-      const existing = token ? map.get(token) : undefined;
-      if (existing) {
-        existing.source = "both";
-        existing.serverItem = sItem;
-      } else {
-        map.set(key, {
-          key,
-          purchaseToken: token || undefined,
-          sku: sItem.sku ?? pd?.sku ?? sItem.productId ?? pd?.productId,
-          productType,
-          orderId: sItem.orderId ?? pd?.orderId ?? undefined,
-          source: "server",
-          serverItem: sItem,
-          raw: sItem,
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [ownedPurchases, ownedVerifyMap, serverUnconsumed]);
+  }, [lastConsumeEvent]);
 
   if (!open) return null;
 
@@ -1054,12 +667,9 @@ export function MagnifierPurchaseSheet({
               type="button"
               className="glossary-icon-btn"
               onClick={() => {
-                verifiedTokensStartedRef.current.clear();
-                setOwnedVerifyMap({});
                 void loadProducts(selectedSku);
                 if (bridgeAvailable) {
                   queryProductDetails();
-                  queryOwnedPurchases();
                 }
                 if (accessToken) void onRefreshQuota();
               }}
@@ -1233,111 +843,6 @@ export function MagnifierPurchaseSheet({
             </div>
           )}
 
-          {stuckOwnedPurchases.length > 0 && (
-            <div className="magnifier-stuck-box" role="status">
-              <div className="magnifier-stuck-head">
-                <strong>미처리 · 보유 결제 {stuckOwnedPurchases.length}건 확인됨</strong>
-                <span>백엔드 Google Play 검증으로 실제 구매 옵션과 처리 상태를 확인합니다.</span>
-              </div>
-              {stuckOwnedPurchases.map((item) => {
-                const token = item.purchaseToken;
-                const verifyState = token ? ownedVerifyMap[token] : undefined;
-                const fallbackData = item.serverItem ? toOwnedVerifyData(item.serverItem) : undefined;
-                const verifiedData = verifyState?.data ?? fallbackData;
-                const receipt = extractVerifiedReceipt(verifiedData, products);
-                const verifiedType: "inapp" | "subscription" =
-                  receipt?.productType ??
-                  (item.productType === "subscription" ? "subscription" : "inapp");
-                const resolvedSku = receipt?.sku || item.sku || undefined;
-                const displayTitle = receipt?.title || resolvedSku || "결제 상품 확인 중";
-                const optionSummary = [
-                  receipt?.optionLabel,
-                  receipt?.usageLabel,
-                  receipt?.price,
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                const orderLabel = receipt?.orderId || item.orderId;
-                const alreadyGranted = Boolean(
-                  verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
-                );
-                const isSub = verifiedType === "subscription";
-
-                return (
-                  <div key={item.key} className="magnifier-stuck-item">
-                    <div className="magnifier-stuck-info">
-                      <div className="magnifier-product-head">
-                        <strong>{displayTitle}</strong>
-                        {verifyState?.loading ? (
-                          <span className="admin-billing-state-tag">서버 검증 중...</span>
-                        ) : alreadyGranted ? (
-                          <span className="admin-billing-count-tag">서버 지급 완료</span>
-                        ) : verifiedData ? (
-                          <span className="admin-billing-state-tag">
-                            {isSub ? "구독 보유" : "미소비 결제"}
-                          </span>
-                        ) : null}
-                      </div>
-                      {optionSummary && (
-                        <span className="magnifier-verified-summary">{optionSummary}</span>
-                      )}
-                      <span className="admin-billing-product-id">
-                        {resolvedSku ?? "상품 자동 판별"}
-                        {receipt?.optionId && receipt.optionId !== receipt.optionLabel
-                          ? ` (${receipt.optionId})`
-                          : ""}
-                        {orderLabel ? ` · ${orderLabel}` : ""}
-                      </span>
-                      {verifyState?.error && (
-                        <span className="magnifier-verify-err">{verifyState.error}</span>
-                      )}
-                    </div>
-                    {token && (
-                      <div className="admin-intent-actions">
-                        {!alreadyGranted ? (
-                          <button
-                            type="button"
-                            className="admin-intent-action-btn is-primary"
-                            disabled={granting || Boolean(verifyState?.loading)}
-                            onClick={() =>
-                              void processTokenGrantAndConsume({
-                                productType: receipt?.productType ?? item.productType ?? "auto",
-                                purchaseToken: token,
-                                rawEvent: verifiedData ?? item.raw,
-                              })
-                            }
-                          >
-                            {verifyState?.error || verifiedData?.ok === false
-                              ? "구매 적용 다시 시도"
-                              : isSub
-                                ? "구매 적용 + 구독 승인"
-                                : "구매 적용 + 소모 처리"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="admin-intent-action-btn is-primary"
-                            disabled={granting}
-                            onClick={() =>
-                              void processTokenGrantAndConsume({
-                                productType: verifiedType,
-                                purchaseToken: token,
-                                rawEvent: verifiedData ?? item.raw,
-                                forceConsumeOnly: true,
-                              })
-                            }
-                          >
-                            {isSub ? "구독 승인만 처리" : "소모만 처리"}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           {selectedProduct && (
             <button
               type="button"
@@ -1399,6 +904,17 @@ export function MagnifierPurchaseSheet({
                       주문번호: {activeFeedback.receipt.orderId}
                     </span>
                   )}
+                </div>
+              )}
+              {activeFeedback.showHistoryLink && onOpenHistory && (
+                <div className="admin-intent-actions">
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn is-primary"
+                    onClick={onOpenHistory}
+                  >
+                    <span>결제 내역 열기</span>
+                  </button>
                 </div>
               )}
               {failedGrant && activeFeedback.tone === "err" && (

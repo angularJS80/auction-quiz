@@ -9459,6 +9459,56 @@ html.android-wv {
   white-space: nowrap;
 }
 
+.drawer-history-link-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purchase-history-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.purchase-history-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.purchase-history-tab {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.purchase-history-tab.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+}
+
+.purchase-history-list {
+  display: grid;
+  gap: 8px;
+}
+
+.purchase-history-card {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
 .magnifier-stuck-box {
   display: grid;
   gap: 8px;
