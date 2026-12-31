@@ -306,6 +306,7 @@ export function BillingProductSyncCard({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const [deleteBusyKey, setDeleteBusyKey] = useState<string | null>(null);
+  const [expandedOrderRowKey, setExpandedOrderRowKey] = useState<string | null>(null);
 
   const fetchRules = useCallback(async () => {
     if (!accessToken || compact || !showProductsSection) return;
@@ -565,7 +566,7 @@ export function BillingProductSyncCard({
     if (!accessToken || !showOrdersSection) return;
     void loadAdminPurchases({ offset: 0, append: false, recordResult: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, showOrdersSection, unconsumedUserKey, purchaseStatusFilter, purchaseProductTypeFilter]);
+  }, [accessToken, showOrdersSection, unconsumedUserKey, purchaseStatusFilter, purchaseProductTypeFilter, purchaseRefreshPlay]);
 
   const userDirectoryMap = useMemo(() => {
     const map = new Map<string, LeaderboardUser>();
@@ -1501,23 +1502,33 @@ export function BillingProductSyncCard({
                       : null;
                 const rowKey = String(logId ?? item.orderId ?? `${tokenMask}-${idx}`);
                 const isSelected = logId !== null && selectedLogIds.includes(logId);
+                const isJsonExpanded = expandedOrderRowKey === rowKey;
+                const pd = item.purchaseDetails ?? null;
                 const finalize = getPlayFinalizeState(item);
-                const isConsumed = isStateConsumed(item.isConsumed, item.consumptionState);
+                const rawConsumptionState = item.consumptionState ?? pd?.consumptionState ?? null;
+                const rawAckState = item.acknowledgementState ?? pd?.acknowledgementState ?? null;
+                const rawAckStatus = item.acknowledgementStatus ?? null;
+                const rawPlayFinalizeStatus =
+                  finalize.status ??
+                  (typeof item.playFinalizeStatus === "string" ? item.playFinalizeStatus : null);
+                const rawPlayFinalizeError =
+                  (typeof item.playFinalizeError === "string" && item.playFinalizeError.trim()) ||
+                  finalize.reason ||
+                  finalize.error ||
+                  null;
+
+                const isConsumed = isStateConsumed(item.isConsumed ?? pd?.isConsumed, rawConsumptionState);
                 const isAcked = isStateAcknowledged(
-                  item.isAcknowledged,
-                  item.acknowledgementState,
-                  item.acknowledgementStatus,
+                  item.isAcknowledged ?? pd?.isAcknowledged,
+                  rawAckState,
+                  rawAckStatus,
                 );
                 const isUnacked = isExplicitlyUnacknowledged(
-                  item.isAcknowledged,
-                  item.acknowledgementState,
-                  item.acknowledgementStatus,
+                  item.isAcknowledged ?? pd?.isAcknowledged,
+                  rawAckState,
+                  rawAckStatus,
                 );
-                const cState = item.consumptionState ?? (isConsumed ? "CONSUMED" : "NOT_CONSUMED");
-                const aState =
-                  item.acknowledgementStatus ??
-                  item.acknowledgementState ??
-                  (isAcked ? "ACKNOWLEDGED" : isUnacked ? "UNACKNOWLEDGED" : "-");
+                const cState = rawConsumptionState ?? (isConsumed ? "CONSUMED" : "NOT_CONSUMED");
                 const userInfo = getOrderUserDisplay(item);
                 const itemRecord = asRecord(item);
                 const grantedCount = readFirstNumber([itemRecord], ["grantedCount", "granted"]);
@@ -1532,12 +1543,39 @@ export function BillingProductSyncCard({
                         ? `+${grantedCount}회`
                         : null;
                 const optionLabel = item.purchaseOptionId || item.basePlanId || null;
+                const isSub = item.productType === "subscription";
                 const productTypeLabel =
-                  item.productType === "subscription"
+                  isSub
                     ? "구독"
                     : item.productType === "inapp"
                       ? "일회성"
                       : item.productType ?? null;
+
+                const hasPlaySyncGap =
+                  rawAckState === null &&
+                  rawAckStatus === null &&
+                  rawPlayFinalizeStatus === null &&
+                  !isAcked &&
+                  (!isSub ? !isConsumed : true);
+
+                let causeTag: { label: string; tone: "warn" | "ok" | "err" };
+                if (finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError)) {
+                  causeTag = {
+                    label: `원인: 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
+                    tone: "err",
+                  };
+                } else if (hasPlaySyncGap) {
+                  causeTag = { label: "원인: Play 미동기화", tone: "warn" };
+                } else if (isUnacked || (isSub && !isAcked)) {
+                  causeTag = { label: "원인: 미확정", tone: "warn" };
+                } else if (!isSub && !isConsumed) {
+                  causeTag = { label: "원인: 미소비", tone: "warn" };
+                } else if (finalize.unprocessed) {
+                  causeTag = { label: `원인: 후처리 대기 (${rawPlayFinalizeStatus ?? "-"})`, tone: "warn" };
+                } else {
+                  causeTag = { label: "정상 완료", tone: "ok" };
+                }
+
                 const canDelete =
                   logId !== null ||
                   Boolean(item.orderId) ||
@@ -1545,197 +1583,234 @@ export function BillingProductSyncCard({
                 return (
                   <div
                     key={rowKey}
-                    className="admin-billing-product-item"
+                    className="admin-billing-product-group"
                     role="listitem"
                   >
-                    <div className="admin-billing-product-copy">
-                      <div className="admin-billing-product-title-row">
-                        {logId !== null && (
-                          <input
-                            type="checkbox"
-                            className="admin-billing-purchase-select"
-                            aria-label={`로그 #${logId} 선택`}
-                            checked={isSelected}
-                            onChange={(event) => {
-                              setConfirmBatchDelete(false);
-                              setSelectedLogIds((prev) =>
-                                event.target.checked
-                                  ? [...prev, logId]
-                                  : prev.filter((id) => id !== logId),
-                              );
-                            }}
-                          />
+                    <div className="admin-billing-product-item">
+                      <div className="admin-billing-product-copy">
+                        <div className="admin-billing-product-title-row">
+                          {logId !== null && (
+                            <input
+                              type="checkbox"
+                              className="admin-billing-purchase-select"
+                              aria-label={`로그 #${logId} 선택`}
+                              checked={isSelected}
+                              onChange={(event) => {
+                                setConfirmBatchDelete(false);
+                                setSelectedLogIds((prev) =>
+                                  event.target.checked
+                                    ? [...prev, logId]
+                                    : prev.filter((id) => id !== logId),
+                                );
+                              }}
+                            />
+                          )}
+                          <strong>{title}</strong>
+                          {title !== sku && <span className="admin-billing-state-tag">{sku}</span>}
+                          {logId !== null && (
+                            <span className="admin-billing-count-tag">#{logId}</span>
+                          )}
+                          {productTypeLabel && (
+                            <span className="admin-billing-state-tag">{productTypeLabel}</span>
+                          )}
+                          {optionLabel && (
+                            <span className="admin-billing-state-tag">{optionLabel}</span>
+                          )}
+                          {quotaSummary && (
+                            <span className="admin-billing-count-tag">{quotaSummary}</span>
+                          )}
+                          <span
+                            className={`admin-billing-state-tag${
+                              causeTag.tone === "err"
+                                ? " is-off"
+                                : causeTag.tone === "ok"
+                                  ? " is-ok"
+                                  : " is-warn"
+                            }`}
+                          >
+                            {causeTag.label}
+                          </span>
+                          <span className={`admin-billing-state-tag${isConsumed ? "" : " is-off"}`}>
+                            {String(cState)}
+                          </span>
+                        </div>
+
+                        {item.userKey && (
+                          <div className="admin-billing-order-user-row">
+                            <span className="admin-billing-product-id">
+                              주문자: {userInfo.displayName ? `${userInfo.displayName} (${item.userKey})` : item.userKey}
+                              {userInfo.provider ? ` · ${userInfo.provider}` : ""}
+                            </span>
+                            {unconsumedUserKey.trim() !== item.userKey.trim() && (
+                              <button
+                                type="button"
+                                className="admin-intent-preset-btn"
+                                onClick={() => {
+                                  setUnconsumedUserKey(item.userKey!.trim());
+                                  setOrderSearchQuery("");
+                                }}
+                              >
+                                이 유저만
+                              </button>
+                            )}
+                          </div>
                         )}
-                        <strong>{title}</strong>
-                        {title !== sku && <span className="admin-billing-state-tag">{sku}</span>}
-                        {logId !== null && (
-                          <span className="admin-billing-count-tag">#{logId}</span>
-                        )}
-                        {productTypeLabel && (
-                          <span className="admin-billing-state-tag">{productTypeLabel}</span>
-                        )}
-                        {optionLabel && (
-                          <span className="admin-billing-state-tag">{optionLabel}</span>
-                        )}
-                        {quotaSummary && (
-                          <span className="admin-billing-count-tag">{quotaSummary}</span>
-                        )}
-                        <span className={`admin-billing-state-tag${isConsumed ? " is-off" : ""}`}>
-                          {String(cState)}
+
+                        <span className="admin-billing-product-id">
+                          {item.orderId ? `order: ${item.orderId} · ` : ""}
+                          {item.quotaKey ? `quota: ${item.quotaKey} · ` : ""}
+                          token: {String(tokenMask)}
                         </span>
-                        {aState !== "-" && (
-                          <span className={`admin-billing-state-tag${isAcked ? " is-off" : ""}`}>
-                            {String(aState)}
+
+                        <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
+                          <span>
+                            <code>acknowledgementState</code>:{" "}
+                            <strong>{rawAckState !== null ? String(rawAckState) : "-"}</strong>
                           </span>
-                        )}
-                        {(finalize.failed || finalize.needsRetry) && (
-                          <span className="admin-billing-state-tag">
-                            실패 · 재시도{finalize.retryCount > 0 ? ` (${finalize.retryCount})` : ""}
+                          <span>
+                            <code>acknowledgementStatus</code>:{" "}
+                            <strong>{rawAckStatus !== null ? String(rawAckStatus) : "-"}</strong>
                           </span>
+                          <span>
+                            <code>playFinalizeStatus</code>:{" "}
+                            <strong>{rawPlayFinalizeStatus !== null ? String(rawPlayFinalizeStatus) : "-"}</strong>
+                          </span>
+                          <span>
+                            <code>playFinalizeError</code>:{" "}
+                            <strong className={rawPlayFinalizeError ? "is-err" : ""}>
+                              {rawPlayFinalizeError ?? "-"}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                      <div className="admin-billing-product-meta admin-billing-purchase-actions">
+                        <span className="admin-billing-product-id">
+                          {formatTimestamp(item.updatedAt ?? item.grantedAt ?? item.createdAt)}
+                        </span>
+                        <button
+                          type="button"
+                          className={`admin-intent-preset-btn${isJsonExpanded ? " is-active" : ""}`}
+                          onClick={() =>
+                            setExpandedOrderRowKey((cur) => (cur === rowKey ? null : rowKey))
+                          }
+                          aria-expanded={isJsonExpanded}
+                          title="이 주문 건 원본 JSON 보기"
+                        >
+                          JSON
+                        </button>
+                        {canDelete && (
+                          confirmDeleteKey === rowKey ? (
+                            <div className="admin-billing-purchase-confirm">
+                              <button
+                                type="button"
+                                className="admin-intent-action-btn is-primary"
+                                disabled={!accessToken || deleteBusyKey !== null}
+                                onClick={() => {
+                                  if (!accessToken) return;
+                                  setDeleteBusyKey(rowKey);
+                                  setConfirmDeleteKey(null);
+                                  setUnconsumedMsg(null);
+                                  const req =
+                                    logId !== null
+                                      ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
+                                      : deleteAdminIapPurchases(accessToken, {
+                                          ...(item.orderId ? { orderId: item.orderId } : {}),
+                                          ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
+                                          ...(item.userKey ? { userKey: item.userKey } : {}),
+                                          adjustQuota: deleteAdjustQuota,
+                                        });
+                                  void req
+                                    .then((res) => {
+                                      const text =
+                                        res.message ||
+                                        `결제 내역${logId !== null ? ` #${logId}` : ""}을 삭제했습니다.${
+                                          res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
+                                        }`;
+                                      setUnconsumedItems((prev) =>
+                                        prev.filter((entry, entryIdx) => {
+                                          const entryId =
+                                            typeof entry.logId === "number"
+                                              ? entry.logId
+                                              : typeof entry.id === "number"
+                                                ? entry.id
+                                                : null;
+                                          const entryKey = String(
+                                            entryId ??
+                                              entry.orderId ??
+                                              `${entry.maskedPurchaseToken ?? entry.purchaseToken ?? "-"}-${entryIdx}`,
+                                          );
+                                          return entryKey !== rowKey;
+                                        }),
+                                      );
+                                      if (logId !== null) {
+                                        setSelectedLogIds((prev) => prev.filter((id) => id !== logId));
+                                      }
+                                      setUnconsumedMsg({ tone: "ok", text });
+                                      setLastResult({
+                                        endpoint:
+                                          logId !== null
+                                            ? `DELETE /api/admin/iap/purchases/${logId}`
+                                            : "DELETE /api/admin/iap/purchases",
+                                        at: formatNowTime(),
+                                        tone: "ok",
+                                        message: text,
+                                        rawPayload: safeStringify(res),
+                                      });
+                                    })
+                                    .catch((caught) => {
+                                      const text =
+                                        caught instanceof Error ? caught.message : "결제 내역 삭제에 실패했습니다.";
+                                      setUnconsumedMsg({ tone: "err", text });
+                                      setLastResult({
+                                        endpoint:
+                                          logId !== null
+                                            ? `DELETE /api/admin/iap/purchases/${logId}`
+                                            : "DELETE /api/admin/iap/purchases",
+                                        at: formatNowTime(),
+                                        tone: "err",
+                                        message: text,
+                                      });
+                                    })
+                                    .finally(() => setDeleteBusyKey(null));
+                                }}
+                              >
+                                {deleteBusyKey === rowKey ? (
+                                  <LoaderCircle size={12} className="spin" />
+                                ) : (
+                                  <Trash2 size={12} />
+                                )}
+                                <span>삭제</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-intent-preset-btn"
+                                onClick={() => setConfirmDeleteKey(null)}
+                              >
+                                취소
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="admin-intent-preset-btn"
+                              disabled={!accessToken || deleteBusyKey !== null}
+                              onClick={() => setConfirmDeleteKey(rowKey)}
+                              aria-label={`${sku} 결제 내역 삭제`}
+                              title={
+                                deleteAdjustQuota
+                                  ? "로그 삭제 + 지급 횟수 차감"
+                                  : "테스트/오류 로그만 삭제"
+                              }
+                            >
+                              <Trash2 size={12} aria-hidden="true" />
+                            </button>
+                          )
                         )}
                       </div>
-                      {item.userKey && (
-                        <div className="admin-billing-order-user-row">
-                          <span className="admin-billing-product-id">
-                            주문자: {userInfo.displayName ? `${userInfo.displayName} (${item.userKey})` : item.userKey}
-                            {userInfo.provider ? ` · ${userInfo.provider}` : ""}
-                          </span>
-                          {unconsumedUserKey.trim() !== item.userKey.trim() && (
-                            <button
-                              type="button"
-                              className="admin-intent-preset-btn"
-                              onClick={() => {
-                                setUnconsumedUserKey(item.userKey!.trim());
-                                setOrderSearchQuery("");
-                              }}
-                            >
-                              이 유저만
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <span className="admin-billing-product-id">
-                        {item.orderId ? `order: ${item.orderId} · ` : ""}
-                        {item.quotaKey ? `quota: ${item.quotaKey} · ` : ""}
-                        token: {String(tokenMask)}
-                      </span>
-                      {finalize.error && (
-                        <span className="magnifier-verify-err">{finalize.error}</span>
-                      )}
                     </div>
-                    <div className="admin-billing-product-meta admin-billing-purchase-actions">
-                      <span className="admin-billing-product-id">
-                        {formatTimestamp(item.updatedAt ?? item.grantedAt ?? item.createdAt)}
-                      </span>
-                      {canDelete && (
-                        confirmDeleteKey === rowKey ? (
-                          <div className="admin-billing-purchase-confirm">
-                            <button
-                              type="button"
-                              className="admin-intent-action-btn is-primary"
-                              disabled={!accessToken || deleteBusyKey !== null}
-                              onClick={() => {
-                                if (!accessToken) return;
-                                setDeleteBusyKey(rowKey);
-                                setConfirmDeleteKey(null);
-                                setUnconsumedMsg(null);
-                                const req =
-                                  logId !== null
-                                    ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
-                                    : deleteAdminIapPurchases(accessToken, {
-                                        ...(item.orderId ? { orderId: item.orderId } : {}),
-                                        ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
-                                        ...(item.userKey ? { userKey: item.userKey } : {}),
-                                        adjustQuota: deleteAdjustQuota,
-                                      });
-                                void req
-                                  .then((res) => {
-                                    const text =
-                                      res.message ||
-                                      `결제 내역${logId !== null ? ` #${logId}` : ""}을 삭제했습니다.${
-                                        res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
-                                      }`;
-                                    setUnconsumedItems((prev) =>
-                                      prev.filter((entry, entryIdx) => {
-                                        const entryId =
-                                          typeof entry.logId === "number"
-                                            ? entry.logId
-                                            : typeof entry.id === "number"
-                                              ? entry.id
-                                              : null;
-                                        const entryKey = String(
-                                          entryId ??
-                                            entry.orderId ??
-                                            `${entry.maskedPurchaseToken ?? entry.purchaseToken ?? "-"}-${entryIdx}`,
-                                        );
-                                        return entryKey !== rowKey;
-                                      }),
-                                    );
-                                    if (logId !== null) {
-                                      setSelectedLogIds((prev) => prev.filter((id) => id !== logId));
-                                    }
-                                    setUnconsumedMsg({ tone: "ok", text });
-                                    setLastResult({
-                                      endpoint:
-                                        logId !== null
-                                          ? `DELETE /api/admin/iap/purchases/${logId}`
-                                          : "DELETE /api/admin/iap/purchases",
-                                      at: formatNowTime(),
-                                      tone: "ok",
-                                      message: text,
-                                      rawPayload: safeStringify(res),
-                                    });
-                                  })
-                                  .catch((caught) => {
-                                    const text =
-                                      caught instanceof Error ? caught.message : "결제 내역 삭제에 실패했습니다.";
-                                    setUnconsumedMsg({ tone: "err", text });
-                                    setLastResult({
-                                      endpoint:
-                                        logId !== null
-                                          ? `DELETE /api/admin/iap/purchases/${logId}`
-                                          : "DELETE /api/admin/iap/purchases",
-                                      at: formatNowTime(),
-                                      tone: "err",
-                                      message: text,
-                                    });
-                                  })
-                                  .finally(() => setDeleteBusyKey(null));
-                              }}
-                            >
-                              {deleteBusyKey === rowKey ? (
-                                <LoaderCircle size={12} className="spin" />
-                              ) : (
-                                <Trash2 size={12} />
-                              )}
-                              <span>삭제</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-intent-preset-btn"
-                              onClick={() => setConfirmDeleteKey(null)}
-                            >
-                              취소
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="admin-intent-preset-btn"
-                            disabled={!accessToken || deleteBusyKey !== null}
-                            onClick={() => setConfirmDeleteKey(rowKey)}
-                            aria-label={`${sku} 결제 내역 삭제`}
-                            title={
-                              deleteAdjustQuota
-                                ? "로그 삭제 + 지급 횟수 차감"
-                                : "테스트/오류 로그만 삭제"
-                            }
-                          >
-                            <Trash2 size={12} aria-hidden="true" />
-                          </button>
-                        )
-                      )}
-                    </div>
+                    {isJsonExpanded && (
+                      <pre className="admin-billing-raw-pre">{safeStringify(item)}</pre>
+                    )}
                   </div>
                 );
               })}

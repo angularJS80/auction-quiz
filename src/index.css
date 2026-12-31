@@ -8908,6 +8908,7 @@ html.android-wv {
 .admin-billing-product-title-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   min-width: 0;
 }
@@ -8935,6 +8936,18 @@ html.android-wv {
 .admin-billing-state-tag.is-off {
   border-color: rgba(239, 68, 68, 0.35);
   color: #dc2626;
+}
+
+.admin-billing-state-tag.is-warn {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
+  color: #d97706;
+}
+
+.admin-billing-state-tag.is-ok {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+  color: #059669;
 }
 
 .admin-billing-product-id {
@@ -9494,6 +9507,35 @@ html.android-wv {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.admin-billing-order-diag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 3px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.admin-billing-order-diag code {
+  color: var(--muted);
+}
+
+.admin-billing-order-diag strong {
+  font-size: 0.66rem;
+  color: var(--text-strong);
+  white-space: normal;
+  word-break: break-all;
+}
+
+.admin-billing-order-diag strong.is-err {
+  color: #dc2626;
 }
 
 .admin-billing-empty-note {
