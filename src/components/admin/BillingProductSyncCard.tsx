@@ -269,7 +269,6 @@ export function BillingProductSyncCard({
   const [ruleDescription, setRuleDescription] = useState("");
   const [ruleMessage, setRuleMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [unconsumedUserKey, setUnconsumedUserKey] = useState("");
-  const [unconsumedRefreshPlay, setUnconsumedRefreshPlay] = useState(false);
   const [unconsumedIncludeConsumed, setUnconsumedIncludeConsumed] = useState(false);
   const [unconsumedLoading, setUnconsumedLoading] = useState(false);
   const [unconsumedItems, setUnconsumedItems] = useState<IapUnconsumedPurchaseItem[]>([]);
@@ -863,14 +862,6 @@ export function BillingProductSyncCard({
             <label className="admin-billing-check">
               <input
                 type="checkbox"
-                checked={unconsumedRefreshPlay}
-                onChange={(event) => setUnconsumedRefreshPlay(event.target.checked)}
-              />
-              <span>Google Play 최신 갱신</span>
-            </label>
-            <label className="admin-billing-check">
-              <input
-                type="checkbox"
                 checked={unconsumedIncludeConsumed}
                 onChange={(event) => setUnconsumedIncludeConsumed(event.target.checked)}
               />
@@ -887,7 +878,7 @@ export function BillingProductSyncCard({
                 setAdminBatchConfirm(false);
                 void getAdminUnconsumedIapPurchases(accessToken, {
                   userKey: unconsumedUserKey.trim() || undefined,
-                  refreshPlay: unconsumedRefreshPlay,
+                  productType: "all",
                   includeConsumed: unconsumedIncludeConsumed,
                   limit: 50,
                 })
@@ -953,6 +944,7 @@ export function BillingProductSyncCard({
                 void adminBatchConsumeIapPurchases(accessToken, {
                   mode: "both",
                   dryRun: true,
+                  limit: 50,
                   ...(userKey ? { userKey } : {}),
                 })
                   .then((res) => {
@@ -1009,6 +1001,7 @@ export function BillingProductSyncCard({
                     const userKey = unconsumedUserKey.trim();
                     void adminBatchConsumeIapPurchases(accessToken, {
                       mode: "both",
+                      limit: 50,
                       ...(userKey ? { userKey } : {}),
                     })
                       .then((res) => {
@@ -1026,7 +1019,7 @@ export function BillingProductSyncCard({
                         setRawOpen(true);
                         return getAdminUnconsumedIapPurchases(accessToken, {
                           userKey: userKey || undefined,
-                          refreshPlay: true,
+                          productType: "all",
                           includeConsumed: unconsumedIncludeConsumed,
                           limit: 50,
                         }).then((refreshed) => {

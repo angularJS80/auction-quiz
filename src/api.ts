@@ -519,11 +519,13 @@ export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   userKey?: string | null;
   quotaKey?: string | null;
   alreadyGranted?: boolean;
+  grantedToCurrentUser?: boolean;
   alreadyProcessed?: boolean;
   needsGrant?: boolean;
   isConsumed?: boolean;
   isAcknowledged?: boolean;
   consumptionState?: string | number | null;
+  consumptionStatus?: string | null;
   acknowledgementState?: string | number | null;
   acknowledgementStatus?: string | null;
   product?: PublicIapProduct | null;
@@ -568,7 +570,7 @@ export type IapUnconsumedQueryOptions = {
   refreshPlay?: boolean;
   includeConsumed?: boolean;
   includeToken?: boolean;
-  productType?: "inapp" | "subscription";
+  productType?: "inapp" | "subscription" | "all";
   quotaKey?: string;
   limit?: number;
 };
@@ -583,6 +585,9 @@ export type IapUnconsumedBatchVerifyPayload = {
     orderId?: string;
     [key: string]: unknown;
   }>;
+  productType?: "inapp" | "subscription" | "auto";
+  includeConsumed?: boolean;
+  includeRule?: boolean;
 };
 
 export type IapPurchaseActionPayload = {
@@ -590,6 +595,7 @@ export type IapPurchaseActionPayload = {
   sku?: string;
   productId?: string;
   productType?: "inapp" | "subscription" | "auto";
+  developerPayload?: string;
   orderId?: string;
   [key: string]: unknown;
 };
@@ -603,6 +609,7 @@ export type IapPurchaseActionResponse = {
   isConsumed?: boolean;
   isAcknowledged?: boolean;
   consumptionState?: string | number | null;
+  consumptionStatus?: string | null;
   acknowledgementState?: string | number | null;
   acknowledgementStatus?: string | null;
   message?: string;
@@ -615,6 +622,7 @@ export type AdminBatchConsumePayload = {
   mode?: "consume" | "acknowledge" | "both";
   dryRun?: boolean;
   userKey?: string;
+  logIds?: number[];
   limit?: number;
   [key: string]: unknown;
 };

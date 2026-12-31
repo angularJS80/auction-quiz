@@ -147,6 +147,7 @@ export function PurchaseHistorySheet({
           refreshPlay: true,
           includeToken: true,
           includeConsumed,
+          productType: "all",
           limit: 50,
         });
         const items = extractUnconsumedItems(res);
@@ -228,10 +229,12 @@ export function PurchaseHistorySheet({
       void verifyUnconsumedIapPurchases(accessToken, {
         purchases: chunk.map((item) => ({
           purchaseToken: item.purchaseToken,
-          ...(item.sku ? { sku: item.sku, productId: item.sku } : {}),
+          ...(item.sku ? { sku: item.sku } : {}),
           ...(item.productType ? { productType: item.productType } : {}),
-          ...(item.orderId ? { orderId: item.orderId } : {}),
         })),
+        productType: "auto",
+        includeConsumed: tab === "all",
+        includeRule: true,
       })
         .then((res) => {
           const items = extractUnconsumedItems(res);
@@ -465,7 +468,7 @@ export function PurchaseHistorySheet({
       forceAction?: "consume" | "acknowledge";
       rawEvent: unknown;
     }) => {
-      const { rowKey, purchaseToken, sku, orderId, productType, forceAction } = input;
+      const { rowKey, purchaseToken, sku, productType, forceAction } = input;
       setRawOpen(false);
 
       if (!accessToken) {
@@ -477,18 +480,18 @@ export function PurchaseHistorySheet({
         return;
       }
 
-      const payload = {
-        purchaseToken,
-        ...(sku ? { sku, productId: sku } : {}),
-        ...(orderId ? { orderId } : {}),
-        ...(productType !== "auto" ? { productType } : {}),
-      };
-
       const runServerAction = async (kind: "consume" | "acknowledge") => {
         const res =
           kind === "acknowledge"
-            ? await acknowledgeIapPurchase(accessToken, payload)
-            : await consumeIapPurchase(accessToken, payload);
+            ? await acknowledgeIapPurchase(accessToken, {
+                purchaseToken,
+                ...(sku ? { sku } : {}),
+                productType,
+              })
+            : await consumeIapPurchase(accessToken, {
+                purchaseToken,
+                ...(sku ? { sku } : {}),
+              });
         if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
           throw new ApiError(
             (typeof res.error === "string" && res.error.trim()) ||
