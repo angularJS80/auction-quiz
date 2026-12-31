@@ -291,7 +291,7 @@ export function BillingProductSyncCard({
   const [orderSearchQuery, setOrderSearchQuery] = useState("");
   const [purchaseProductTypeFilter, setPurchaseProductTypeFilter] = useState<"all" | "inapp" | "subscription">("all");
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<AdminPurchaseStatusFilter>("all");
-  const [purchaseRefreshPlay, setPurchaseRefreshPlay] = useState(false);
+  const [purchaseRefreshPlay, setPurchaseRefreshPlay] = useState(true);
   const [deleteAdjustQuota, setDeleteAdjustQuota] = useState(false);
   const [unconsumedLoading, setUnconsumedLoading] = useState(false);
   const [ordersLoadingMore, setOrdersLoadingMore] = useState(false);
