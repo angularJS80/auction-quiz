@@ -537,6 +537,8 @@ export function consumeIapQuota(
 export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   id?: number | null;
   logId?: number | null;
+  pendingId?: number | null;
+  recordType?: "grant" | "pending_grant" | string;
   purchaseToken?: string | null;
   maskedPurchaseToken?: string | null;
   userKey?: string | null;
@@ -579,6 +581,7 @@ export type IapUnconsumedSummary = {
   failedCount?: number;
   needsRetryCount?: number;
   needsGrantCount?: number;
+  pendingGrantCount?: number;
   alreadyGrantedCount?: number;
   refreshedCount?: number;
   [key: string]: unknown;
@@ -652,8 +655,10 @@ export type IapPurchaseActionResponse = {
 export type AdminBatchConsumePayload = {
   mode?: "consume" | "acknowledge" | "both";
   dryRun?: boolean;
+  grantPending?: boolean;
   userKey?: string;
   logIds?: number[];
+  pendingIds?: number[];
   limit?: number;
   [key: string]: unknown;
 };
@@ -774,13 +779,15 @@ export type AdminPurchaseStatusFilter =
   | "unconsumed"
   | "consumed"
   | "unacknowledged"
-  | "failed";
+  | "failed"
+  | "pending_grant";
 
 export type AdminPurchasesQueryOptions = {
   userKey?: string;
   quotaKey?: string;
   productType?: "inapp" | "subscription" | "all";
   status?: AdminPurchaseStatusFilter;
+  includePendingGrant?: boolean;
   includeToken?: boolean;
   refreshPlay?: boolean;
   limit?: number;
@@ -819,6 +826,9 @@ export function getAdminIapPurchases(
   if (options.quotaKey?.trim()) params.set("quotaKey", options.quotaKey.trim());
   if (options.productType) params.set("productType", options.productType);
   if (options.status) params.set("status", options.status);
+  if (typeof options.includePendingGrant === "boolean") {
+    params.set("includePendingGrant", String(options.includePendingGrant));
+  }
   if (typeof options.includeToken === "boolean") {
     params.set("includeToken", String(options.includeToken));
   }

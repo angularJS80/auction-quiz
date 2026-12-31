@@ -292,6 +292,7 @@ export function BillingProductSyncCard({
   const [purchaseProductTypeFilter, setPurchaseProductTypeFilter] = useState<"all" | "inapp" | "subscription">("all");
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<AdminPurchaseStatusFilter>("all");
   const [purchaseRefreshPlay, setPurchaseRefreshPlay] = useState(true);
+  const [adminBatchGrantPending, setAdminBatchGrantPending] = useState(true);
   const [deleteAdjustQuota, setDeleteAdjustQuota] = useState(false);
   const [unconsumedLoading, setUnconsumedLoading] = useState(false);
   const [ordersLoadingMore, setOrdersLoadingMore] = useState(false);
@@ -473,6 +474,8 @@ export function BillingProductSyncCard({
           userKey: userKey || undefined,
           productType: purchaseProductTypeFilter,
           status: purchaseStatusFilter,
+          includePendingGrant: true,
+          includeToken: true,
           refreshPlay: purchaseRefreshPlay,
           limit: 50,
           offset,
@@ -490,6 +493,9 @@ export function BillingProductSyncCard({
         setPurchaseHasMore(Boolean(res.hasMore));
 
         const sumParts = [
+          typeof res.summary?.pendingGrantCount === "number" && res.summary.pendingGrantCount > 0
+            ? `미지급 ${res.summary.pendingGrantCount}`
+            : "",
           typeof res.summary?.unconsumedCount === "number"
             ? `미소비 ${res.summary.unconsumedCount}`
             : "",
@@ -1224,6 +1230,7 @@ export function BillingProductSyncCard({
               <option value="consumed">소비 완료 (consumed)</option>
               <option value="unacknowledged">미확정 (unacknowledged)</option>
               <option value="failed">실패 (failed)</option>
+              <option value="pending_grant">미지급 (pending_grant)</option>
             </select>
             <label className="admin-billing-check">
               <input
@@ -1232,6 +1239,14 @@ export function BillingProductSyncCard({
                 onChange={(event) => setPurchaseRefreshPlay(event.target.checked)}
               />
               <span>Google Play 최신 갱신</span>
+            </label>
+            <label className="admin-billing-check">
+              <input
+                type="checkbox"
+                checked={adminBatchGrantPending}
+                onChange={(event) => setAdminBatchGrantPending(event.target.checked)}
+              />
+              <span>미지급 건 횟수 지급 (grantPending)</span>
             </label>
             <label className="admin-billing-check">
               <input
@@ -1261,11 +1276,16 @@ export function BillingProductSyncCard({
                 setConfirmBatchDelete(false);
                 setUnconsumedMsg(null);
                 const userKey = unconsumedUserKey.trim();
+                const posLogIds = selectedLogIds.filter((id) => id > 0);
+                const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
                 void adminBatchConsumeIapPurchases(accessToken, {
                   mode: "both",
                   dryRun: true,
+                  grantPending: adminBatchGrantPending,
                   limit: 50,
                   ...(userKey ? { userKey } : {}),
+                  ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                  ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
                 })
                   .then((res) => {
                     const text =
@@ -1322,10 +1342,15 @@ export function BillingProductSyncCard({
                     setAdminBatchConfirm(false);
                     setUnconsumedMsg(null);
                     const userKey = unconsumedUserKey.trim();
+                    const posLogIds = selectedLogIds.filter((id) => id > 0);
+                    const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
                     void adminBatchConsumeIapPurchases(accessToken, {
                       mode: "both",
+                      grantPending: adminBatchGrantPending,
                       limit: 50,
                       ...(userKey ? { userKey } : {}),
+                      ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                      ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
                     })
                       .then((res) => {
                         const text =
@@ -1357,7 +1382,9 @@ export function BillingProductSyncCard({
                   }}
                 >
                   {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
-                  <span>정말 실행 (mode: both)</span>
+                  <span>
+                    정말 실행 (mode: both{adminBatchGrantPending ? " · 지급 포함" : ""})
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1391,11 +1418,23 @@ export function BillingProductSyncCard({
                   onClick={() => {
                     if (!accessToken || selectedLogIds.length === 0) return;
                     const userKey = unconsumedUserKey.trim();
+                    const posLogIds = selectedLogIds.filter((id) => id > 0);
+                    const negIds = selectedLogIds.filter((id) => id < 0);
+                    const selectedItems = unconsumedItems.filter((item) => {
+                      const id = typeof item.logId === "number" ? item.logId : typeof item.id === "number" ? item.id : null;
+                      return id !== null && selectedLogIds.includes(id);
+                    });
+                    const purchaseTokens = selectedItems
+                      .map((i) => i.purchaseToken)
+                      .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+
                     setDeleteBusyKey("batch");
                     setConfirmBatchDelete(false);
                     setUnconsumedMsg(null);
                     void deleteAdminIapPurchases(accessToken, {
-                      logIds: selectedLogIds,
+                      ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                      ...(purchaseTokens.length > 0 ? { purchaseTokens } : {}),
+                      ...(negIds.length > 0 && posLogIds.length === 0 && purchaseTokens.length === 0 ? { logId: negIds[0] } : {}),
                       ...(userKey ? { userKey } : {}),
                       adjustQuota: deleteAdjustQuota,
                     })
@@ -1452,6 +1491,11 @@ export function BillingProductSyncCard({
             <div className="admin-billing-product-title-row">
               {typeof unconsumedSummary.total === "number" && (
                 <span className="admin-billing-count-tag">전체 {unconsumedSummary.total}</span>
+              )}
+              {typeof unconsumedSummary.pendingGrantCount === "number" && unconsumedSummary.pendingGrantCount > 0 && (
+                <span className="admin-billing-state-tag is-off">
+                  미지급 {unconsumedSummary.pendingGrantCount}
+                </span>
               )}
               {typeof unconsumedSummary.unconsumedCount === "number" && (
                 <span className="admin-billing-state-tag">
@@ -1558,8 +1602,15 @@ export function BillingProductSyncCard({
                   !isAcked &&
                   (!isSub ? !isConsumed : true);
 
+                const isPendingGrant =
+                  item.recordType === "pending_grant" ||
+                  item.alreadyGranted === false ||
+                  (logId !== null && logId < 0);
+
                 let causeTag: { label: string; tone: "warn" | "ok" | "err" };
-                if (finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError)) {
+                if (isPendingGrant) {
+                  causeTag = { label: "원인: 미지급 (pending_grant)", tone: "err" };
+                } else if (finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError)) {
                   causeTag = {
                     label: `원인: 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
                     tone: "err",
@@ -1609,6 +1660,12 @@ export function BillingProductSyncCard({
                           {title !== sku && <span className="admin-billing-state-tag">{sku}</span>}
                           {logId !== null && (
                             <span className="admin-billing-count-tag">#{logId}</span>
+                          )}
+                          {isPendingGrant && (
+                            <span className="admin-billing-state-tag is-off">미지급</span>
+                          )}
+                          {item.recordType && item.recordType !== "grant" && (
+                            <span className="admin-billing-state-tag">{item.recordType}</span>
                           )}
                           {productTypeLabel && (
                             <span className="admin-billing-state-tag">{productTypeLabel}</span>
@@ -1687,6 +1744,43 @@ export function BillingProductSyncCard({
                         <span className="admin-billing-product-id">
                           {formatTimestamp(item.updatedAt ?? item.grantedAt ?? item.createdAt)}
                         </span>
+                        {isPendingGrant && (
+                          <button
+                            type="button"
+                            className="admin-intent-preset-btn is-active"
+                            disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
+                            onClick={() => {
+                              if (!accessToken) return;
+                              setDeleteBusyKey(rowKey);
+                              setUnconsumedMsg(null);
+                              const posLogId = logId !== null && logId > 0 ? logId : undefined;
+                              const negPendingId = logId !== null && logId < 0 ? Math.abs(logId) : undefined;
+                              void adminBatchConsumeIapPurchases(accessToken, {
+                                mode: "both",
+                                grantPending: true,
+                                limit: 10,
+                                ...(item.userKey ? { userKey: item.userKey } : {}),
+                                ...(posLogId ? { logIds: [posLogId] } : {}),
+                                ...(negPendingId ? { pendingIds: [negPendingId] } : {}),
+                              })
+                                .then((res) => {
+                                  const text = res.message || "미지급 건 횟수 지급 및 정리를 완료했습니다.";
+                                  setUnconsumedMsg({ tone: "ok", text });
+                                  return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                                })
+                                .catch((caught) => {
+                                  setUnconsumedMsg({
+                                    tone: "err",
+                                    text: caught instanceof Error ? caught.message : "지급 및 정리 실패",
+                                  });
+                                })
+                                .finally(() => setDeleteBusyKey(null));
+                            }}
+                            title="미지급 건 횟수 지급 후 소비/확정 처리"
+                          >
+                            지급 및 정리
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={`admin-intent-preset-btn${isJsonExpanded ? " is-active" : ""}`}
@@ -1711,9 +1805,10 @@ export function BillingProductSyncCard({
                                   setConfirmDeleteKey(null);
                                   setUnconsumedMsg(null);
                                   const req =
-                                    logId !== null
+                                    logId !== null && logId > 0
                                       ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
                                       : deleteAdminIapPurchases(accessToken, {
+                                          ...(logId !== null ? { logId } : {}),
                                           ...(item.orderId ? { orderId: item.orderId } : {}),
                                           ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
                                           ...(item.userKey ? { userKey: item.userKey } : {}),
@@ -1748,7 +1843,7 @@ export function BillingProductSyncCard({
                                       setUnconsumedMsg({ tone: "ok", text });
                                       setLastResult({
                                         endpoint:
-                                          logId !== null
+                                          logId !== null && logId > 0
                                             ? `DELETE /api/admin/iap/purchases/${logId}`
                                             : "DELETE /api/admin/iap/purchases",
                                         at: formatNowTime(),
@@ -1763,7 +1858,7 @@ export function BillingProductSyncCard({
                                       setUnconsumedMsg({ tone: "err", text });
                                       setLastResult({
                                         endpoint:
-                                          logId !== null
+                                          logId !== null && logId > 0
                                             ? `DELETE /api/admin/iap/purchases/${logId}`
                                             : "DELETE /api/admin/iap/purchases",
                                         at: formatNowTime(),
