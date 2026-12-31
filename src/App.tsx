@@ -1934,6 +1934,7 @@ export default function App() {
         difficulty={difficulty}
         favoriteCount={favoriteIds.length}
         wrongCount={wrongNotes.length}
+        wrongAddedCount={wrongAddedDelta}
         session={session}
         isAdmin={isAdmin}
         guestNickname={effectiveGuestNickname}
@@ -1960,6 +1961,10 @@ export default function App() {
           setWrongAddedDelta(0);
         }}
         onDifficultyChange={setDifficulty}
+        onOpenWrongNotes={() => {
+          setWrongAddedDelta(0);
+          setWrongOpen(true);
+        }}
         rankDifficulty={rankDifficulty}
         rankMe={rankMe}
         rankRules={rankRules}
@@ -2191,15 +2196,9 @@ export default function App() {
             questions={questions}
             selectedIndexes={selectedIndexes}
             favoriteIds={favoriteIds}
-            wrongCount={wrongNotes.length}
-            wrongAddedCount={wrongAddedDelta}
             isAdmin={isAdmin}
             emptyMessage={serverMeta.message}
             onDayChange={changeDay}
-            onOpenWrongNotes={() => {
-              setWrongAddedDelta(0);
-              setWrongOpen(true);
-            }}
             onToggleFavorite={(question) => void toggleFavorite(question.id)}
             onSelectOption={selectOption}
             onSubmit={() => void submitAnswers()}

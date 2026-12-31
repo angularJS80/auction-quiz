@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
-  FileText,
   Layers,
   LoaderCircle,
   Lock,
@@ -44,12 +43,9 @@ type QuizViewProps = {
   questions: QuizQuestion[];
   selectedIndexes: Record<string, number>;
   favoriteIds: string[];
-  wrongCount: number;
-  wrongAddedCount?: number;
   isAdmin: boolean;
   emptyMessage?: string;
   onDayChange: (day: number) => void;
-  onOpenWrongNotes: () => void;
   onToggleFavorite: (question: QuizQuestion) => void;
   onSelectOption: (question: QuizQuestion, index: number) => void;
   onSubmit: () => void;
@@ -94,12 +90,9 @@ export function QuizView({
   questions,
   selectedIndexes,
   favoriteIds,
-  wrongCount,
-  wrongAddedCount = 0,
   isAdmin,
   emptyMessage,
   onDayChange,
-  onOpenWrongNotes,
   onToggleFavorite,
   onSelectOption,
   onSubmit,
@@ -550,15 +543,6 @@ export function QuizView({
       <>
         <section className="q-card empty-card future-day-lock-card">
           <div className="q-card-meta-row">
-            <button
-              type="button"
-              className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
-              onClick={onOpenWrongNotes}
-            >
-              <FileText size={13} aria-hidden="true" />
-              <span>오답</span>
-              <span className="wrong-note-count-badge">{wrongCount}</span>
-            </button>
             {daySelectControl}
           </div>
           <span className="diag-lock-icon-wrap" aria-hidden="true">
@@ -582,15 +566,6 @@ export function QuizView({
       <>
         <section className="q-card empty-card">
           <div className="q-card-meta-row">
-            <button
-              type="button"
-              className={`wrong-note-trigger-btn${wrongCount > 0 ? " has-items" : ""}`}
-              onClick={onOpenWrongNotes}
-            >
-              <FileText size={13} aria-hidden="true" />
-              <span>오답</span>
-              <span className="wrong-note-count-badge">{wrongCount}</span>
-            </button>
             {daySelectControl}
           </div>
           <p className="empty-card-msg">
@@ -828,30 +803,6 @@ export function QuizView({
               >
                 <Pencil size={13} aria-hidden="true" />
                 <span>학습</span>
-              </button>
-              <button
-                type="button"
-                className={`wrong-note-trigger-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}${category === "wrong" ? " is-reviewing" : ""}`}
-                onClick={onOpenWrongNotes}
-                title={
-                  wrongAddedCount > 0
-                    ? `오답노트 전체 ${wrongCount}건 (방금 +${wrongAddedCount}건 추가)`
-                    : `오답노트 전체 ${wrongCount}건 보기`
-                }
-                aria-label={
-                  wrongAddedCount > 0
-                    ? `오답노트 전체 ${wrongCount}건, 방금 ${wrongAddedCount}건 추가됨`
-                    : `오답노트 전체 ${wrongCount}건 보기`
-                }
-              >
-                <FileText size={13} aria-hidden="true" />
-                <span>오답</span>
-                <span className="wrong-note-count-badge">{wrongCount}</span>
-                {wrongAddedCount > 0 && (
-                  <span className="wrong-added-badge" aria-hidden="true">
-                    +{wrongAddedCount}
-                  </span>
-                )}
               </button>
               <button
                 type="button"

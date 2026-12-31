@@ -1394,7 +1394,7 @@ html.android-wv {
   font-size: 0.9rem;
 }
 
-/* Card Meta Row: 학습 | 오답 | 관심 | 의견 (left) | 1일 (right) */
+/* Card Meta Row: 학습 | 관심 | 의견 (left) | 1일 (right) */
 .q-card-meta-row {
   display: flex;
   align-items: center;
@@ -2160,8 +2160,15 @@ html.android-wv {
   flex-shrink: 0;
 }
 
-.wrong-note-trigger-btn.has-items {
+.wrong-note-trigger-btn.has-items,
+.header-wrong-btn.has-items {
   border-color: rgba(245, 158, 11, 0.4);
+  color: var(--text-strong);
+}
+
+.header-wrong-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
   color: var(--text-strong);
 }
 

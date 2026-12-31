@@ -1,5 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
-import { Activity, Check, Lock, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
+import { Activity, Check, FileText, Lock, LogOut, Plus, Shield, Sparkles, Star } from "lucide-react";
 import type { QuizCategory } from "../types";
 import { resolveRankTierState, type PointGainEventData, type RankSnapshot } from "../utils/rankTier";
 import { AuthControls } from "./AuthControls";
@@ -14,6 +14,7 @@ type AppHeaderProps = {
   difficulty: QuizDifficulty;
   favoriteCount: number;
   wrongCount?: number;
+  wrongAddedCount?: number;
   session: Session | null;
   isAdmin: boolean;
   guestNickname?: string;
@@ -23,6 +24,7 @@ type AppHeaderProps = {
   onViewChange: (view: AppView) => void;
   onCategoryChange: (category: QuizCategory) => void;
   onDifficultyChange: (difficulty: QuizDifficulty) => void;
+  onOpenWrongNotes?: () => void;
   rankDifficulty?: {
     applied?: boolean;
     description?: string;
@@ -61,6 +63,7 @@ export function AppHeader({
   difficulty,
   favoriteCount,
   wrongCount = 0,
+  wrongAddedCount = 0,
   session,
   isAdmin,
   guestNickname,
@@ -70,6 +73,7 @@ export function AppHeader({
   onViewChange,
   onCategoryChange,
   onDifficultyChange,
+  onOpenWrongNotes,
   rankMe,
   rankRules,
   rankExpOverride,
@@ -309,17 +313,32 @@ export function AppHeader({
               )}
               <span>학습진단</span>
             </button>
-            <button
-              type="button"
-              className={`category-seg-btn${category === "wrong" ? " active" : ""}`}
-              aria-pressed={category === "wrong"}
-              onClick={() => onCategoryChange("wrong")}
-            >
-              {category === "wrong" && (
-                <Check size={12} strokeWidth={2.8} className="category-seg-check" aria-hidden="true" />
-              )}
-              <span>오답복습{wrongCount > 0 ? ` ${wrongCount}` : ""}</span>
-            </button>
+            {onOpenWrongNotes && (
+              <button
+                type="button"
+                className={`category-seg-btn header-wrong-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}${category === "wrong" ? " active" : ""}`}
+                onClick={onOpenWrongNotes}
+                title={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건 (방금 +${wrongAddedCount}건 추가)`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
+                aria-label={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건, 방금 ${wrongAddedCount}건 추가됨`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
+              >
+                <FileText size={12} strokeWidth={2.3} aria-hidden="true" />
+                <span>오답</span>
+                <span className="wrong-note-count-badge">{wrongCount}</span>
+                {wrongAddedCount > 0 && (
+                  <span className="wrong-added-badge" aria-hidden="true">
+                    +{wrongAddedCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
       )}
