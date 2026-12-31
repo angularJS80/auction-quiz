@@ -8811,10 +8811,8 @@ html.android-wv {
 }
 
 .magnifier-product-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  gap: 10px;
   width: 100%;
   padding: 13px 14px;
   border-radius: 13px;
@@ -8935,13 +8933,15 @@ html.android-wv {
 }
 
 .magnifier-option-pills {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: var(--surface-elevated);
-  padding: 3px;
-  border-radius: 9px;
+  padding: 4px;
+  border-radius: 10px;
   border: 1px solid var(--border);
+  width: 100%;
 }
 
 .magnifier-option-pill {
