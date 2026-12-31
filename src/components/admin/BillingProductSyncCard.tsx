@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  adminBatchConsumeIapPurchases,
   deleteAdminIapRule,
   getAdminIapProducts,
   getAdminIapRules,
@@ -23,9 +24,11 @@ import {
   type AdminIapRuleRecord,
   type AdminIapStatusResponse,
   type IapUnconsumedPurchaseItem,
+  type IapUnconsumedSummary,
   type PublicIapPurchaseOption,
 } from "../../api";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
+import { isExplicitlyUnacknowledged, isStateAcknowledged, isStateConsumed } from "../../utils/iapPurchase";
 
 type BillingProductSyncCardProps = {
   accessToken?: string;
@@ -270,7 +273,10 @@ export function BillingProductSyncCard({
   const [unconsumedIncludeConsumed, setUnconsumedIncludeConsumed] = useState(false);
   const [unconsumedLoading, setUnconsumedLoading] = useState(false);
   const [unconsumedItems, setUnconsumedItems] = useState<IapUnconsumedPurchaseItem[]>([]);
+  const [unconsumedSummary, setUnconsumedSummary] = useState<IapUnconsumedSummary | null>(null);
   const [unconsumedMsg, setUnconsumedMsg] = useState<{ tone: "ok" | "err" | "info"; text: string } | null>(null);
+  const [adminBatchBusy, setAdminBatchBusy] = useState<null | "dryRun" | "execute">(null);
+  const [adminBatchConfirm, setAdminBatchConfirm] = useState(false);
 
   const fetchRules = useCallback(async () => {
     if (!accessToken || compact) return;
@@ -840,7 +846,7 @@ export function BillingProductSyncCard({
         <div className="admin-billing-rules-box">
           <div className="admin-intent-test-head">
             <span className="admin-intent-test-title">
-              <span>미소비 결제 내역 조회 (admin)</span>
+              <span>미소비 · 미확정 결제 조회 및 일괄 정리 (admin)</span>
             </span>
           </div>
           <div className="admin-billing-rule-form">
@@ -849,7 +855,10 @@ export function BillingProductSyncCard({
               className="admin-intent-input"
               placeholder="userKey (비우면 전체 조회)"
               value={unconsumedUserKey}
-              onChange={(event) => setUnconsumedUserKey(event.target.value)}
+              onChange={(event) => {
+                setUnconsumedUserKey(event.target.value);
+                setAdminBatchConfirm(false);
+              }}
             />
             <label className="admin-billing-check">
               <input
@@ -870,11 +879,12 @@ export function BillingProductSyncCard({
             <button
               type="button"
               className="admin-intent-action-btn is-primary"
-              disabled={!accessToken || unconsumedLoading}
+              disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null}
               onClick={() => {
                 if (!accessToken) return;
                 setUnconsumedLoading(true);
                 setUnconsumedMsg(null);
+                setAdminBatchConfirm(false);
                 void getAdminUnconsumedIapPurchases(accessToken, {
                   userKey: unconsumedUserKey.trim() || undefined,
                   refreshPlay: unconsumedRefreshPlay,
@@ -890,15 +900,26 @@ export function BillingProductSyncCard({
                           ? res.items
                           : [];
                     setUnconsumedItems(list);
+                    setUnconsumedSummary(res.summary ?? null);
+                    const sumParts = [
+                      typeof res.summary?.unconsumedCount === "number"
+                        ? `미소비 ${res.summary.unconsumedCount}`
+                        : "",
+                      typeof res.summary?.unacknowledgedCount === "number"
+                        ? `미확정 ${res.summary.unacknowledgedCount}`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
                     setUnconsumedMsg({
                       tone: "ok",
-                      text: `총 ${list.length}건을 조회했습니다.`,
+                      text: `총 ${list.length}건을 조회했습니다.${sumParts ? ` (${sumParts})` : ""}`,
                     });
                     setLastResult({
                       endpoint: "GET /api/admin/iap/purchases/unconsumed",
                       at: formatNowTime(),
                       tone: "ok",
-                      message: `미소비 결제 내역 ${list.length}건 수신`,
+                      message: `미소비 결제 내역 ${list.length}건 수신${sumParts ? ` · ${sumParts}` : ""}`,
                       rawPayload: safeStringify(res),
                     });
                   })
@@ -919,7 +940,151 @@ export function BillingProductSyncCard({
               {unconsumedLoading ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
               <span>미소비 내역 조회</span>
             </button>
+            <button
+              type="button"
+              className="admin-intent-action-btn"
+              disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null}
+              onClick={() => {
+                if (!accessToken) return;
+                setAdminBatchBusy("dryRun");
+                setAdminBatchConfirm(false);
+                setUnconsumedMsg(null);
+                const userKey = unconsumedUserKey.trim();
+                void adminBatchConsumeIapPurchases(accessToken, {
+                  mode: "both",
+                  dryRun: true,
+                  ...(userKey ? { userKey } : {}),
+                })
+                  .then((res) => {
+                    const text =
+                      res.message || "일괄 정리 대상 미리보기(dryRun)를 완료했습니다. 원본 JSON에서 대상을 확인해 주세요.";
+                    setUnconsumedMsg({ tone: "info", text });
+                    setLastResult({
+                      endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
+                      at: formatNowTime(),
+                      tone: "info",
+                      message: text,
+                      rawPayload: safeStringify(res),
+                    });
+                    setRawOpen(true);
+                  })
+                  .catch((caught) => {
+                    const text =
+                      caught instanceof Error ? caught.message : "미리보기(dryRun) 요청에 실패했습니다.";
+                    setUnconsumedMsg({ tone: "err", text });
+                    setLastResult({
+                      endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
+                      at: formatNowTime(),
+                      tone: "err",
+                      message: text,
+                    });
+                  })
+                  .finally(() => setAdminBatchBusy(null));
+              }}
+            >
+              {adminBatchBusy === "dryRun" ? <LoaderCircle size={13} className="spin" /> : null}
+              <span>미리보기 (dryRun)</span>
+            </button>
+            {!adminBatchConfirm ? (
+              <button
+                type="button"
+                className="admin-intent-action-btn"
+                disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null}
+                onClick={() => setAdminBatchConfirm(true)}
+              >
+                {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
+                <span>일괄 정리 실행</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="admin-intent-action-btn is-primary"
+                  disabled={!accessToken || adminBatchBusy !== null}
+                  onClick={() => {
+                    if (!accessToken) return;
+                    setAdminBatchBusy("execute");
+                    setAdminBatchConfirm(false);
+                    setUnconsumedMsg(null);
+                    const userKey = unconsumedUserKey.trim();
+                    void adminBatchConsumeIapPurchases(accessToken, {
+                      mode: "both",
+                      ...(userKey ? { userKey } : {}),
+                    })
+                      .then((res) => {
+                        const text =
+                          res.message ||
+                          "미소비·미확정 결제 일괄 정리를 완료했습니다. 원본 JSON에서 결과를 확인해 주세요.";
+                        setUnconsumedMsg({ tone: "ok", text });
+                        setLastResult({
+                          endpoint: "POST /api/admin/iap/purchases/consume",
+                          at: formatNowTime(),
+                          tone: "ok",
+                          message: text,
+                          rawPayload: safeStringify(res),
+                        });
+                        setRawOpen(true);
+                        return getAdminUnconsumedIapPurchases(accessToken, {
+                          userKey: userKey || undefined,
+                          refreshPlay: true,
+                          includeConsumed: unconsumedIncludeConsumed,
+                          limit: 50,
+                        }).then((refreshed) => {
+                          const list = Array.isArray(refreshed.purchases)
+                            ? refreshed.purchases
+                            : Array.isArray(refreshed.unconsumed)
+                              ? refreshed.unconsumed
+                              : Array.isArray(refreshed.items)
+                                ? refreshed.items
+                                : [];
+                          setUnconsumedItems(list);
+                          setUnconsumedSummary(refreshed.summary ?? null);
+                        });
+                      })
+                      .catch((caught) => {
+                        const text =
+                          caught instanceof Error ? caught.message : "일괄 정리 실행에 실패했습니다.";
+                        setUnconsumedMsg({ tone: "err", text });
+                        setLastResult({
+                          endpoint: "POST /api/admin/iap/purchases/consume",
+                          at: formatNowTime(),
+                          tone: "err",
+                          message: text,
+                        });
+                      })
+                      .finally(() => setAdminBatchBusy(null));
+                  }}
+                >
+                  {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
+                  <span>정말 실행 (mode: both)</span>
+                </button>
+                <button
+                  type="button"
+                  className="admin-intent-preset-btn"
+                  onClick={() => setAdminBatchConfirm(false)}
+                >
+                  취소
+                </button>
+              </>
+            )}
           </div>
+          {unconsumedSummary && (
+            <div className="admin-billing-product-title-row">
+              {typeof unconsumedSummary.total === "number" && (
+                <span className="admin-billing-count-tag">전체 {unconsumedSummary.total}</span>
+              )}
+              {typeof unconsumedSummary.unconsumedCount === "number" && (
+                <span className="admin-billing-state-tag">
+                  미소비 {unconsumedSummary.unconsumedCount}
+                </span>
+              )}
+              {typeof unconsumedSummary.unacknowledgedCount === "number" && (
+                <span className="admin-billing-state-tag">
+                  미확정 {unconsumedSummary.unacknowledgedCount}
+                </span>
+              )}
+            </div>
+          )}
           {unconsumedMsg && (
             <p className={`admin-billing-rule-msg is-${unconsumedMsg.tone}`}>{unconsumedMsg.text}</p>
           )}
@@ -928,12 +1093,22 @@ export function BillingProductSyncCard({
               {unconsumedItems.map((item, idx) => {
                 const sku = item.sku ?? item.productId ?? "-";
                 const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
-                const isConsumed =
-                  item.isConsumed === true ||
-                  item.consumptionState === 1 ||
-                  String(item.consumptionState ?? "").toUpperCase() === "CONSUMED";
+                const isConsumed = isStateConsumed(item.isConsumed, item.consumptionState);
+                const isAcked = isStateAcknowledged(
+                  item.isAcknowledged,
+                  item.acknowledgementState,
+                  item.acknowledgementStatus,
+                );
+                const isUnacked = isExplicitlyUnacknowledged(
+                  item.isAcknowledged,
+                  item.acknowledgementState,
+                  item.acknowledgementStatus,
+                );
                 const cState = item.consumptionState ?? (isConsumed ? "CONSUMED" : "NOT_CONSUMED");
-                const aState = item.acknowledgementState ?? (item.isAcknowledged ? "ACKNOWLEDGED" : "-");
+                const aState =
+                  item.acknowledgementStatus ??
+                  item.acknowledgementState ??
+                  (isAcked ? "ACKNOWLEDGED" : isUnacked ? "UNACKNOWLEDGED" : "-");
                 return (
                   <div
                     key={`${item.orderId ?? tokenMask}-${idx}`}
@@ -947,7 +1122,9 @@ export function BillingProductSyncCard({
                           {String(cState)}
                         </span>
                         {aState !== "-" && (
-                          <span className="admin-billing-state-tag">{String(aState)}</span>
+                          <span className={`admin-billing-state-tag${isAcked ? " is-off" : ""}`}>
+                            {String(aState)}
+                          </span>
                         )}
                       </div>
                       <span className="admin-billing-product-id">

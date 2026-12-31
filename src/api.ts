@@ -525,6 +525,7 @@ export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   isAcknowledged?: boolean;
   consumptionState?: string | number | null;
   acknowledgementState?: string | number | null;
+  acknowledgementStatus?: string | null;
   product?: PublicIapProduct | null;
   purchaseDetails?: IapPurchaseDetails | null;
   selectedOption?: PublicIapPurchaseOption | null;
@@ -542,6 +543,8 @@ export type IapUnconsumedSummary = {
   total?: number;
   unconsumedCount?: number;
   consumedCount?: number;
+  unacknowledgedCount?: number;
+  acknowledgedCount?: number;
   needsGrantCount?: number;
   alreadyGrantedCount?: number;
   refreshedCount?: number;
@@ -582,6 +585,58 @@ export type IapUnconsumedBatchVerifyPayload = {
   }>;
 };
 
+export type IapPurchaseActionPayload = {
+  purchaseToken: string;
+  sku?: string;
+  productId?: string;
+  productType?: "inapp" | "subscription" | "auto";
+  orderId?: string;
+  [key: string]: unknown;
+};
+
+export type IapPurchaseActionResponse = {
+  ok?: boolean;
+  purchaseToken?: string;
+  sku?: string;
+  productId?: string;
+  orderId?: string;
+  isConsumed?: boolean;
+  isAcknowledged?: boolean;
+  consumptionState?: string | number | null;
+  acknowledgementState?: string | number | null;
+  acknowledgementStatus?: string | null;
+  message?: string;
+  error?: string;
+  code?: string;
+  [key: string]: unknown;
+};
+
+export type AdminBatchConsumePayload = {
+  mode?: "consume" | "acknowledge" | "both";
+  dryRun?: boolean;
+  userKey?: string;
+  limit?: number;
+  [key: string]: unknown;
+};
+
+export type AdminBatchConsumeResponse = {
+  ok?: boolean;
+  mode?: string;
+  dryRun?: boolean;
+  summary?: Record<string, unknown> | null;
+  items?: Array<Record<string, unknown>>;
+  results?: Array<Record<string, unknown>>;
+  targets?: Array<Record<string, unknown>>;
+  processed?: number;
+  consumed?: number;
+  acknowledged?: number;
+  skipped?: number;
+  failed?: number;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
 export function getUnconsumedIapPurchases(
   accessToken: string,
   options: IapUnconsumedQueryOptions = {},
@@ -620,6 +675,34 @@ export function verifyUnconsumedIapPurchases(
   });
 }
 
+export function consumeIapPurchase(
+  accessToken: string,
+  payload: IapPurchaseActionPayload,
+): Promise<IapPurchaseActionResponse> {
+  return apiRequest<IapPurchaseActionResponse>("/api/iap/purchases/consume", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function acknowledgeIapPurchase(
+  accessToken: string,
+  payload: IapPurchaseActionPayload,
+): Promise<IapPurchaseActionResponse> {
+  return apiRequest<IapPurchaseActionResponse>("/api/iap/purchases/acknowledge", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getAdminUnconsumedIapPurchases(
   accessToken: string,
   options: IapUnconsumedQueryOptions & { userKey?: string } = {},
@@ -644,6 +727,20 @@ export function getAdminUnconsumedIapPurchases(
     : "/api/admin/iap/purchases/unconsumed";
   return apiRequest<IapUnconsumedPurchasesResponse>(path, {
     headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function adminBatchConsumeIapPurchases(
+  accessToken: string,
+  payload: AdminBatchConsumePayload,
+): Promise<AdminBatchConsumeResponse> {
+  return apiRequest<AdminBatchConsumeResponse>("/api/admin/iap/purchases/consume", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
   });
 }
 

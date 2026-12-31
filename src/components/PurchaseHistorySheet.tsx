@@ -8,13 +8,16 @@ import {
   X,
 } from "lucide-react";
 import {
+  acknowledgeIapPurchase,
   ApiError,
+  consumeIapPurchase,
   getPublicIapProducts,
   getUnconsumedIapPurchases,
   verifyUnconsumedIapPurchases,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
   type IapUnconsumedPurchaseItem,
+  type IapUnconsumedSummary,
   type PublicIapProduct,
 } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
@@ -22,6 +25,7 @@ import { useAndroidBilling } from "../hooks/useAndroidBilling";
 import {
   extractUnconsumedItems,
   extractVerifiedReceipt,
+  isExplicitlyUnacknowledged,
   isStateAcknowledged,
   isStateConsumed,
   safeStringify,
@@ -57,6 +61,8 @@ type PurchaseRow = {
   productType?: "inapp" | "subscription";
   orderId?: string;
   isAcknowledged?: boolean;
+  isExplicitUnacked?: boolean;
+  acknowledgementStatus?: string | null;
   isConsumed?: boolean;
   timestamp?: string | null;
   source: "android" | "server" | "both";
@@ -97,6 +103,7 @@ export function PurchaseHistorySheet({
   const [tab, setTab] = useState<"pending" | "all">("pending");
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
   const [serverItems, setServerItems] = useState<IapUnconsumedPurchaseItem[]>([]);
+  const [serverSummary, setServerSummary] = useState<IapUnconsumedSummary | null>(null);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -107,6 +114,7 @@ export function PurchaseHistorySheet({
   const [confirmedVersion, setConfirmedVersion] = useState(0);
 
   const consumedTokensRef = useRef<Set<string>>(new Set());
+  const ackedTokensRef = useRef<Set<string>>(new Set());
   const verifiedStartedRef = useRef<Set<string>>(new Set());
   const processedConsumeSeqRef = useRef<number>(0);
   const batchRunningRef = useRef<boolean>(false);
@@ -143,12 +151,12 @@ export function PurchaseHistorySheet({
         });
         const items = extractUnconsumedItems(res);
         setServerItems(items);
+        setServerSummary(res.summary ?? null);
         setVerifyMap((prev) => {
           const next = { ...prev };
           for (const item of items) {
             const token = typeof item.purchaseToken === "string" ? item.purchaseToken.trim() : "";
             if (!token) continue;
-            if (next[token]?.data) continue;
             next[token] = {
               loading: false,
               data: toOwnedVerifyData({
@@ -324,11 +332,20 @@ export function PurchaseHistorySheet({
       const isConsumed =
         consumedTokensRef.current.has(token) ||
         isStateConsumed(verified?.isConsumed, verified?.consumptionState);
+      const ackStatus = verified?.acknowledgementStatus ?? null;
       const isAcked =
-        item.productType === "subscription" &&
+        ackedTokensRef.current.has(token) ||
         isStateAcknowledged(
           verified?.isAcknowledged ?? item.isAcknowledged,
           verified?.acknowledgementState,
+          ackStatus,
+        );
+      const isExplicitUnacked =
+        !ackedTokensRef.current.has(token) &&
+        isExplicitlyUnacknowledged(
+          verified?.isAcknowledged ?? item.isAcknowledged,
+          verified?.acknowledgementState,
+          ackStatus,
         );
       map.set(token, {
         key: token,
@@ -337,6 +354,8 @@ export function PurchaseHistorySheet({
         productType: item.productType,
         orderId: item.orderId,
         isAcknowledged: isAcked,
+        isExplicitUnacked,
+        acknowledgementStatus: ackStatus,
         isConsumed,
         source: "android",
         raw: item.raw,
@@ -365,11 +384,23 @@ export function PurchaseHistorySheet({
           : rawType === "inapp"
             ? "inapp"
             : undefined;
+      const ackStatus =
+        (typeof verified?.acknowledgementStatus === "string" && verified.acknowledgementStatus) ||
+        (typeof sItem.acknowledgementStatus === "string" && sItem.acknowledgementStatus) ||
+        null;
       const isAcked =
-        productType === "subscription" &&
+        (token ? ackedTokensRef.current.has(token) : false) ||
         isStateAcknowledged(
           verified?.isAcknowledged ?? sItem.isAcknowledged ?? pd?.isAcknowledged,
           verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
+          ackStatus,
+        );
+      const isExplicitUnacked =
+        !(token ? ackedTokensRef.current.has(token) : false) &&
+        isExplicitlyUnacknowledged(
+          verified?.isAcknowledged ?? sItem.isAcknowledged ?? pd?.isAcknowledged,
+          verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
+          ackStatus,
         );
       const existing = token ? map.get(token) : undefined;
       const timestamp = sItem.updatedAt ?? sItem.grantedAt ?? sItem.createdAt ?? null;
@@ -378,6 +409,8 @@ export function PurchaseHistorySheet({
         existing.serverItem = sItem;
         existing.isConsumed = existing.isConsumed || isConsumed;
         existing.isAcknowledged = existing.isAcknowledged || isAcked;
+        existing.isExplicitUnacked = existing.isAcknowledged ? false : (existing.isExplicitUnacked || isExplicitUnacked);
+        existing.acknowledgementStatus = ackStatus ?? existing.acknowledgementStatus;
         existing.timestamp = timestamp;
       } else {
         map.set(key, {
@@ -388,6 +421,8 @@ export function PurchaseHistorySheet({
           orderId: sItem.orderId ?? pd?.orderId ?? undefined,
           isConsumed,
           isAcknowledged: isAcked,
+          isExplicitUnacked,
+          acknowledgementStatus: ackStatus,
           timestamp,
           source: "server",
           serverItem: sItem,
@@ -402,10 +437,17 @@ export function PurchaseHistorySheet({
     () =>
       rows.filter((row) => {
         if (row.productType === "subscription") return !row.isAcknowledged;
-        return !row.isConsumed;
+        return !row.isConsumed || Boolean(row.isExplicitUnacked);
       }),
     [rows],
   );
+
+  const unacknowledgedCount = useMemo(() => {
+    if (typeof serverSummary?.unacknowledgedCount === "number") {
+      return serverSummary.unacknowledgedCount;
+    }
+    return rows.filter((row) => !row.isAcknowledged && Boolean(row.isExplicitUnacked)).length;
+  }, [rows, serverSummary?.unacknowledgedCount]);
 
   useEffect(() => {
     onPendingCountChange?.(pendingRows.length);
@@ -417,43 +459,92 @@ export function PurchaseHistorySheet({
     async (input: {
       rowKey: string;
       purchaseToken: string;
+      sku?: string;
+      orderId?: string;
       productType: "inapp" | "subscription" | "auto";
-      forceConsumeOnly?: boolean;
+      forceAction?: "consume" | "acknowledge";
       rawEvent: unknown;
     }) => {
-      const { rowKey, purchaseToken, productType, forceConsumeOnly, rawEvent } = input;
+      const { rowKey, purchaseToken, sku, orderId, productType, forceAction } = input;
       setRawOpen(false);
-
-      const triggerNative = (resolvedType: "inapp" | "subscription" | "auto") =>
-        resolvedType === "subscription"
-          ? acknowledgePurchaseToken(purchaseToken)
-          : consumePurchaseToken(purchaseToken);
-
-      if (forceConsumeOnly) {
-        const sent = triggerNative(productType);
-        setFeedback({
-          tone: sent ? "info" : "warn",
-          title: sent
-            ? productType === "subscription"
-              ? "구독 승인 요청됨"
-              : "소모 처리 요청됨"
-            : "처리 불가",
-          message: sent
-            ? productType === "subscription"
-              ? "안드로이드에 구독 승인(acknowledge) 처리를 요청했습니다. 앱 응답을 기다리는 중입니다."
-              : "안드로이드에 소모(consume) 처리를 요청했습니다. 앱 응답을 기다리는 중입니다."
-            : "안드로이드 결제 브리지가 연결되어 있지 않아 앱에서만 처리할 수 있습니다.",
-          rawPayload: safeStringify(rawEvent),
-        });
-        return;
-      }
 
       if (!accessToken) {
         setFeedback({
           tone: "warn",
           title: "로그인 필요",
-          message: "결제 검증 및 지급 처리를 위해 로그인이 필요합니다.",
+          message: "결제 처리 및 상태 갱신을 위해 로그인이 필요합니다.",
         });
+        return;
+      }
+
+      const payload = {
+        purchaseToken,
+        ...(sku ? { sku, productId: sku } : {}),
+        ...(orderId ? { orderId } : {}),
+        ...(productType !== "auto" ? { productType } : {}),
+      };
+
+      const runServerAction = async (kind: "consume" | "acknowledge") => {
+        const res =
+          kind === "acknowledge"
+            ? await acknowledgeIapPurchase(accessToken, payload)
+            : await consumeIapPurchase(accessToken, payload);
+        if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
+          throw new ApiError(
+            (typeof res.error === "string" && res.error.trim()) ||
+              (typeof res.message === "string" && res.message.trim()) ||
+              "서버 처리 응답이 정상이 아닙니다.",
+            200,
+            typeof res.code === "string" ? res.code : undefined,
+            res,
+          );
+        }
+        if (kind === "acknowledge") {
+          ackedTokensRef.current.add(purchaseToken);
+        } else {
+          consumedTokensRef.current.add(purchaseToken);
+          if (isStateAcknowledged(res.isAcknowledged, res.acknowledgementState, res.acknowledgementStatus)) {
+            ackedTokensRef.current.add(purchaseToken);
+          }
+        }
+        setConfirmedVersion((v) => v + 1);
+        return res;
+      };
+
+      if (forceAction) {
+        setBusyKey(rowKey);
+        setFeedback({
+          tone: "info",
+          title: forceAction === "acknowledge" ? "서버 확정(acknowledge) 중..." : "서버 소모(consume) 중...",
+          message: "서버를 통해 Google Play 상태를 직접 갱신하고 있습니다.",
+        });
+        try {
+          const res = await runServerAction(forceAction);
+          setFeedback({
+            tone: "ok",
+            title: forceAction === "acknowledge" ? "확정(acknowledge) 완료" : "소모(consume) 완료",
+            message:
+              res.message ||
+              (forceAction === "acknowledge"
+                ? "Google Play 확정 처리와 DB 반영이 완료되었습니다."
+                : "Google Play 소모 처리와 DB 반영이 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
+            rawPayload: safeStringify(res),
+          });
+          if (bridgeAvailable) queryOwnedPurchases();
+          await loadHistory(tab === "all");
+        } catch (caught) {
+          const message =
+            caught instanceof Error ? caught.message : "서버 결제 상태 처리에 실패했습니다.";
+          const errPayload = caught instanceof ApiError ? caught.payload : undefined;
+          setFeedback({
+            tone: "err",
+            title: forceAction === "acknowledge" ? "서버 확정 실패" : "서버 소모 실패",
+            message,
+            rawPayload: errPayload !== undefined ? safeStringify(errPayload) : undefined,
+          });
+        } finally {
+          setBusyKey(null);
+        }
         return;
       }
 
@@ -486,45 +577,83 @@ export function PurchaseHistorySheet({
           res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
           res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
         );
-        if (alreadyConsumed || alreadyAcked) {
-          consumedTokensRef.current.add(purchaseToken);
+        if (resolvedType === "subscription" ? alreadyAcked : alreadyConsumed) {
+          if (alreadyConsumed) consumedTokensRef.current.add(purchaseToken);
+          if (alreadyAcked) ackedTokensRef.current.add(purchaseToken);
           setConfirmedVersion((v) => v + 1);
           setFeedback({
             tone: "ok",
             title: "구매 적용 · 소비 확인 완료",
-            message: res.message || "결제 반영과 소비 상태 확인이 완료되었습니다.",
+            message: res.message || "결제 반영과 상태 확인이 완료되었습니다.",
             rawPayload: safeStringify(res),
           });
-          void loadHistory(tab === "all");
+          await loadHistory(tab === "all");
         } else {
-          const sent = triggerNative(resolvedType);
-          setFeedback({
-            tone: res.alreadyProcessed ? "warn" : "info",
-            title: res.alreadyProcessed ? "이미 지급된 결제" : "서버 지급 완료",
-            message: sent
-              ? resolvedType === "subscription"
-                ? "안드로이드 구독 승인 요청을 보냈습니다. 앱 응답을 기다리는 중입니다."
-                : "안드로이드 소모 처리 요청을 보냈습니다. 앱 응답을 기다리는 중입니다."
-              : "서버 지급은 확인되었으나 안드로이드 결제 브리지가 없어 소모 처리를 실행하지 못했습니다.",
-            rawPayload: safeStringify(res),
-          });
-          void loadHistory(tab === "all");
+          try {
+            const actionKind = resolvedType === "subscription" ? "acknowledge" : "consume";
+            const actionRes = await runServerAction(actionKind);
+            setFeedback({
+              tone: "ok",
+              title:
+                actionKind === "acknowledge"
+                  ? "구매 적용 · 확정 완료"
+                  : "구매 적용 · 소모 완료",
+              message:
+                actionRes.message ||
+                (actionKind === "acknowledge"
+                  ? "결제 반영과 Google Play 확정 처리가 완료되었습니다."
+                  : "결제 반영과 Google Play 소모 처리가 완료되었습니다."),
+              rawPayload: safeStringify({ grant: res, [actionKind]: actionRes }),
+            });
+            if (bridgeAvailable) queryOwnedPurchases();
+            await loadHistory(tab === "all");
+          } catch (consumeErr) {
+            // Fall back to native bridge if available, while surfacing the server error clearly.
+            const fallbackSent =
+              bridgeAvailable
+                ? resolvedType === "subscription"
+                  ? acknowledgePurchaseToken(purchaseToken)
+                  : consumePurchaseToken(purchaseToken)
+                : false;
+            setFeedback({
+              tone: "warn",
+              title: res.alreadyProcessed ? "이미 지급됨 · 후속 처리 필요" : "서버 지급 완료 · 후속 처리 실패",
+              message: `${
+                consumeErr instanceof Error ? consumeErr.message : "소모/확정 요청 실패"
+              }${fallbackSent ? " (안드로이드 앱 브리지로 보조 요청함)" : ""}`,
+              rawPayload: safeStringify({
+                grant: res,
+                error: consumeErr instanceof ApiError ? consumeErr.payload : String(consumeErr),
+              }),
+            });
+            await loadHistory(tab === "all");
+          }
         }
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "구매 적용 처리에 실패했습니다.";
-        const payload = caught instanceof ApiError ? caught.payload : undefined;
+        const errPayload = caught instanceof ApiError ? caught.payload : undefined;
         setFeedback({
           tone: "err",
           title: "서버 검증 실패",
           message,
-          rawPayload: payload !== undefined ? safeStringify(payload) : undefined,
+          rawPayload: errPayload !== undefined ? safeStringify(errPayload) : undefined,
         });
       } finally {
         setBusyKey(null);
       }
     },
-    [accessToken, acknowledgePurchaseToken, consumePurchaseToken, loadHistory, onGrantQuota, products, tab],
+    [
+      accessToken,
+      acknowledgePurchaseToken,
+      bridgeAvailable,
+      consumePurchaseToken,
+      loadHistory,
+      onGrantQuota,
+      products,
+      queryOwnedPurchases,
+      tab,
+    ],
   );
 
   const actionablePendingRows = useMemo(
@@ -534,11 +663,11 @@ export function PurchaseHistorySheet({
 
   const handleBatchResolve = useCallback(async () => {
     if (batchRunningRef.current || actionablePendingRows.length === 0) return;
-    if (!accessToken && !bridgeAvailable) {
+    if (!accessToken) {
       setFeedback({
         tone: "warn",
-        title: "처리 불가",
-        message: "로그인 또는 안드로이드 앱 결제 브리지가 필요합니다.",
+        title: "로그인 필요",
+        message: "일괄 소모·확정 처리를 위해 로그인이 필요합니다.",
       });
       return;
     }
@@ -546,8 +675,8 @@ export function PurchaseHistorySheet({
     batchRunningRef.current = true;
     setRawOpen(false);
     const total = actionablePendingRows.length;
-    let consumedOnServer = 0;
-    let nativeRequested = 0;
+    let consumedCount = 0;
+    let ackedCount = 0;
     let failed = 0;
     const errors: string[] = [];
 
@@ -558,46 +687,44 @@ export function PurchaseHistorySheet({
         if (!token) continue;
         setBatchProgress({ done: i, total });
 
-        const verifyData = verifyMap[token]?.data ?? (row.serverItem ? toOwnedVerifyData(row.serverItem) : undefined);
+        const verifyData =
+          verifyMap[token]?.data ?? (row.serverItem ? toOwnedVerifyData(row.serverItem) : undefined);
         const receipt = extractVerifiedReceipt(verifyData, products);
         const resolvedType: "inapp" | "subscription" =
           receipt?.productType ?? (row.productType === "subscription" ? "subscription" : "inapp");
         const alreadyGranted = Boolean(
           verifyData?.alreadyGranted ?? verifyData?.alreadyProcessed,
         );
+        const basePayload = {
+          purchaseToken: token,
+          ...(row.sku ? { sku: row.sku, productId: row.sku } : {}),
+          ...(row.orderId ? { orderId: row.orderId } : {}),
+          productType: resolvedType,
+        };
 
         try {
-          if (!alreadyGranted && accessToken) {
-            const res = await onGrantQuota({ purchaseToken: token });
-            const isConsumedNow = isStateConsumed(
-              res.isConsumed ?? res.purchaseDetails?.isConsumed,
-              res.consumptionState ?? res.purchaseDetails?.consumptionState,
-            );
-            const isAckedNow = isStateAcknowledged(
-              res.isAcknowledged ?? res.purchaseDetails?.isAcknowledged,
-              res.acknowledgementState ?? res.purchaseDetails?.acknowledgementState,
-            );
-            if (isConsumedNow || isAckedNow) {
-              consumedTokensRef.current.add(token);
-              consumedOnServer += 1;
-              setConfirmedVersion((v) => v + 1);
-              continue;
-            }
+          if (!alreadyGranted) {
+            await onGrantQuota({ purchaseToken: token });
           }
 
-          if (bridgeAvailable) {
-            const sent =
-              resolvedType === "subscription"
-                ? acknowledgePurchaseToken(token)
-                : consumePurchaseToken(token);
-            if (sent) {
-              nativeRequested += 1;
-              await new Promise((resolve) => window.setTimeout(resolve, 250));
-            } else {
-              failed += 1;
-              errors.push(`${row.orderId || row.sku || `건 ${i + 1}`}: 소모 요청 실패`);
+          if (resolvedType === "subscription") {
+            if (!row.isAcknowledged) {
+              await acknowledgeIapPurchase(accessToken, basePayload);
+              ackedTokensRef.current.add(token);
+              ackedCount += 1;
+            }
+          } else {
+            if (!row.isConsumed) {
+              await consumeIapPurchase(accessToken, basePayload);
+              consumedTokensRef.current.add(token);
+              consumedCount += 1;
+            } else if (row.isExplicitUnacked) {
+              await acknowledgeIapPurchase(accessToken, basePayload);
+              ackedTokensRef.current.add(token);
+              ackedCount += 1;
             }
           }
+          setConfirmedVersion((v) => v + 1);
         } catch (caught) {
           failed += 1;
           errors.push(
@@ -610,20 +737,16 @@ export function PurchaseHistorySheet({
 
       setBatchProgress({ done: total, total });
       const parts = [
-        consumedOnServer > 0 ? `소비 완료 확인 ${consumedOnServer}건` : "",
-        nativeRequested > 0 ? `앱 소모·승인 요청 ${nativeRequested}건` : "",
+        consumedCount > 0 ? `소모 완료 ${consumedCount}건` : "",
+        ackedCount > 0 ? `확정 완료 ${ackedCount}건` : "",
         failed > 0 ? `실패 ${failed}건` : "",
       ]
         .filter(Boolean)
         .join(" · ");
       setFeedback({
         tone: failed > 0 ? "warn" : "ok",
-        title: "일괄 처리 요청 완료",
-        message: `${parts || "처리할 항목이 없습니다."}${
-          nativeRequested > 0
-            ? " — 잠시 후 상단 새로고침으로 Google Play 반영 상태를 확인해 주세요."
-            : ""
-        }`,
+        title: "일괄 처리 완료",
+        message: parts || "처리할 항목이 없습니다.",
         rawPayload: errors.length > 0 ? errors.join("\n") : undefined,
       });
       if (bridgeAvailable) queryOwnedPurchases();
@@ -634,10 +757,8 @@ export function PurchaseHistorySheet({
     }
   }, [
     accessToken,
-    acknowledgePurchaseToken,
     actionablePendingRows,
     bridgeAvailable,
-    consumePurchaseToken,
     loadHistory,
     onGrantQuota,
     products,
@@ -671,11 +792,12 @@ export function PurchaseHistorySheet({
                 {pendingRows.length > 0 && (
                   <span className="admin-billing-state-tag">미처리 {pendingRows.length}</span>
                 )}
+                {unacknowledgedCount > 0 && (
+                  <span className="admin-billing-state-tag">미확정 {unacknowledgedCount}</span>
+                )}
               </div>
               <span className="glossary-sheet-sub">
-                {bridgeAvailable
-                  ? "미소비·미승인 결제 확인 및 구매 복구"
-                  : "서버에 기록된 결제 및 소비 상태 확인"}
+                서버에서 Google Play 소모·확정 상태 확인 및 직접 정리
               </span>
             </div>
           </div>
@@ -778,7 +900,11 @@ export function PurchaseHistorySheet({
                   receipt?.productType ??
                   (row.productType === "subscription" ? "subscription" : "inapp");
                 const isSub = resolvedType === "subscription";
-                const isDone = isSub ? Boolean(row.isAcknowledged) : Boolean(row.isConsumed);
+                const isConsumedOnlyUnacked =
+                  !isSub && Boolean(row.isConsumed) && Boolean(row.isExplicitUnacked);
+                const isDone = isSub
+                  ? Boolean(row.isAcknowledged)
+                  : Boolean(row.isConsumed) && !row.isExplicitUnacked;
                 const alreadyGranted = Boolean(
                   verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
                 );
@@ -804,6 +930,8 @@ export function PurchaseHistorySheet({
                           <span className="admin-billing-count-tag">
                             {isSub ? "구독 승인됨" : "소비 완료"}
                           </span>
+                        ) : isConsumedOnlyUnacked ? (
+                          <span className="admin-billing-state-tag">소비 완료 · 미확정</span>
                         ) : alreadyGranted ? (
                           <span className="admin-billing-count-tag">서버 지급 완료</span>
                         ) : (
@@ -818,6 +946,7 @@ export function PurchaseHistorySheet({
                       <span className="admin-billing-product-id">
                         {receipt?.sku || row.sku || "상품 자동 판별"}
                         {orderLabel ? ` · ${orderLabel}` : ""}
+                        {row.acknowledgementStatus ? ` · ${row.acknowledgementStatus}` : ""}
                       </span>
                       {timeLabel && (
                         <span className="admin-billing-product-id">{timeLabel}</span>
@@ -838,6 +967,8 @@ export function PurchaseHistorySheet({
                               void handleAction({
                                 rowKey: row.key,
                                 purchaseToken: token,
+                                sku: receipt?.sku || row.sku,
+                                orderId: orderLabel,
                                 productType: receipt?.productType ?? row.productType ?? "auto",
                                 rawEvent: verifiedData ?? row.raw,
                               })
@@ -854,7 +985,7 @@ export function PurchaseHistorySheet({
                                   : "구매 적용 + 소모 처리"}
                             </span>
                           </button>
-                        ) : (
+                        ) : isConsumedOnlyUnacked ? (
                           <button
                             type="button"
                             className="admin-intent-action-btn is-primary"
@@ -863,14 +994,63 @@ export function PurchaseHistorySheet({
                               void handleAction({
                                 rowKey: row.key,
                                 purchaseToken: token,
+                                sku: receipt?.sku || row.sku,
+                                orderId: orderLabel,
                                 productType: resolvedType,
-                                forceConsumeOnly: true,
+                                forceAction: "acknowledge",
                                 rawEvent: verifiedData ?? row.raw,
                               })
                             }
                           >
-                            {isSub ? "구독 승인만 처리" : "소모만 처리"}
+                            {busyKey === row.key ? (
+                              <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                            ) : null}
+                            <span>확정(acknowledge) 처리</span>
                           </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="admin-intent-action-btn is-primary"
+                              disabled={busyKey !== null}
+                              onClick={() =>
+                                void handleAction({
+                                  rowKey: row.key,
+                                  purchaseToken: token,
+                                  sku: receipt?.sku || row.sku,
+                                  orderId: orderLabel,
+                                  productType: resolvedType,
+                                  forceAction: isSub ? "acknowledge" : "consume",
+                                  rawEvent: verifiedData ?? row.raw,
+                                })
+                              }
+                            >
+                              {busyKey === row.key ? (
+                                <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                              ) : null}
+                              <span>{isSub ? "구독 승인만 처리" : "소모만 처리"}</span>
+                            </button>
+                            {!isSub && row.isExplicitUnacked && (
+                              <button
+                                type="button"
+                                className="admin-intent-action-btn"
+                                disabled={busyKey !== null}
+                                onClick={() =>
+                                  void handleAction({
+                                    rowKey: row.key,
+                                    purchaseToken: token,
+                                    sku: receipt?.sku || row.sku,
+                                    orderId: orderLabel,
+                                    productType: resolvedType,
+                                    forceAction: "acknowledge",
+                                    rawEvent: verifiedData ?? row.raw,
+                                  })
+                                }
+                              >
+                                확정만 처리
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     )}

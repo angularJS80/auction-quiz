@@ -21,6 +21,7 @@ export type VerifiedReceiptSummary = {
 export type OwnedVerifyData = IapVerifyResponse & {
   needsGrant?: boolean;
   alreadyGranted?: boolean;
+  acknowledgementStatus?: string | null;
 };
 
 function asObj(value: unknown): Record<string, unknown> | null {
@@ -42,11 +43,42 @@ export function isStateConsumed(
 export function isStateAcknowledged(
   isAcknowledged: unknown,
   acknowledgementState: unknown,
+  acknowledgementStatus?: unknown,
 ): boolean {
   if (isAcknowledged === true) return true;
   if (acknowledgementState === 1 || acknowledgementState === "1") return true;
   const text = String(acknowledgementState ?? "").trim().toUpperCase();
-  return text === "ACKNOWLEDGED" || text === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+  if (text === "ACKNOWLEDGED" || text === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED") return true;
+  const status = String(acknowledgementStatus ?? "").trim().toUpperCase();
+  return status === "ACKNOWLEDGED" || status === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+}
+
+export function isExplicitlyUnacknowledged(
+  isAcknowledged: unknown,
+  acknowledgementState: unknown,
+  acknowledgementStatus?: unknown,
+): boolean {
+  if (isStateAcknowledged(isAcknowledged, acknowledgementState, acknowledgementStatus)) {
+    return false;
+  }
+  if (isAcknowledged === false) return true;
+  if (acknowledgementState === 0 || acknowledgementState === "0") return true;
+  const state = String(acknowledgementState ?? "").trim().toUpperCase();
+  if (
+    state === "NOT_ACKNOWLEDGED" ||
+    state === "UNACKNOWLEDGED" ||
+    state === "PENDING" ||
+    state === "ACKNOWLEDGEMENT_STATE_PENDING"
+  ) {
+    return true;
+  }
+  const status = String(acknowledgementStatus ?? "").trim().toUpperCase();
+  return (
+    status === "NOT_ACKNOWLEDGED" ||
+    status === "UNACKNOWLEDGED" ||
+    status === "PENDING" ||
+    status === "ACKNOWLEDGEMENT_STATE_PENDING"
+  );
 }
 
 export function extractUnconsumedItems(res: {
@@ -64,6 +96,8 @@ export function extractUnconsumedItems(res: {
 
 export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyData {
   const pd = item.purchaseDetails ?? null;
+  const ackStatus =
+    typeof item.acknowledgementStatus === "string" ? item.acknowledgementStatus : null;
   const consumed = isStateConsumed(
     item.isConsumed ?? pd?.isConsumed,
     item.consumptionState ?? pd?.consumptionState,
@@ -71,6 +105,7 @@ export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyD
   const acked = isStateAcknowledged(
     item.isAcknowledged ?? pd?.isAcknowledged,
     item.acknowledgementState ?? pd?.acknowledgementState,
+    ackStatus,
   );
   const alreadyGranted =
     typeof item.alreadyGranted === "boolean"
@@ -89,8 +124,10 @@ export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyD
     orderId: item.orderId ?? pd?.orderId,
     consumptionState: item.consumptionState ?? pd?.consumptionState,
     acknowledgementState: item.acknowledgementState ?? pd?.acknowledgementState,
+    acknowledgementStatus: ackStatus,
     isConsumed: consumed,
-    isAcknowledged: acked,
+    isAcknowledged:
+      acked || (typeof item.isAcknowledged === "boolean" ? item.isAcknowledged : undefined),
     alreadyProcessed: alreadyGranted,
     alreadyGranted,
     needsGrant: typeof item.needsGrant === "boolean" ? item.needsGrant : !alreadyGranted,
