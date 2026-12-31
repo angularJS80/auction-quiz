@@ -3,6 +3,10 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   CreditCard,
   Info,
   Lightbulb,
@@ -21,6 +25,7 @@ type GlossaryLoupeProps = {
   context?: string;
   enabled?: boolean;
   accessToken?: string;
+  idleHint?: boolean;
 };
 
 type DragState = {
@@ -38,7 +43,12 @@ type DragState = {
 const DRAG_THRESHOLD_PX = 6;
 const TOUCH_LENS_OFFSET_Y = 58;
 
-export function GlossaryLoupe({ context, enabled = true, accessToken }: GlossaryLoupeProps) {
+export function GlossaryLoupe({
+  context,
+  enabled = true,
+  accessToken,
+  idleHint = false,
+}: GlossaryLoupeProps) {
   const {
     knownTerms,
     activeTerm,
@@ -468,30 +478,47 @@ export function GlossaryLoupe({ context, enabled = true, accessToken }: Glossary
               </button>
             </div>
           )}
-          <button
-            type="button"
-            className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}${isLoupeAvailable ? " is-available" : " is-exhausted"}`}
-            onPointerDown={handleFabPointerDown}
-            title={
-              isLoupeAvailable
-                ? "끌어서 용어 위에 놓거나 화면 어느 곳이든 드래그하여 조회"
-                : "돋보기 잔여 횟수 소진됨 (탭하여 충전)"
-            }
-            aria-label={
-              inspectMode
-                ? "용어 돋보기 선택 취소"
-                : isLoupeAvailable
-                  ? "용어 사전 돋보기 (이용 가능)"
-                  : "용어 사전 돋보기 (소진됨 · 충전 필요)"
-            }
-            aria-pressed={inspectMode}
-          >
-            <MagnifierStatusIcon
-              available={isLoupeAvailable}
-              size={22}
-              showCompassHints={true}
-            />
-          </button>
+          <div className={`glossary-loupe-fab-wrap${idleHint && !inspectMode && !isSheetOpen && !storeOpen ? " is-idle-hint" : ""}`}>
+            {idleHint && !inspectMode && !isSheetOpen && !storeOpen && (
+              <div className="glossary-loupe-directions" aria-hidden="true">
+                <span className="glossary-dir-arrow is-up">
+                  <ChevronUp size={13} strokeWidth={2.8} />
+                </span>
+                <span className="glossary-dir-arrow is-down">
+                  <ChevronDown size={13} strokeWidth={2.8} />
+                </span>
+                <span className="glossary-dir-arrow is-left">
+                  <ChevronLeft size={13} strokeWidth={2.8} />
+                </span>
+                <span className="glossary-dir-arrow is-right">
+                  <ChevronRight size={13} strokeWidth={2.8} />
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              className={`glossary-loupe-fab${inspectMode ? " is-active" : ""}${isLoupeAvailable ? " is-available" : " is-exhausted"}${idleHint && !inspectMode && !isSheetOpen && !storeOpen ? " is-idle-hint" : ""}`}
+              onPointerDown={handleFabPointerDown}
+              title={
+                isLoupeAvailable
+                  ? "끌어서 용어 위에 놓거나 화면 어느 곳이든 드래그하여 조회"
+                  : "돋보기 잔여 횟수 소진됨 (탭하여 충전)"
+              }
+              aria-label={
+                inspectMode
+                  ? "용어 돋보기 선택 취소"
+                  : isLoupeAvailable
+                    ? "용어 사전 돋보기 (이용 가능)"
+                    : "용어 사전 돋보기 (소진됨 · 충전 필요)"
+              }
+              aria-pressed={inspectMode}
+            >
+              <MagnifierStatusIcon
+                available={isLoupeAvailable}
+                size={22}
+              />
+            </button>
+          </div>
         </div>
       )}
 

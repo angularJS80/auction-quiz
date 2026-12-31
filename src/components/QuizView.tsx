@@ -145,6 +145,7 @@ export function QuizView({
     width: number;
   }>({ visible: false, top: 0, left: 0, width: 0 });
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
+  const [idleHintActive, setIdleHintActive] = useState(false);
 
   useEffect(() => {
     setCurrentIndex(0);
@@ -191,10 +192,24 @@ export function QuizView({
   const safeIndex = questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
   const question = questions[safeIndex];
   const isQuestionUnsolved = Boolean(question && !question.isSubmitted);
+  const hasSelectedAnswer = Boolean(
+    question && (question.isSubmitted || selectedIndexes[question.id] !== undefined),
+  );
 
   useEffect(() => {
     setPinnedExpanded(false);
   }, [question?.id, flipped, isQuestionUnsolved, dayPickerOpen]);
+
+  useEffect(() => {
+    setIdleHintActive(false);
+    if (!question || loading || flipped || dayPickerOpen || hasSelectedAnswer) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIdleHintActive(true);
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [question?.id, loading, flipped, dayPickerOpen, hasSelectedAnswer]);
 
   useEffect(() => {
     if (!isQuestionUnsolved || loading || flipped || dayPickerOpen) {
@@ -881,7 +896,7 @@ export function QuizView({
                 </span>
                 <button
                   type="button"
-                  className={`quiz-elim-btn${eliminatedCount > 0 ? " has-used" : ""}${!canEliminateMore ? " is-exhausted" : ""}`}
+                  className={`quiz-elim-btn${eliminatedCount > 0 ? " has-used" : ""}${!canEliminateMore ? " is-exhausted" : ""}${idleHintActive && canEliminateMore ? " is-idle-sparkle" : ""}`}
                   disabled={!canEliminateMore}
                   onClick={handleEliminateOption}
                   title={
@@ -896,6 +911,12 @@ export function QuizView({
                       ? `소거 (${eliminatedCount}/${maxEliminations})`
                       : `소거 완료 (${eliminatedCount}/${maxEliminations})`}
                   </span>
+                  {idleHintActive && canEliminateMore && (
+                    <span className="quiz-elim-sparkles" aria-hidden="true">
+                      <span className="sparkle-dot is-a" />
+                      <span className="sparkle-dot is-b" />
+                    </span>
+                  )}
                 </button>
               </div>
             )}
@@ -1230,6 +1251,7 @@ export function QuizView({
         context={`${question.topic ? `[${question.topic}] ` : ""}${question.q}`}
         enabled={!loading && !dayPickerOpen && Boolean(question)}
         accessToken={accessToken}
+        idleHint={idleHintActive}
       />
     </div>
   );
