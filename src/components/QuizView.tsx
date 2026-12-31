@@ -725,7 +725,15 @@ export function QuizView({
                   type="button"
                   className="reset-day-btn grade-summary-reset-btn"
                   onClick={() => setConfirmReset(true)}
-                  title={category === "practice" ? "현재 회차 다시풀기" : "현재 일차 다시풀기"}
+                  title={
+                    category === "practice"
+                      ? "현재 회차 다시풀기"
+                      : category === "favorites"
+                        ? "관심 문제 다시풀기"
+                        : category === "wrong"
+                          ? "오답 문제 다시풀기"
+                          : "현재 일차 다시풀기"
+                  }
                 >
                   <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" />
                   <span>다시풀기</span>
@@ -1125,19 +1133,38 @@ export function QuizView({
             <span>답안 제출 ({answeredTotal}/${questions.length})</span>
           </button>
         ) : category === "favorites" || category === "wrong" ? (
-          <button
-            type="button"
-            className="nav-next-btn"
-            disabled={questions.length <= 1}
-            onClick={() => {
-              setFlipped(false);
-              setCurrentIndex(0);
-              scrollToTop();
-            }}
-          >
-            {questions.length > 1 ? <RotateCcw size={15} aria-hidden="true" /> : null}
-            <span>{questions.length > 1 ? "처음으로" : "채점 완료"}</span>
-          </button>
+          onResetDay ? (
+            <button
+              type="button"
+              className="nav-next-btn"
+              onClick={() => {
+                blurActiveElement();
+                setFlipped(false);
+                setValidationMsg("");
+                setConfirmReset(false);
+                onResetDay();
+                scrollToTop();
+              }}
+              title={category === "favorites" ? "관심 문제 다시풀기" : "오답 문제 다시풀기"}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              <span>다시풀기</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="nav-next-btn"
+              disabled={questions.length <= 1}
+              onClick={() => {
+                setFlipped(false);
+                setCurrentIndex(0);
+                scrollToTop();
+              }}
+            >
+              {questions.length > 1 ? <RotateCcw size={15} aria-hidden="true" /> : null}
+              <span>{questions.length > 1 ? "처음으로" : "채점 완료"}</span>
+            </button>
+          )
         ) : category === "essential" && day >= maxAvailableDay ? (
           <button
             type="button"

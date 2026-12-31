@@ -266,6 +266,32 @@ export function AppHeader({
               )}
               <span>누구나Q</span>
             </button>
+            {onOpenWrongNotes && (
+              <button
+                type="button"
+                className={`category-seg-btn header-wrong-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}${category === "wrong" ? " active" : ""}`}
+                onClick={onOpenWrongNotes}
+                title={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건 (방금 +${wrongAddedCount}건 추가)`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
+                aria-label={
+                  wrongAddedCount > 0
+                    ? `오답노트 전체 ${wrongCount}건, 방금 ${wrongAddedCount}건 추가됨`
+                    : `오답노트 전체 ${wrongCount}건 보기`
+                }
+              >
+                <FileText size={12} strokeWidth={2.3} aria-hidden="true" />
+                <span>오답</span>
+                <span className="wrong-note-count-badge">{wrongCount}</span>
+                {wrongAddedCount > 0 && (
+                  <span className="wrong-added-badge" aria-hidden="true">
+                    +{wrongAddedCount}
+                  </span>
+                )}
+              </button>
+            )}
             {(favoriteCount > 0 || category === "favorites") && (
               <button
                 type="button"
@@ -304,41 +330,15 @@ export function AppHeader({
               className={`category-seg-btn diagnosis-trigger-btn${diagnosisLocked ? " is-locked" : ""}`}
               onClick={() => onViewChange("diagnosis")}
               title={diagnosisLocked ? "레벨 3 이상부터 이용 가능합니다" : "권리별 학습진단 보기"}
-              aria-label={diagnosisLocked ? "학습진단 (레벨 3 이상 이용 가능)" : "학습진단"}
+              aria-label={diagnosisLocked ? "진단 (레벨 3 이상 이용 가능)" : "진단"}
             >
               {diagnosisLocked ? (
                 <Lock size={12} strokeWidth={2.5} aria-hidden="true" />
               ) : (
                 <Activity size={12} strokeWidth={2.5} aria-hidden="true" />
               )}
-              <span>학습진단</span>
+              <span>진단</span>
             </button>
-            {onOpenWrongNotes && (
-              <button
-                type="button"
-                className={`category-seg-btn header-wrong-btn${wrongCount > 0 || wrongAddedCount > 0 ? " has-items" : ""}${category === "wrong" ? " active" : ""}`}
-                onClick={onOpenWrongNotes}
-                title={
-                  wrongAddedCount > 0
-                    ? `오답노트 전체 ${wrongCount}건 (방금 +${wrongAddedCount}건 추가)`
-                    : `오답노트 전체 ${wrongCount}건 보기`
-                }
-                aria-label={
-                  wrongAddedCount > 0
-                    ? `오답노트 전체 ${wrongCount}건, 방금 ${wrongAddedCount}건 추가됨`
-                    : `오답노트 전체 ${wrongCount}건 보기`
-                }
-              >
-                <FileText size={12} strokeWidth={2.3} aria-hidden="true" />
-                <span>오답</span>
-                <span className="wrong-note-count-badge">{wrongCount}</span>
-                {wrongAddedCount > 0 && (
-                  <span className="wrong-added-badge" aria-hidden="true">
-                    +{wrongAddedCount}
-                  </span>
-                )}
-              </button>
-            )}
           </div>
         </div>
       )}
