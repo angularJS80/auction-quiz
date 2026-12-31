@@ -9368,6 +9368,30 @@ html.android-wv {
   color: #dc2626;
 }
 
+.admin-billing-rule-msg.is-info {
+  color: var(--primary);
+}
+
+.admin-billing-purchase-select {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.admin-billing-purchase-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-billing-purchase-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .magnifier-product-group {
   display: grid;
   gap: 6px;

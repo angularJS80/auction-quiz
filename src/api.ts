@@ -535,6 +535,8 @@ export function consumeIapQuota(
 }
 
 export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
+  id?: number | null;
+  logId?: number | null;
   purchaseToken?: string | null;
   maskedPurchaseToken?: string | null;
   userKey?: string | null;
@@ -764,6 +766,102 @@ export function getAdminUnconsumedIapPurchases(
     : "/api/admin/iap/purchases/unconsumed";
   return apiRequest<IapUnconsumedPurchasesResponse>(path, {
     headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export type AdminPurchaseStatusFilter =
+  | "all"
+  | "unconsumed"
+  | "consumed"
+  | "unacknowledged"
+  | "failed";
+
+export type AdminPurchasesQueryOptions = {
+  userKey?: string;
+  quotaKey?: string;
+  productType?: "inapp" | "subscription" | "all";
+  status?: AdminPurchaseStatusFilter;
+  includeToken?: boolean;
+  refreshPlay?: boolean;
+  limit?: number;
+  offset?: number;
+};
+
+export type AdminDeletePurchasesPayload = {
+  logIds?: number[];
+  logId?: number;
+  purchaseTokens?: string[];
+  purchaseToken?: string;
+  orderId?: string;
+  userKey?: string;
+  adjustQuota?: boolean;
+};
+
+export type AdminDeletePurchasesResponse = {
+  ok?: boolean;
+  deletedCount?: number;
+  deletedIds?: number[];
+  deletedPurchases?: Array<Record<string, unknown>>;
+  quotaAdjusted?: boolean;
+  adjustedQuotas?: Array<Record<string, unknown>>;
+  message?: string;
+  error?: string;
+  code?: string;
+  [key: string]: unknown;
+};
+
+export function getAdminIapPurchases(
+  accessToken: string,
+  options: AdminPurchasesQueryOptions = {},
+): Promise<IapUnconsumedPurchasesResponse & { hasMore?: boolean }> {
+  const params = new URLSearchParams();
+  if (options.userKey?.trim()) params.set("userKey", options.userKey.trim());
+  if (options.quotaKey?.trim()) params.set("quotaKey", options.quotaKey.trim());
+  if (options.productType) params.set("productType", options.productType);
+  if (options.status) params.set("status", options.status);
+  if (typeof options.includeToken === "boolean") {
+    params.set("includeToken", String(options.includeToken));
+  }
+  if (typeof options.refreshPlay === "boolean") {
+    params.set("refreshPlay", String(options.refreshPlay));
+  }
+  if (typeof options.limit === "number") params.set("limit", String(options.limit));
+  if (typeof options.offset === "number") params.set("offset", String(options.offset));
+  const query = params.toString();
+  const path = query ? `/api/admin/iap/purchases?${query}` : "/api/admin/iap/purchases";
+  return apiRequest<IapUnconsumedPurchasesResponse & { hasMore?: boolean }>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function deleteAdminIapPurchaseById(
+  accessToken: string,
+  logId: number,
+  adjustQuota = false,
+): Promise<AdminDeletePurchasesResponse> {
+  const params = new URLSearchParams();
+  if (adjustQuota) params.set("adjustQuota", "true");
+  const query = params.toString();
+  const path = query
+    ? `/api/admin/iap/purchases/${logId}?${query}`
+    : `/api/admin/iap/purchases/${logId}`;
+  return apiRequest<AdminDeletePurchasesResponse>(path, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function deleteAdminIapPurchases(
+  accessToken: string,
+  payload: AdminDeletePurchasesPayload,
+): Promise<AdminDeletePurchasesResponse> {
+  return apiRequest<AdminDeletePurchasesResponse>("/api/admin/iap/purchases", {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
   });
 }
 
