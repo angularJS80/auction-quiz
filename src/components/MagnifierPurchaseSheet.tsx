@@ -663,8 +663,8 @@ export function MagnifierPurchaseSheet({
               : "결제 검증 및 이용 횟수 지급이 완료되었습니다.";
         const consumeNote = finalizedOnServer
           ? resolvedProductType === "subscription"
-            ? " (서버 구독 확정 완료)"
-            : " (서버 소비·확정 완료 — 재구매 가능)"
+            ? " (구독 승인완료)"
+            : " (지급완료)"
           : consumedOrAcked
             ? resolvedProductType === "subscription"
               ? " (구독 승인 요청됨 — 앱 응답 대기 중)"
@@ -967,8 +967,8 @@ export function MagnifierPurchaseSheet({
             at: formatTraceTime(),
             message:
               resolvedProductType === "subscription"
-                ? "이미 활성·확정된 구독 상품입니다."
-                : "서버에서 소모 완료가 확인되었습니다. 잠시 후 다시 결제할 수 있습니다.",
+                ? "이미 활성·승인완료된 구독 상품입니다."
+                : "서버에서 지급완료가 확인되었습니다.",
             calledApi: "POST /api/iap/purchases/sync",
             flags: recoveryFlags(true),
             requestPayload: safeStringify(syncPayload),
@@ -976,11 +976,11 @@ export function MagnifierPurchaseSheet({
           });
           setGrantFeedback({
             tone: "ok",
-            title: resolvedProductType === "subscription" ? "구독 보유 확인됨" : "소모 완료 확인됨",
+            title: resolvedProductType === "subscription" ? "구독 승인완료" : "지급완료",
             message:
               resolvedProductType === "subscription"
-                ? "이미 활성·확정된 구독 상품입니다."
-                : "서버에서 소모 완료가 확인되었습니다. 잠시 후 다시 결제할 수 있습니다.",
+                ? "이미 활성·승인완료된 구독 상품입니다."
+                : "서버에서 지급완료가 확인되었습니다.",
             receipt,
             showHistoryLink: true,
             rawPayload: safeStringify(syncRes),

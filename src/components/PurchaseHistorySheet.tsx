@@ -113,6 +113,7 @@ export function PurchaseHistorySheet({
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
   const [serverItems, setServerItems] = useState<IapUnconsumedPurchaseItem[]>([]);
   const [serverSummary, setServerSummary] = useState<IapUnconsumedSummary | null>(null);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -164,6 +165,7 @@ export function PurchaseHistorySheet({
         const items = extractUnconsumedItems(res);
         setServerItems(items);
         setServerSummary(res.summary ?? null);
+        setHistoryLoaded(true);
         setVerifyMap((prev) => {
           const next = { ...prev };
           for (const item of items) {
@@ -191,15 +193,13 @@ export function PurchaseHistorySheet({
   useEffect(() => {
     if (!open) {
       verifiedStartedRef.current.clear();
+      setHistoryLoaded(false);
       setVerifyMap({});
       setFeedback(null);
       setRawOpen(false);
       return;
     }
-    const { available } = refreshBillingStatus();
-    if (available) {
-      queryOwnedPurchases();
-    }
+    refreshBillingStatus();
     void getPublicIapProducts()
       .then((res) => {
         setProducts(Array.isArray(res.products) ? res.products : []);
@@ -208,17 +208,35 @@ export function PurchaseHistorySheet({
         // Non-fatal: SKU fallback labels remain visible.
       });
     void loadHistory(tab === "all");
-  }, [loadHistory, open, queryOwnedPurchases, refreshBillingStatus, tab]);
+  }, [loadHistory, open, refreshBillingStatus, tab]);
 
-  // React to direct Play Store cache queries ({ success, purchases, error, reason: 'query' }).
+  const serverTokenSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of serverItems) {
+      const token =
+        typeof item.purchaseToken === "string"
+          ? item.purchaseToken.trim()
+          : typeof item.purchaseDetails?.purchaseToken === "string"
+            ? item.purchaseDetails.purchaseToken.trim()
+            : "";
+      if (token) set.add(token);
+    }
+    return set;
+  }, [serverItems]);
+
+  // React to direct Play Store queries ({ success, purchases, error, reason: 'query' }).
+  // Backend is the primary source; store query only syncs tokens missing from the backend.
   useEffect(() => {
     if (!open || !lastOwnedPurchasesEvent) return;
     if (lastOwnedPurchasesEvent.seq === processedOwnedSeqRef.current) return;
     processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
 
     if (lastOwnedPurchasesEvent.reason === "query") {
+      const missingCount = lastOwnedPurchasesEvent.purchases.filter(
+        (item) => item.purchaseToken && !serverTokenSet.has(item.purchaseToken),
+      ).length;
       for (const item of lastOwnedPurchasesEvent.purchases) {
-        if (item.purchaseToken) {
+        if (item.purchaseToken && !serverTokenSet.has(item.purchaseToken)) {
           verifiedStartedRef.current.delete(item.purchaseToken);
         }
       }
@@ -230,28 +248,31 @@ export function PurchaseHistorySheet({
             ? count > 0
               ? "warn"
               : "err"
-            : count > 0
+            : missingCount > 0
               ? "ok"
               : "info",
           title: lastOwnedPurchasesEvent.success
             ? "스토어 조회 완료"
             : "스토어 조회 알림",
           message: lastOwnedPurchasesEvent.error
-            ? `스토어 보유 내역 ${count}건을 조회했습니다 (${lastOwnedPurchasesEvent.error}).`
-            : count > 0
-              ? `스토어 보유 내역(INAPP·SUBS) ${count}건을 조회했습니다.`
-              : "현재 플레이스토어에 보유 중인 구매 내역이 없습니다.",
+            ? `스토어 보유 내역 ${count}건을 확인했습니다 (${lastOwnedPurchasesEvent.error}).`
+            : count === 0
+              ? "현재 플레이스토어에 보유 중인 구매 내역이 없습니다."
+              : missingCount > 0
+                ? `스토어 내역 ${count}건 중 백엔드에 없는 ${missingCount}건을 동기화합니다.`
+                : `스토어 내역 ${count}건을 확인했습니다. 백엔드에 없는 신규 내역은 없습니다.`,
           rawPayload: safeStringify(lastOwnedPurchasesEvent.raw),
         });
       }
     }
-  }, [lastOwnedPurchasesEvent, open]);
+  }, [lastOwnedPurchasesEvent, open, serverTokenSet]);
 
-  // Batch-verify Android ownedPurchases via POST /api/iap/purchases/unconsumed (max 20 per call).
+  // Sync only Android store purchases that are missing from backend serverItems (max 20 per call).
   useEffect(() => {
-    if (!open || !accessToken || ownedPurchases.length === 0) return;
+    if (!open || !accessToken || !historyLoaded || ownedPurchases.length === 0) return;
     const pending = ownedPurchases.filter(
       (item) =>
+        !serverTokenSet.has(item.purchaseToken) &&
         !consumedTokensRef.current.has(item.purchaseToken) &&
         !verifiedStartedRef.current.has(item.purchaseToken),
     );
@@ -327,7 +348,7 @@ export function PurchaseHistorySheet({
           });
         });
     }
-  }, [accessToken, lastOwnedPurchasesEvent?.seq, open, ownedPurchases, tab]);
+  }, [accessToken, historyLoaded, lastOwnedPurchasesEvent?.seq, open, ownedPurchases, serverTokenSet, tab]);
 
   useEffect(() => {
     if (!lastConsumeEvent) return;
@@ -344,12 +365,12 @@ export function PurchaseHistorySheet({
       if (!batchRunningRef.current) {
         setFeedback({
           tone: "ok",
-          title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인 완료" : "소모 처리 완료",
+          title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인완료" : "지급완료",
           message:
             lastConsumeEvent.message ||
             (lastConsumeEvent.kind === "acknowledge"
               ? "Google Play 구독 승인이 완료되었습니다."
-              : "Google Play 소모 처리가 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
+              : "상품 지급이 완료되었습니다."),
           rawPayload: safeStringify(lastConsumeEvent.raw),
         });
         queryOwnedPurchases();
@@ -609,7 +630,7 @@ export function PurchaseHistorySheet({
               res.message ||
               (forceAction === "acknowledge"
                 ? "Google Play 영수증 승인과 DB 반영이 완료되었습니다."
-                : "지급 및 소모(consume) 처리가 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
+                : "상품 지급이 완료되었습니다."),
             rawPayload: safeStringify(res),
           });
           if (bridgeAvailable) queryOwnedPurchases();
@@ -955,7 +976,7 @@ export function PurchaseHistorySheet({
                 )}
               </div>
               <span className="glossary-sheet-sub">
-                승인완료(영수증 확인) · 지급완료(상품 지급 및 재구매 가능)
+                승인완료 · 지급완료
               </span>
             </div>
           </div>
@@ -979,8 +1000,8 @@ export function PurchaseHistorySheet({
                     });
                   }
                 }}
-                aria-label="플레이스토어 보유 내역 조회"
-                title="준비 상태와 무관하게 스토어 보유 내역(INAPP·SUBS) 조회"
+                aria-label="백엔드에 없는 스토어 내역 동기화"
+                title="백엔드에 없는 스토어 보유 내역을 확인해 동기화"
               >
                 {queryingOwned ? (
                   <LoaderCircle size={12} className="spin" aria-hidden="true" />
@@ -996,7 +1017,6 @@ export function PurchaseHistorySheet({
               disabled={loading}
               onClick={() => {
                 verifiedStartedRef.current.clear();
-                if (bridgeAvailable) queryOwnedPurchases();
                 void loadHistory(tab === "all");
               }}
               aria-label="결제 내역 새로고침"
