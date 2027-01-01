@@ -656,9 +656,13 @@ export type AdminBatchConsumePayload = {
   mode?: "consume" | "acknowledge" | "both";
   dryRun?: boolean;
   grantPending?: boolean;
+  consumeOnly?: boolean;
+  consumeCanceled?: boolean;
   userKey?: string;
   logIds?: number[];
   pendingIds?: number[];
+  purchaseIds?: number[];
+  purchaseTokens?: string[];
   limit?: number;
   [key: string]: unknown;
 };
@@ -876,11 +880,17 @@ export type AdminPurchasesQueryOptions = {
 export type AdminDeletePurchasesPayload = {
   logIds?: number[];
   logId?: number;
+  pendingIds?: number[];
+  purchaseIds?: number[];
+  purchaseId?: number;
   purchaseTokens?: string[];
   purchaseToken?: string;
   orderId?: string;
   userKey?: string;
   adjustQuota?: boolean;
+  consumeOnPlay?: boolean;
+  consumeCanceled?: boolean;
+  [key: string]: unknown;
 };
 
 export type AdminDeletePurchasesResponse = {
@@ -888,6 +898,9 @@ export type AdminDeletePurchasesResponse = {
   deletedCount?: number;
   deletedIds?: number[];
   deletedPurchases?: Array<Record<string, unknown>>;
+  playConsumeResults?: Array<Record<string, unknown>>;
+  stillUnconsumedCount?: number;
+  unconsumedWarning?: string;
   quotaAdjusted?: boolean;
   adjustedQuotas?: Array<Record<string, unknown>>;
   message?: string;
@@ -927,9 +940,13 @@ export function deleteAdminIapPurchaseById(
   accessToken: string,
   logId: number,
   adjustQuota = false,
+  consumeOnPlay = false,
+  consumeCanceled = true,
 ): Promise<AdminDeletePurchasesResponse> {
   const params = new URLSearchParams();
   if (adjustQuota) params.set("adjustQuota", "true");
+  if (consumeOnPlay) params.set("consumeOnPlay", "true");
+  if (!consumeCanceled) params.set("consumeCanceled", "false");
   const query = params.toString();
   const path = query
     ? `/api/admin/iap/purchases/${logId}?${query}`
@@ -959,6 +976,62 @@ export function adminBatchConsumeIapPurchases(
   payload: AdminBatchConsumePayload,
 ): Promise<AdminBatchConsumeResponse> {
   return apiRequest<AdminBatchConsumeResponse>("/api/admin/iap/purchases/consume", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export type AdminPurchasesCleanupPayload = {
+  logIds?: number[];
+  pendingIds?: number[];
+  purchaseIds?: number[];
+  purchaseTokens?: string[];
+  orderId?: string;
+  userKey?: string;
+  statusFilter?: "all" | "unconsumed" | "pending_grant" | "canceled";
+  consumeOnly?: boolean;
+  consumeCanceled?: boolean;
+  deleteOnPlaySuccess?: boolean;
+  dbActionOnCanceledFail?: "delete" | "mark_canceled";
+  adjustQuota?: boolean;
+  limit?: number;
+  dryRun?: boolean;
+  [key: string]: unknown;
+};
+
+export type AdminPurchasesCleanupResponse = {
+  ok?: boolean;
+  message?: string;
+  error?: string;
+  code?: string;
+  summary?: {
+    total?: number;
+    attempted?: number;
+    consumedCount?: number;
+    deletedCount?: number;
+    markedCanceledCount?: number;
+    skippedCount?: number;
+    failedCount?: number;
+    quotaAdjustedCount?: number;
+    [key: string]: unknown;
+  };
+  results?: Array<Record<string, unknown>>;
+  playErrors?: Array<Record<string, unknown>>;
+  deletedCount?: number;
+  deletedIds?: number[];
+  quotaAdjusted?: boolean;
+  [key: string]: unknown;
+};
+
+export function adminCleanupIapPurchases(
+  accessToken: string,
+  payload: AdminPurchasesCleanupPayload,
+): Promise<AdminPurchasesCleanupResponse> {
+  return apiRequest<AdminPurchasesCleanupResponse>("/api/admin/iap/purchases/cleanup", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

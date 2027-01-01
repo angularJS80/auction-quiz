@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   adminBatchConsumeIapPurchases,
+  adminCleanupIapPurchases,
   apiRequest,
   deleteAdminIapPurchaseById,
   deleteAdminIapPurchases,
@@ -29,10 +30,13 @@ import {
   reloadAdminIapCache,
   syncAdminIapProducts,
   upsertAdminIapRule,
+  type AdminBatchConsumePayload,
   type AdminIapProductRecord,
   type AdminIapRuleRecord,
   type AdminIapStatusResponse,
   type AdminPurchaseStatusFilter,
+  type AdminPurchasesCleanupPayload,
+  type AdminPurchasesCleanupResponse,
   type IapUnconsumedPurchaseItem,
   type IapUnconsumedSummary,
   type PublicIapPurchaseOption,
@@ -310,7 +314,12 @@ export function BillingProductSyncCard({
   const [userDirectory, setUserDirectory] = useState<LeaderboardUser[]>([]);
   const [adminBatchBusy, setAdminBatchBusy] = useState<null | "dryRun" | "execute">(null);
   const [adminBatchConfirm, setAdminBatchConfirm] = useState(false);
-  const [selectedLogIds, setSelectedLogIds] = useState<number[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [cleanupBusy, setCleanupBusy] = useState<null | "dryRun" | "execute">(null);
+  const [deleteConsumeOnPlay, setDeleteConsumeOnPlay] = useState(true);
+  const [adminBatchConsumeCanceled, setAdminBatchConsumeCanceled] = useState(true);
+  const [adminBatchConsumeOnly, setAdminBatchConsumeOnly] = useState(false);
+  const [cleanupDbActionOnCanceledFail] = useState<"delete" | "mark_canceled">("delete");
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const [deleteBusyKey, setDeleteBusyKey] = useState<string | null>(null);
@@ -552,7 +561,7 @@ export function BillingProductSyncCard({
         setAdminBatchConfirm(false);
         setConfirmBatchDelete(false);
         setConfirmDeleteKey(null);
-        setSelectedLogIds([]);
+        setSelectedRowKeys([]);
       }
 
       try {
@@ -741,13 +750,30 @@ export function BillingProductSyncCard({
       );
       const title = rawOrderTitle?.trim() || "결제 상품";
       const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
+      const itemRecord = asRecord(item);
       const logId =
         typeof item.logId === "number"
           ? item.logId
-          : typeof item.id === "number"
+          : typeof item.id === "number" && item.recordType !== "purchase"
             ? item.id
             : null;
-      const rowKey = String(logId ?? item.orderId ?? `${tokenMask}-${idx}`);
+      const purchaseId =
+        typeof item.purchaseId === "number"
+          ? item.purchaseId
+          : typeof (itemRecord?.purchase_id ?? (item as Record<string, unknown>).purchaseId) === "number"
+            ? ((itemRecord?.purchase_id ?? (item as Record<string, unknown>).purchaseId) as number)
+            : typeof item.id === "number" && (item.recordType === "purchase" || typeof item.purchaseToken === "string")
+              ? item.id
+              : null;
+      const pendingId =
+        typeof item.pendingId === "number"
+          ? item.pendingId
+          : typeof (itemRecord?.pending_id ?? (item as Record<string, unknown>).pendingId) === "number"
+            ? ((itemRecord?.pending_id ?? (item as Record<string, unknown>).pendingId) as number)
+            : logId !== null && logId < 0
+              ? Math.abs(logId)
+              : null;
+      const rowKey = String(logId ?? purchaseId ?? item.orderId ?? `${tokenMask}-${idx}`);
       const pd = item.purchaseDetails ?? null;
       const finalize = getPlayFinalizeState(item);
       const rawConsumptionState = item.consumptionState ?? pd?.consumptionState ?? null;
@@ -775,7 +801,6 @@ export function BillingProductSyncCard({
       );
       const isCanceled = isStateCanceled(item);
       const userInfo = getOrderUserDisplay(item);
-      const itemRecord = asRecord(item);
       const rawLedgerStatus = readFirstString([itemRecord], ["status", "ledgerStatus"])?.toLowerCase() ?? null;
       const isPendingPayment = rawLedgerStatus === "pending_payment";
       const grantedCount = readFirstNumber([itemRecord], ["grantedCount", "granted"]);
@@ -886,6 +911,8 @@ export function BillingProductSyncCard({
         isSub,
         tokenMask,
         logId,
+        purchaseId,
+        pendingId,
         rowKey,
         userInfo,
         rawConsumptionState,
@@ -955,6 +982,204 @@ export function BillingProductSyncCard({
     ackFilter !== "all" ||
     grantFilter !== "all" ||
     cancelFilter !== "all";
+
+  const selectedEntries = useMemo(() => {
+    if (selectedRowKeys.length === 0) return [];
+    const set = new Set(selectedRowKeys);
+    return orderEntries.filter((entry) => set.has(entry.rowKey));
+  }, [orderEntries, selectedRowKeys]);
+
+  const selectedTargets = useMemo(() => {
+    const posLogIds: number[] = [];
+    const negPendingIds: number[] = [];
+    const purchaseIds: number[] = [];
+    const purchaseTokens: string[] = [];
+    const orderIds: string[] = [];
+    let canceledCount = 0;
+
+    for (const entry of selectedEntries) {
+      if (entry.isCanceled) canceledCount++;
+      if (entry.logId !== null && entry.logId > 0) {
+        posLogIds.push(entry.logId);
+      }
+      if (entry.pendingId !== null && entry.pendingId > 0) {
+        negPendingIds.push(entry.pendingId);
+      }
+      if (entry.purchaseId !== null && entry.purchaseId > 0) {
+        purchaseIds.push(entry.purchaseId);
+      }
+      const token = entry.item.purchaseToken?.trim();
+      if (token) {
+        purchaseTokens.push(token);
+      }
+      const oid = entry.item.orderId?.trim();
+      if (oid) {
+        orderIds.push(oid);
+      }
+    }
+
+    return {
+      posLogIds: Array.from(new Set(posLogIds)),
+      negPendingIds: Array.from(new Set(negPendingIds)),
+      purchaseIds: Array.from(new Set(purchaseIds)),
+      purchaseTokens: Array.from(new Set(purchaseTokens)),
+      orderIds: Array.from(new Set(orderIds)),
+      canceledCount,
+      totalCount: selectedEntries.length,
+    };
+  }, [selectedEntries]);
+
+  const allVisibleSelected = useMemo(() => {
+    return (
+      filteredOrderEntries.length > 0 &&
+      filteredOrderEntries.every((entry) => selectedRowKeys.includes(entry.rowKey))
+    );
+  }, [filteredOrderEntries, selectedRowKeys]);
+
+  const handleToggleSelectAllVisible = useCallback(() => {
+    if (allVisibleSelected) {
+      const visibleKeys = new Set(filteredOrderEntries.map((e) => e.rowKey));
+      setSelectedRowKeys((prev) => prev.filter((k) => !visibleKeys.has(k)));
+    } else {
+      const visibleKeys = filteredOrderEntries.map((e) => e.rowKey);
+      setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...visibleKeys])));
+    }
+  }, [allVisibleSelected, filteredOrderEntries]);
+
+  const handleBatchCleanup = useCallback(
+    async (isDryRun = false) => {
+      if (!accessToken || selectedTargets.totalCount === 0) return;
+      setCleanupBusy(isDryRun ? "dryRun" : "execute");
+      setUnconsumedMsg(null);
+      const userKey = unconsumedUserKey.trim();
+
+      const payload: AdminPurchasesCleanupPayload = {
+        consumeOnly: true,
+        consumeCanceled: true,
+        deleteOnPlaySuccess: false,
+        dbActionOnCanceledFail: cleanupDbActionOnCanceledFail,
+        adjustQuota: deleteAdjustQuota,
+        dryRun: isDryRun,
+        limit: 100,
+        ...(userKey ? { userKey } : {}),
+        ...(selectedTargets.posLogIds.length > 0 ? { logIds: selectedTargets.posLogIds } : {}),
+        ...(selectedTargets.negPendingIds.length > 0 ? { pendingIds: selectedTargets.negPendingIds } : {}),
+        ...(selectedTargets.purchaseIds.length > 0 ? { purchaseIds: selectedTargets.purchaseIds } : {}),
+        ...(selectedTargets.purchaseTokens.length > 0 ? { purchaseTokens: selectedTargets.purchaseTokens } : {}),
+        ...(selectedTargets.orderIds.length === 1 ? { orderId: selectedTargets.orderIds[0] } : {}),
+      };
+
+      try {
+        const res = await adminCleanupIapPurchases(accessToken, payload);
+        const sum = res.summary;
+        const sumDetails = sum
+          ? ` (소비 ${sum.consumedCount ?? 0}건 · 정리/삭제 ${sum.deletedCount ?? 0}건 · 취소상태 ${sum.markedCanceledCount ?? 0}건${
+              sum.failedCount ? ` · 실패 ${sum.failedCount}건` : ""
+            })`
+          : "";
+        const text =
+          res.message ||
+          (isDryRun
+            ? `소비·정리 미리보기(dryRun) 완료: 대상 ${selectedTargets.totalCount}건${sumDetails}`
+            : `선택 ${selectedTargets.totalCount}건의 미소비·취소 소비 및 정리를 완료했습니다.${sumDetails}`);
+        setUnconsumedMsg({ tone: "ok", text });
+        setLastResult({
+          endpoint: `POST /api/admin/iap/purchases/cleanup${isDryRun ? " (dryRun)" : ""}`,
+          at: formatNowTime(),
+          tone: "ok",
+          message: text,
+          rawPayload: safeStringify(res),
+        });
+        setRawOpen(true);
+        if (!isDryRun) {
+          setSelectedRowKeys([]);
+          await loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+        }
+      } catch (caught) {
+        const text =
+          caught instanceof Error ? caught.message : "소비·정리 요청에 실패했습니다.";
+        setUnconsumedMsg({ tone: "err", text });
+        setLastResult({
+          endpoint: `POST /api/admin/iap/purchases/cleanup${isDryRun ? " (dryRun)" : ""}`,
+          at: formatNowTime(),
+          tone: "err",
+          message: text,
+        });
+      } finally {
+        setCleanupBusy(null);
+      }
+    },
+    [
+      accessToken,
+      cleanupDbActionOnCanceledFail,
+      deleteAdjustQuota,
+      loadAdminPurchases,
+      selectedTargets,
+      unconsumedUserKey,
+    ],
+  );
+
+  const handleBatchDelete = useCallback(async () => {
+    if (!accessToken || selectedTargets.totalCount === 0) return;
+    const userKey = unconsumedUserKey.trim();
+
+    setDeleteBusyKey("batch");
+    setConfirmBatchDelete(false);
+    setUnconsumedMsg(null);
+
+    const payload = {
+      ...(selectedTargets.posLogIds.length > 0 ? { logIds: selectedTargets.posLogIds } : {}),
+      ...(selectedTargets.negPendingIds.length > 0 ? { pendingIds: selectedTargets.negPendingIds } : {}),
+      ...(selectedTargets.purchaseIds.length > 0 ? { purchaseIds: selectedTargets.purchaseIds } : {}),
+      ...(selectedTargets.purchaseTokens.length > 0 ? { purchaseTokens: selectedTargets.purchaseTokens } : {}),
+      ...(selectedTargets.orderIds.length === 1 ? { orderId: selectedTargets.orderIds[0] } : {}),
+      ...(userKey ? { userKey } : {}),
+      adjustQuota: deleteAdjustQuota,
+      consumeOnPlay: deleteConsumeOnPlay,
+      consumeCanceled: true,
+    };
+
+    try {
+      const res = await deleteAdminIapPurchases(accessToken, payload);
+      const deletedCount = res.deletedCount ?? selectedTargets.totalCount;
+      const playConsumeSummary = Array.isArray(res.playConsumeResults)
+        ? ` (Google Play 소비 ${res.playConsumeResults.length}건)`
+        : "";
+      const text =
+        res.message ||
+        `결제 내역 ${deletedCount}건을 삭제했습니다.${playConsumeSummary}${
+          res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
+        }`;
+      setSelectedRowKeys([]);
+      setUnconsumedMsg({ tone: "ok", text });
+      setLastResult({
+        endpoint: "DELETE /api/admin/iap/purchases",
+        at: formatNowTime(),
+        tone: "ok",
+        message: text,
+        rawPayload: safeStringify(res),
+      });
+      await loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+    } catch (caught) {
+      const text = caught instanceof Error ? caught.message : "선택 삭제에 실패했습니다.";
+      setUnconsumedMsg({ tone: "err", text });
+      setLastResult({
+        endpoint: "DELETE /api/admin/iap/purchases",
+        at: formatNowTime(),
+        tone: "err",
+        message: text,
+      });
+    } finally {
+      setDeleteBusyKey(null);
+    }
+  }, [
+    accessToken,
+    deleteAdjustQuota,
+    deleteConsumeOnPlay,
+    loadAdminPurchases,
+    selectedTargets,
+    unconsumedUserKey,
+  ]);
 
   const handleSync = useCallback(async () => {
     if (!accessToken) {
@@ -1620,10 +1845,34 @@ export function BillingProductSyncCard({
                   <label className="admin-billing-check">
                     <input
                       type="checkbox"
+                      checked={adminBatchConsumeCanceled}
+                      onChange={(event) => setAdminBatchConsumeCanceled(event.target.checked)}
+                    />
+                    <span>취소 건도 Play 소비 시도 (consumeCanceled)</span>
+                  </label>
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
+                      checked={adminBatchConsumeOnly}
+                      onChange={(event) => setAdminBatchConsumeOnly(event.target.checked)}
+                    />
+                    <span>단독 소비만 실행 (횟수 미지급, consumeOnly)</span>
+                  </label>
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
+                      checked={deleteConsumeOnPlay}
+                      onChange={(event) => setDeleteConsumeOnPlay(event.target.checked)}
+                    />
+                    <span>삭제 시 Play 소비 선행 (consumeOnPlay)</span>
+                  </label>
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
                       checked={deleteAdjustQuota}
                       onChange={(event) => setDeleteAdjustQuota(event.target.checked)}
                     />
-                    <span>삭제 시 지급 횟수도 차감</span>
+                    <span>삭제 시 지급 횟수도 차감 (adjustQuota)</span>
                   </label>
                 </div>
 
@@ -1631,7 +1880,7 @@ export function BillingProductSyncCard({
                   <button
                     type="button"
                     className="admin-intent-action-btn"
-                    disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
+                    disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || cleanupBusy !== null || deleteBusyKey !== null}
                     onClick={() => {
                       if (!accessToken) return;
                       setAdminBatchBusy("dryRun");
@@ -1639,16 +1888,18 @@ export function BillingProductSyncCard({
                       setConfirmBatchDelete(false);
                       setUnconsumedMsg(null);
                       const userKey = unconsumedUserKey.trim();
-                      const posLogIds = selectedLogIds.filter((id) => id > 0);
-                      const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
                       void adminBatchConsumeIapPurchases(accessToken, {
                         mode: "both",
                         dryRun: true,
                         grantPending: adminBatchGrantPending,
+                        consumeOnly: adminBatchConsumeOnly,
+                        consumeCanceled: adminBatchConsumeCanceled,
                         limit: 50,
                         ...(userKey ? { userKey } : {}),
-                        ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                        ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
+                        ...(selectedTargets.posLogIds.length > 0 ? { logIds: selectedTargets.posLogIds } : {}),
+                        ...(selectedTargets.negPendingIds.length > 0 ? { pendingIds: selectedTargets.negPendingIds } : {}),
+                        ...(selectedTargets.purchaseIds.length > 0 ? { purchaseIds: selectedTargets.purchaseIds } : {}),
+                        ...(selectedTargets.purchaseTokens.length > 0 ? { purchaseTokens: selectedTargets.purchaseTokens } : {}),
                       })
                         .then((res) => {
                           const text =
@@ -1684,7 +1935,7 @@ export function BillingProductSyncCard({
                     <button
                       type="button"
                       className="admin-intent-action-btn"
-                      disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
+                      disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || cleanupBusy !== null || deleteBusyKey !== null}
                       onClick={() => {
                         setConfirmBatchDelete(false);
                         setAdminBatchConfirm(true);
@@ -1705,15 +1956,17 @@ export function BillingProductSyncCard({
                           setAdminBatchConfirm(false);
                           setUnconsumedMsg(null);
                           const userKey = unconsumedUserKey.trim();
-                          const posLogIds = selectedLogIds.filter((id) => id > 0);
-                          const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
                           void adminBatchConsumeIapPurchases(accessToken, {
                             mode: "both",
                             grantPending: adminBatchGrantPending,
+                            consumeOnly: adminBatchConsumeOnly,
+                            consumeCanceled: adminBatchConsumeCanceled,
                             limit: 50,
                             ...(userKey ? { userKey } : {}),
-                            ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                            ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
+                            ...(selectedTargets.posLogIds.length > 0 ? { logIds: selectedTargets.posLogIds } : {}),
+                            ...(selectedTargets.negPendingIds.length > 0 ? { pendingIds: selectedTargets.negPendingIds } : {}),
+                            ...(selectedTargets.purchaseIds.length > 0 ? { purchaseIds: selectedTargets.purchaseIds } : {}),
+                            ...(selectedTargets.purchaseTokens.length > 0 ? { purchaseTokens: selectedTargets.purchaseTokens } : {}),
                           })
                             .then((res) => {
                               const text =
@@ -1746,7 +1999,7 @@ export function BillingProductSyncCard({
                       >
                         {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
                         <span>
-                          정말 실행 (mode: both{adminBatchGrantPending ? " · 지급 포함" : ""})
+                          정말 실행 (mode: both{adminBatchGrantPending ? " · 지급 포함" : ""}{adminBatchConsumeCanceled ? " · 취소건 포함" : ""})
                         </span>
                       </button>
                       <button
@@ -1758,102 +2011,145 @@ export function BillingProductSyncCard({
                       </button>
                     </>
                   )}
+
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn"
+                    disabled={!accessToken || unconsumedLoading || cleanupBusy !== null || adminBatchBusy !== null || deleteBusyKey !== null}
+                    onClick={() => {
+                      if (!accessToken) return;
+                      setCleanupBusy("execute");
+                      setUnconsumedMsg(null);
+                      const userKey = unconsumedUserKey.trim();
+                      void adminCleanupIapPurchases(accessToken, {
+                        consumeOnly: true,
+                        consumeCanceled: true,
+                        dbActionOnCanceledFail: cleanupDbActionOnCanceledFail,
+                        adjustQuota: deleteAdjustQuota,
+                        limit: 100,
+                        ...(userKey ? { userKey } : {}),
+                        ...(selectedTargets.posLogIds.length > 0 ? { logIds: selectedTargets.posLogIds } : {}),
+                        ...(selectedTargets.negPendingIds.length > 0 ? { pendingIds: selectedTargets.negPendingIds } : {}),
+                        ...(selectedTargets.purchaseIds.length > 0 ? { purchaseIds: selectedTargets.purchaseIds } : {}),
+                        ...(selectedTargets.purchaseTokens.length > 0 ? { purchaseTokens: selectedTargets.purchaseTokens } : {}),
+                      })
+                        .then((res) => {
+                          const sum = res.summary;
+                          const sumDetails = sum
+                            ? ` (소비 ${sum.consumedCount ?? 0}건 · 정리/삭제 ${sum.deletedCount ?? 0}건 · 취소상태 ${sum.markedCanceledCount ?? 0}건${
+                                sum.failedCount ? ` · 실패 ${sum.failedCount}건` : ""
+                              })`
+                            : "";
+                          const text = res.message || `미소비·취소 정리(cleanup)를 완료했습니다.${sumDetails}`;
+                          setUnconsumedMsg({ tone: "ok", text });
+                          setLastResult({
+                            endpoint: "POST /api/admin/iap/purchases/cleanup",
+                            at: formatNowTime(),
+                            tone: "ok",
+                            message: text,
+                            rawPayload: safeStringify(res),
+                          });
+                          setRawOpen(true);
+                          setSelectedRowKeys([]);
+                          return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                        })
+                        .catch((caught) => {
+                          const text = caught instanceof Error ? caught.message : "미소비·취소 정리 요청에 실패했습니다.";
+                          setUnconsumedMsg({ tone: "err", text });
+                          setLastResult({
+                            endpoint: "POST /api/admin/iap/purchases/cleanup",
+                            at: formatNowTime(),
+                            tone: "err",
+                            message: text,
+                          });
+                        })
+                        .finally(() => setCleanupBusy(null));
+                    }}
+                    title="선택 또는 조회된 미소비·취소 건을 일괄 소비 및 상태 정리합니다"
+                  >
+                    {cleanupBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
+                    <span>미소비·취소 정리 (cleanup API)</span>
+                  </button>
                 </div>
               </div>
             )}
           </div>
 
-          {selectedLogIds.length > 0 && (
+          {selectedTargets.totalCount > 0 && (
             <div className="admin-billing-active-user-bar">
-              <span>{selectedLogIds.length}건 선택됨</span>
+              <div className="admin-billing-user-chip-summary">
+                <strong>{selectedTargets.totalCount}건 선택됨</strong>
+                {selectedTargets.canceledCount > 0 && (
+                  <span className="admin-billing-state-tag is-off">
+                    취소 {selectedTargets.canceledCount}건
+                  </span>
+                )}
+                {selectedTargets.posLogIds.length > 0 && (
+                  <span className="admin-billing-count-tag">
+                    로그 {selectedTargets.posLogIds.length}건
+                  </span>
+                )}
+                {selectedTargets.purchaseTokens.length > 0 && (
+                  <span className="admin-billing-count-tag">
+                    토큰 {selectedTargets.purchaseTokens.length}개
+                  </span>
+                )}
+              </div>
               <div className="admin-billing-purchase-actions">
+                <button
+                  type="button"
+                  className="admin-intent-action-btn is-primary"
+                  disabled={!accessToken || cleanupBusy !== null || deleteBusyKey !== null}
+                  onClick={() => void handleBatchCleanup(false)}
+                  title="선택한 미소비·취소 건을 Google Play에 :consume하고 백엔드 상태를 정리합니다"
+                >
+                  {cleanupBusy === "execute" ? (
+                    <LoaderCircle size={13} className="spin" />
+                  ) : (
+                    <RefreshCw size={13} aria-hidden="true" />
+                  )}
+                  <span>선택 소비·정리 (cleanup, {selectedTargets.totalCount}건)</span>
+                </button>
+                <button
+                  type="button"
+                  className="admin-intent-preset-btn"
+                  disabled={!accessToken || cleanupBusy !== null}
+                  onClick={() => void handleBatchCleanup(true)}
+                  title="선택 건의 소비·정리 대상 미리보기"
+                >
+                  {cleanupBusy === "dryRun" ? <LoaderCircle size={11} className="spin" /> : null}
+                  <span>정리 미리보기</span>
+                </button>
                 {!confirmBatchDelete ? (
-                  <>
-                    <button
-                      type="button"
-                      className="admin-intent-action-btn"
-                      disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
-                      onClick={() => {
-                        setAdminBatchConfirm(false);
-                        setConfirmBatchDelete(true);
-                      }}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      <span>선택 삭제 ({selectedLogIds.length}건)</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-intent-preset-btn"
-                      onClick={() => setSelectedLogIds([])}
-                    >
-                      선택 해제
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn"
+                    disabled={!accessToken || deleteBusyKey !== null || cleanupBusy !== null}
+                    onClick={() => {
+                      setAdminBatchConfirm(false);
+                      setConfirmBatchDelete(true);
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>선택 삭제 ({selectedTargets.totalCount}건)</span>
+                  </button>
                 ) : (
-                  <>
+                  <div className="admin-billing-purchase-confirm">
                     <button
                       type="button"
                       className="admin-intent-action-btn is-primary"
                       disabled={!accessToken || deleteBusyKey !== null}
-                      onClick={() => {
-                        if (!accessToken || selectedLogIds.length === 0) return;
-                        const userKey = unconsumedUserKey.trim();
-                        const posLogIds = selectedLogIds.filter((id) => id > 0);
-                        const negIds = selectedLogIds.filter((id) => id < 0);
-                        const selectedItems = unconsumedItems.filter((item) => {
-                          const id = typeof item.logId === "number" ? item.logId : typeof item.id === "number" ? item.id : null;
-                          return id !== null && selectedLogIds.includes(id);
-                        });
-                        const purchaseTokens = selectedItems
-                          .map((i) => i.purchaseToken)
-                          .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
-
-                        setDeleteBusyKey("batch");
-                        setConfirmBatchDelete(false);
-                        setUnconsumedMsg(null);
-                        void deleteAdminIapPurchases(accessToken, {
-                          ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                          ...(purchaseTokens.length > 0 ? { purchaseTokens } : {}),
-                          ...(negIds.length > 0 && posLogIds.length === 0 && purchaseTokens.length === 0 ? { logId: negIds[0] } : {}),
-                          ...(userKey ? { userKey } : {}),
-                          adjustQuota: deleteAdjustQuota,
-                        })
-                          .then((res) => {
-                            const deletedCount = res.deletedCount ?? selectedLogIds.length;
-                            const text =
-                              res.message ||
-                              `결제 내역 ${deletedCount}건을 삭제했습니다.${
-                                res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
-                              }`;
-                            setSelectedLogIds([]);
-                            setUnconsumedMsg({ tone: "ok", text });
-                            setLastResult({
-                              endpoint: "DELETE /api/admin/iap/purchases",
-                              at: formatNowTime(),
-                              tone: "ok",
-                              message: text,
-                              rawPayload: safeStringify(res),
-                            });
-                            return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
-                          })
-                          .catch((caught) => {
-                            const text =
-                              caught instanceof Error ? caught.message : "선택 삭제에 실패했습니다.";
-                            setUnconsumedMsg({ tone: "err", text });
-                            setLastResult({
-                              endpoint: "DELETE /api/admin/iap/purchases",
-                              at: formatNowTime(),
-                              tone: "err",
-                              message: text,
-                            });
-                          })
-                          .finally(() => setDeleteBusyKey(null));
-                      }}
+                      onClick={() => void handleBatchDelete()}
                     >
-                      {deleteBusyKey === "batch" ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}
+                      {deleteBusyKey === "batch" ? (
+                        <LoaderCircle size={13} className="spin" />
+                      ) : (
+                        <Trash2 size={13} />
+                      )}
                       <span>
-                        정말 삭제 ({selectedLogIds.length}건
-                        {deleteAdjustQuota ? " · 횟수 차감" : ""})
+                        정말 삭제 ({selectedTargets.totalCount}건
+                        {deleteConsumeOnPlay ? " · Play소비" : ""}
+                        {deleteAdjustQuota ? " · 횟수차감" : ""})
                       </span>
                     </button>
                     <button
@@ -1863,8 +2159,18 @@ export function BillingProductSyncCard({
                     >
                       취소
                     </button>
-                  </>
+                  </div>
                 )}
+                <button
+                  type="button"
+                  className="admin-intent-preset-btn"
+                  onClick={() => {
+                    setSelectedRowKeys([]);
+                    setConfirmBatchDelete(false);
+                  }}
+                >
+                  선택 해제
+                </button>
               </div>
             </div>
           )}
@@ -1898,6 +2204,16 @@ export function BillingProductSyncCard({
                 <span className="admin-billing-count-tag">
                   표시 {filteredOrderEntries.length}건
                 </span>
+              )}
+              {filteredOrderEntries.length > 0 && (
+                <button
+                  type="button"
+                  className={`admin-intent-preset-btn${allVisibleSelected ? " is-active" : ""}`}
+                  onClick={handleToggleSelectAllVisible}
+                  title={allVisibleSelected ? "표시된 항목 선택 해제" : "표시된 항목 전체 선택"}
+                >
+                  {allVisibleSelected ? "전체 해제" : `표시 ${filteredOrderEntries.length}건 전체 선택`}
+                </button>
               )}
               {hasActiveOrderFilter && (
                 <button
@@ -1941,6 +2257,8 @@ export function BillingProductSyncCard({
                   productTypeLabel,
                   tokenMask,
                   logId,
+                  purchaseId,
+                  pendingId,
                   rowKey,
                   userInfo,
                   rawConsumptionState,
@@ -1949,6 +2267,7 @@ export function BillingProductSyncCard({
                   rawPlayFinalizeStatus,
                   rawPlayFinalizeError,
                   isCanceled,
+                  isConsumed,
                   isPendingGrant,
                   isFinalizeFailed,
                   ackBadge,
@@ -1957,7 +2276,7 @@ export function BillingProductSyncCard({
                   canDelete,
                 } = entry;
 
-                const isSelected = logId !== null && selectedLogIds.includes(logId);
+                const isSelected = selectedRowKeys.includes(rowKey);
                 const isExpanded = expandedOrderRowKey === rowKey;
                 const isJsonExpanded = jsonExpandedRowKey === rowKey;
                 const compactOptionOrQuota = optionLabel || quotaSummary;
@@ -1983,22 +2302,20 @@ export function BillingProductSyncCard({
                     role="listitem"
                   >
                     <div className="admin-billing-order-accordion-head">
-                      {logId !== null && (
-                        <input
-                          type="checkbox"
-                          className="admin-billing-purchase-select"
-                          aria-label={`로그 #${logId} 선택`}
-                          checked={isSelected}
-                          onChange={(event) => {
-                            setConfirmBatchDelete(false);
-                            setSelectedLogIds((prev) =>
-                              event.target.checked
-                                ? [...prev, logId]
-                                : prev.filter((id) => id !== logId),
-                            );
-                          }}
-                        />
-                      )}
+                      <input
+                        type="checkbox"
+                        className="admin-billing-purchase-select"
+                        aria-label={`${title} 선택`}
+                        checked={isSelected}
+                        onChange={(event) => {
+                          setConfirmBatchDelete(false);
+                          setSelectedRowKeys((prev) =>
+                            event.target.checked
+                              ? [...prev, rowKey]
+                              : prev.filter((k) => k !== rowKey),
+                          );
+                        }}
+                      />
                       <button
                         type="button"
                         className="admin-billing-order-accordion-trigger"
@@ -2117,16 +2434,17 @@ export function BillingProductSyncCard({
                             <button
                               type="button"
                               className="admin-intent-preset-btn is-active"
-                              disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
+                              disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null || cleanupBusy !== null}
                               onClick={() => {
                                 if (!accessToken) return;
                                 setDeleteBusyKey(rowKey);
                                 setUnconsumedMsg(null);
                                 const posLogId = logId !== null && logId > 0 ? logId : undefined;
-                                const negPendingId = logId !== null && logId < 0 ? Math.abs(logId) : undefined;
+                                const negPendingId = pendingId !== null && pendingId > 0 ? pendingId : undefined;
                                 void adminBatchConsumeIapPurchases(accessToken, {
                                   mode: "both",
                                   grantPending: true,
+                                  consumeCanceled: adminBatchConsumeCanceled,
                                   limit: 10,
                                   ...(item.userKey ? { userKey: item.userKey } : {}),
                                   ...(posLogId ? { logIds: [posLogId] } : {}),
@@ -2150,6 +2468,113 @@ export function BillingProductSyncCard({
                               지급 및 정리
                             </button>
                           )}
+
+                          {isCanceled && (
+                            <button
+                              type="button"
+                              className="admin-intent-preset-btn is-active"
+                              disabled={!accessToken || deleteBusyKey !== null || cleanupBusy !== null || adminBatchBusy !== null}
+                              onClick={() => {
+                                if (!accessToken) return;
+                                setDeleteBusyKey(rowKey);
+                                setUnconsumedMsg(null);
+                                const targetLogId = logId !== null && logId > 0 ? logId : undefined;
+                                const targetPendingId = pendingId !== null && pendingId > 0 ? pendingId : undefined;
+                                const targetPurchaseId = purchaseId !== null && purchaseId > 0 ? purchaseId : undefined;
+                                const targetToken = item.purchaseToken?.trim();
+
+                                void adminCleanupIapPurchases(accessToken, {
+                                  consumeOnly: true,
+                                  consumeCanceled: true,
+                                  dbActionOnCanceledFail: cleanupDbActionOnCanceledFail,
+                                  ...(targetLogId ? { logIds: [targetLogId] } : {}),
+                                  ...(targetPendingId ? { pendingIds: [targetPendingId] } : {}),
+                                  ...(targetPurchaseId ? { purchaseIds: [targetPurchaseId] } : {}),
+                                  ...(targetToken ? { purchaseTokens: [targetToken] } : {}),
+                                  ...(item.orderId ? { orderId: item.orderId } : {}),
+                                  ...(item.userKey ? { userKey: item.userKey } : {}),
+                                })
+                                  .then((res) => {
+                                    const sum = res.summary;
+                                    const sumDetails = sum
+                                      ? ` (소비 ${sum.consumedCount ?? 0}건 · 정리 ${sum.deletedCount ?? 0}건)`
+                                      : "";
+                                    const text = res.message || `취소 건 소비 및 정리를 완료했습니다.${sumDetails}`;
+                                    setUnconsumedMsg({ tone: "ok", text });
+                                    setLastResult({
+                                      endpoint: "POST /api/admin/iap/purchases/cleanup",
+                                      at: formatNowTime(),
+                                      tone: "ok",
+                                      message: text,
+                                      rawPayload: safeStringify(res),
+                                    });
+                                    setRawOpen(true);
+                                    return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                                  })
+                                  .catch((caught) => {
+                                    setUnconsumedMsg({
+                                      tone: "err",
+                                      text: caught instanceof Error ? caught.message : "취소 건 소비 및 정리 실패",
+                                    });
+                                  })
+                                  .finally(() => setDeleteBusyKey(null));
+                              }}
+                              title="Google Play에 취소 건 소비(:consume) 시도 후 상태 정리"
+                            >
+                              {deleteBusyKey === rowKey ? <LoaderCircle size={11} className="spin" /> : null}
+                              <span>취소 건 소비·정리</span>
+                            </button>
+                          )}
+
+                          {!isCanceled && !isConsumed && !isPendingGrant && (
+                            <button
+                              type="button"
+                              className="admin-intent-preset-btn"
+                              disabled={!accessToken || deleteBusyKey !== null || cleanupBusy !== null || adminBatchBusy !== null}
+                              onClick={() => {
+                                if (!accessToken) return;
+                                setDeleteBusyKey(rowKey);
+                                setUnconsumedMsg(null);
+                                const targetLogId = logId !== null && logId > 0 ? logId : undefined;
+                                const targetPurchaseId = purchaseId !== null && purchaseId > 0 ? purchaseId : undefined;
+                                const targetToken = item.purchaseToken?.trim();
+
+                                void adminCleanupIapPurchases(accessToken, {
+                                  consumeOnly: true,
+                                  consumeCanceled: false,
+                                  ...(targetLogId ? { logIds: [targetLogId] } : {}),
+                                  ...(targetPurchaseId ? { purchaseIds: [targetPurchaseId] } : {}),
+                                  ...(targetToken ? { purchaseTokens: [targetToken] } : {}),
+                                  ...(item.orderId ? { orderId: item.orderId } : {}),
+                                  ...(item.userKey ? { userKey: item.userKey } : {}),
+                                })
+                                  .then((res) => {
+                                    const text = res.message || "단독 소비(:consume) 처리를 완료했습니다.";
+                                    setUnconsumedMsg({ tone: "ok", text });
+                                    setLastResult({
+                                      endpoint: "POST /api/admin/iap/purchases/cleanup",
+                                      at: formatNowTime(),
+                                      tone: "ok",
+                                      message: text,
+                                      rawPayload: safeStringify(res),
+                                    });
+                                    setRawOpen(true);
+                                    return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                                  })
+                                  .catch((caught) => {
+                                    setUnconsumedMsg({
+                                      tone: "err",
+                                      text: caught instanceof Error ? caught.message : "단독 소비 실패",
+                                    });
+                                  })
+                                  .finally(() => setDeleteBusyKey(null));
+                              }}
+                              title="Google Play에 미소비 토큰 단독 소비(:consume) 시도"
+                            >
+                              단독 소비
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             className={`admin-intent-preset-btn${isJsonExpanded ? " is-active" : ""}`}
@@ -2188,13 +2613,22 @@ export function BillingProductSyncCard({
                                     setUnconsumedMsg(null);
                                     const req =
                                       logId !== null && logId > 0
-                                        ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
+                                        ? deleteAdminIapPurchaseById(
+                                            accessToken,
+                                            logId,
+                                            deleteAdjustQuota,
+                                            deleteConsumeOnPlay,
+                                            true,
+                                          )
                                         : deleteAdminIapPurchases(accessToken, {
                                             ...(logId !== null ? { logId } : {}),
+                                            ...(purchaseId !== null ? { purchaseId } : {}),
                                             ...(item.orderId ? { orderId: item.orderId } : {}),
                                             ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
                                             ...(item.userKey ? { userKey: item.userKey } : {}),
                                             adjustQuota: deleteAdjustQuota,
+                                            consumeOnPlay: deleteConsumeOnPlay,
+                                            consumeCanceled: true,
                                           });
                                     void req
                                       .then((res) => {
@@ -2219,9 +2653,7 @@ export function BillingProductSyncCard({
                                             return entryKey !== rowKey;
                                           }),
                                         );
-                                        if (logId !== null) {
-                                          setSelectedLogIds((prev) => prev.filter((id) => id !== logId));
-                                        }
+                                        setSelectedRowKeys((prev) => prev.filter((k) => k !== rowKey));
                                         setUnconsumedMsg({ tone: "ok", text });
                                         setLastResult({
                                           endpoint:

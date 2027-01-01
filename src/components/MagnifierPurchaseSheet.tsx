@@ -1008,7 +1008,9 @@ export function MagnifierPurchaseSheet({
       };
       setGranting(true);
       setFailedGrant(null);
-      setTraceRawOpen(true);
+      if (SHOW_BILLING_DEBUG_PANEL) {
+        setTraceRawOpen(true);
+      }
       setBillingTrace({
         tone: "info",
         title: "grant 대신 POST /api/iap/purchases/sync 호출 중",
@@ -1183,8 +1185,10 @@ export function MagnifierPurchaseSheet({
           productType: resolvedProductType,
           rawEvent: input.rawEvent,
         });
-        setRawOpen(true);
-        setTraceRawOpen(true);
+        if (SHOW_BILLING_DEBUG_PANEL) {
+          setRawOpen(true);
+          setTraceRawOpen(true);
+        }
         setBillingTrace({
           tone: "err",
           title: "POST /api/iap/purchases/sync 실패 응답",
