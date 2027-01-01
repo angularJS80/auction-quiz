@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
+  Copy,
   CreditCard,
   Database,
   LoaderCircle,
@@ -314,6 +316,53 @@ export function BillingProductSyncCard({
   const [deleteBusyKey, setDeleteBusyKey] = useState<string | null>(null);
   const [expandedOrderRowKey, setExpandedOrderRowKey] = useState<string | null>(null);
   const [jsonExpandedRowKey, setJsonExpandedRowKey] = useState<string | null>(null);
+  const [copiedJsonKey, setCopiedJsonKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyJson = useCallback(async (copyKey: string, payload: unknown) => {
+    const text = typeof payload === "string" ? payload : safeStringify(payload);
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setCopiedJsonKey(copyKey);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedJsonKey((cur) => (cur === copyKey ? null : cur));
+      }, 1800);
+    }
+  }, []);
 
   const fetchRules = useCallback(async () => {
     if (!accessToken || compact || !showProductsSection) return;
@@ -2112,6 +2161,19 @@ export function BillingProductSyncCard({
                           >
                             JSON
                           </button>
+                          <button
+                            type="button"
+                            className={`admin-intent-preset-btn${copiedJsonKey === rowKey ? " is-active" : ""}`}
+                            onClick={() => void handleCopyJson(rowKey, item)}
+                            title="이 주문 건 원본 JSON 복사"
+                          >
+                            {copiedJsonKey === rowKey ? (
+                              <Check size={11} aria-hidden="true" />
+                            ) : (
+                              <Copy size={11} aria-hidden="true" />
+                            )}
+                            <span>{copiedJsonKey === rowKey ? "복사됨" : "JSON 복사"}</span>
+                          </button>
                           {canDelete && (
                             confirmDeleteKey === rowKey ? (
                               <div className="admin-billing-purchase-confirm">
@@ -2307,15 +2369,30 @@ export function BillingProductSyncCard({
           <p>{lastResult.message}</p>
           {lastResult.rawPayload && (
             <div className="admin-billing-raw-wrap">
-              <button
-                type="button"
-                className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
-                onClick={() => setRawOpen((current) => !current)}
-                aria-expanded={rawOpen}
-              >
-                <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
-                <ChevronDown size={12} aria-hidden="true" />
-              </button>
+              <div className="admin-billing-raw-actions">
+                <button
+                  type="button"
+                  className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
+                  onClick={() => setRawOpen((current) => !current)}
+                  aria-expanded={rawOpen}
+                >
+                  <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={`admin-intent-preset-btn${copiedJsonKey === "lastResult" ? " is-active" : ""}`}
+                  onClick={() => void handleCopyJson("lastResult", lastResult.rawPayload)}
+                  title="응답 원본 JSON 복사"
+                >
+                  {copiedJsonKey === "lastResult" ? (
+                    <Check size={11} aria-hidden="true" />
+                  ) : (
+                    <Copy size={11} aria-hidden="true" />
+                  )}
+                  <span>{copiedJsonKey === "lastResult" ? "복사됨" : "JSON 복사"}</span>
+                </button>
+              </div>
               {rawOpen && <pre className="admin-billing-raw-pre">{lastResult.rawPayload}</pre>}
             </div>
           )}

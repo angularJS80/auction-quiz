@@ -8653,6 +8653,10 @@ html.android-wv {
 }
 
 .admin-intent-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 28px;
   padding: 0 9px;
   border-radius: 8px;
@@ -8988,6 +8992,14 @@ html.android-wv {
   display: grid;
   gap: 6px;
   margin-top: 2px;
+}
+
+.admin-billing-raw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .admin-billing-raw-toggle {
