@@ -695,12 +695,17 @@ export function MagnifierPurchaseSheet({
           tone: already && !finalizedOnServer ? "warn" : "ok",
           title: already
             ? finalizedOnServer
-              ? "재시도 처리 완료"
+              ? "지급완료"
               : "중복 결제 확인됨"
-            : finalizedOnServer
-              ? "지급 · 소모 처리 완료"
-              : "결제완료 · 지급 완료",
-          message: `${msg}${consumeNote}`,
+            : resolvedProductType === "subscription"
+              ? "구독 승인완료"
+              : "지급완료",
+          message:
+            already && !finalizedOnServer
+              ? `${msg}${consumeNote}`
+              : receipt
+                ? ""
+                : msg,
           receipt,
           rawPayload: safeStringify(res),
         });
@@ -1206,15 +1211,25 @@ export function MagnifierPurchaseSheet({
     processedConsumeSeqRef.current = lastConsumeEvent.seq;
 
     if (lastConsumeEvent.ok) {
-      setGrantFeedback({
-        tone: "ok",
-        title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인 완료" : "소모 처리 완료",
-        message:
-          lastConsumeEvent.message ||
-          (lastConsumeEvent.kind === "acknowledge"
-            ? "Google Play 구독 승인이 완료되었습니다."
-            : "Google Play 소모 처리가 완료되어 이제 같은 상품을 다시 결제할 수 있습니다."),
-        rawPayload: safeStringify(lastConsumeEvent.raw),
+      setGrantFeedback((prev) => {
+        if (prev?.receipt) {
+          return {
+            ...prev,
+            tone: "ok",
+            title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인완료" : "지급완료",
+            message: "",
+          };
+        }
+        return {
+          tone: "ok",
+          title: lastConsumeEvent.kind === "acknowledge" ? "구독 승인완료" : "지급완료",
+          message:
+            lastConsumeEvent.message ||
+            (lastConsumeEvent.kind === "acknowledge"
+              ? "Google Play 구독 승인이 완료되었습니다."
+              : "지급이 완료되었습니다."),
+          rawPayload: safeStringify(lastConsumeEvent.raw),
+        };
       });
     } else {
       setGrantFeedback({
@@ -1563,7 +1578,7 @@ export function MagnifierPurchaseSheet({
               <div className="admin-intent-result-meta">
                 <strong>{grantFeedback.title}</strong>
               </div>
-              <p>{grantFeedback.message}</p>
+              {grantFeedback.message && <p>{grantFeedback.message}</p>}
               {grantFeedback.receipt && (
                 <div className="magnifier-verified-receipt">
                   <span>
@@ -1623,6 +1638,7 @@ export function MagnifierPurchaseSheet({
                 </div>
               )}
               {grantFeedback.rawPayload &&
+                (SHOW_BILLING_DEBUG_PANEL || grantFeedback.tone !== "ok") &&
                 (!SHOW_BILLING_DEBUG_PANEL ||
                   grantFeedback.rawPayload !== billingTrace?.responsePayload) && (
                   <div className="admin-billing-raw-wrap">
