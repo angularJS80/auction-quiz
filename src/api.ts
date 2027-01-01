@@ -747,6 +747,41 @@ export function acknowledgeIapPurchase(
   });
 }
 
+export type IapPurchaseSyncPayload = {
+  purchaseToken: string;
+  purchase_token?: string;
+  sku?: string;
+  productId?: string;
+  product_id?: string;
+  productType?: "inapp" | "subscription" | "auto";
+  orderId?: string;
+  [key: string]: unknown;
+};
+
+export type IapPurchaseSyncResponse = IapPurchaseActionResponse & {
+  ok?: boolean;
+  purchaseToken?: string;
+  purchaseDetails?: IapPurchaseDetails | null;
+  status?: string;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export function syncIapPurchase(
+  accessToken: string,
+  payload: IapPurchaseSyncPayload,
+): Promise<IapPurchaseSyncResponse> {
+  return apiRequest<IapPurchaseSyncResponse>("/api/iap/purchases/sync", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getAdminUnconsumedIapPurchases(
   accessToken: string,
   options: IapUnconsumedQueryOptions & { userKey?: string } = {},

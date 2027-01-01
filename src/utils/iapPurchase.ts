@@ -81,6 +81,55 @@ export function isExplicitlyUnacknowledged(
   );
 }
 
+export function isStateCanceled(source: unknown): boolean {
+  const root = asObj(source);
+  if (!root) return false;
+  const pd = asObj(root.purchaseDetails);
+  const candidates = [
+    root.status,
+    root.state,
+    root.purchaseState,
+    root.ledgerStatus,
+    root.orderStatus,
+    pd?.status,
+    pd?.state,
+    pd?.purchaseState,
+  ];
+  for (const val of candidates) {
+    if (typeof val === "number") {
+      // Google Play PurchaseState: 1 = CANCELED
+      if (val === 1) return true;
+      continue;
+    }
+    if (typeof val === "string") {
+      const normalized = val.trim().toLowerCase();
+      if (
+        normalized === "canceled" ||
+        normalized === "cancelled" ||
+        normalized === "refunded" ||
+        normalized === "revoked" ||
+        normalized === "voided" ||
+        normalized === "purchase_state_canceled" ||
+        normalized === "purchase_state_cancelled"
+      ) {
+        return true;
+      }
+    }
+  }
+  if (
+    root.canceled === true ||
+    root.cancelled === true ||
+    root.isCanceled === true ||
+    root.isCancelled === true ||
+    root.refunded === true ||
+    pd?.canceled === true ||
+    pd?.cancelled === true
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export type PlayFinalizeState = {
   hasFinalize: boolean;
   succeeded: boolean;

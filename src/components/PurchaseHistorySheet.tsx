@@ -28,6 +28,7 @@ import {
   getPlayFinalizeState,
   isExplicitlyUnacknowledged,
   isStateAcknowledged,
+  isStateCanceled,
   isStateConsumed,
   safeStringify,
   toOwnedVerifyData,
@@ -65,6 +66,7 @@ type PurchaseRow = {
   isExplicitUnacked?: boolean;
   acknowledgementStatus?: string | null;
   isConsumed?: boolean;
+  isCanceled?: boolean;
   needsRetry?: boolean;
   playFinalizeStatus?: string | null;
   playFinalizeError?: string | null;
@@ -98,6 +100,8 @@ export function PurchaseHistorySheet({
   const {
     bridgeAvailable,
     ownedPurchases,
+    queryingOwned,
+    lastOwnedPurchasesEvent,
     lastConsumeEvent,
     queryOwnedPurchases,
     consumePurchaseToken,
@@ -121,6 +125,8 @@ export function PurchaseHistorySheet({
   const consumedTokensRef = useRef<Set<string>>(new Set());
   const ackedTokensRef = useRef<Set<string>>(new Set());
   const verifiedStartedRef = useRef<Set<string>>(new Set());
+  const processedOwnedSeqRef = useRef<number>(0);
+  const manualCacheQueryRef = useRef<boolean>(false);
   const processedConsumeSeqRef = useRef<number>(0);
   const batchRunningRef = useRef<boolean>(false);
 
@@ -204,6 +210,43 @@ export function PurchaseHistorySheet({
     void loadHistory(tab === "all");
   }, [loadHistory, open, queryOwnedPurchases, refreshBillingStatus, tab]);
 
+  // React to direct Play Store cache queries ({ success, purchases, error, reason: 'query' }).
+  useEffect(() => {
+    if (!open || !lastOwnedPurchasesEvent) return;
+    if (lastOwnedPurchasesEvent.seq === processedOwnedSeqRef.current) return;
+    processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
+
+    if (lastOwnedPurchasesEvent.reason === "query") {
+      for (const item of lastOwnedPurchasesEvent.purchases) {
+        if (item.purchaseToken) {
+          verifiedStartedRef.current.delete(item.purchaseToken);
+        }
+      }
+      if (manualCacheQueryRef.current) {
+        manualCacheQueryRef.current = false;
+        const count = lastOwnedPurchasesEvent.purchases.length;
+        setFeedback({
+          tone: !lastOwnedPurchasesEvent.success
+            ? count > 0
+              ? "warn"
+              : "err"
+            : count > 0
+              ? "ok"
+              : "info",
+          title: lastOwnedPurchasesEvent.success
+            ? "플레이스토어 캐시 조회 완료"
+            : "플레이스토어 캐시 조회 알림",
+          message: lastOwnedPurchasesEvent.error
+            ? `로컬 보유 내역 ${count}건을 조회했습니다 (${lastOwnedPurchasesEvent.error}).`
+            : count > 0
+              ? `로컬 보유 내역(INAPP·SUBS) ${count}건을 조회했습니다.`
+              : "현재 플레이스토어 로컬 캐시에 보유 중인 구매 내역이 없습니다.",
+          rawPayload: safeStringify(lastOwnedPurchasesEvent.raw),
+        });
+      }
+    }
+  }, [lastOwnedPurchasesEvent, open]);
+
   // Batch-verify Android ownedPurchases via POST /api/iap/purchases/unconsumed (max 20 per call).
   useEffect(() => {
     if (!open || !accessToken || ownedPurchases.length === 0) return;
@@ -284,7 +327,7 @@ export function PurchaseHistorySheet({
           });
         });
     }
-  }, [accessToken, open, ownedPurchases]);
+  }, [accessToken, lastOwnedPurchasesEvent?.seq, open, ownedPurchases, tab]);
 
   useEffect(() => {
     if (!lastConsumeEvent) return;
@@ -355,6 +398,7 @@ export function PurchaseHistorySheet({
           verified?.acknowledgementState,
           ackStatus,
         );
+      const isCanceled = isStateCanceled(verified) || isStateCanceled(item.raw);
       map.set(token, {
         key: token,
         purchaseToken: token,
@@ -365,6 +409,7 @@ export function PurchaseHistorySheet({
         isExplicitUnacked,
         acknowledgementStatus: ackStatus,
         isConsumed,
+        isCanceled,
         source: "android",
         raw: item.raw,
       });
@@ -410,6 +455,8 @@ export function PurchaseHistorySheet({
           verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
           ackStatus,
         );
+      const isCanceled =
+        isStateCanceled(verified) || isStateCanceled(sItem) || isStateCanceled(pd);
       const finalize = getPlayFinalizeState(sItem);
       const existing = token ? map.get(token) : undefined;
       const timestamp = sItem.updatedAt ?? sItem.grantedAt ?? sItem.createdAt ?? null;
@@ -417,10 +464,15 @@ export function PurchaseHistorySheet({
         existing.source = "both";
         existing.serverItem = sItem;
         existing.isConsumed = existing.isConsumed || isConsumed;
+        existing.isCanceled = existing.isCanceled || isCanceled;
         existing.isAcknowledged = existing.isAcknowledged || isAcked;
-        existing.isExplicitUnacked = existing.isAcknowledged ? false : (existing.isExplicitUnacked || isExplicitUnacked);
+        existing.isExplicitUnacked =
+          existing.isAcknowledged || existing.isCanceled
+            ? false
+            : existing.isExplicitUnacked || isExplicitUnacked;
         existing.acknowledgementStatus = ackStatus ?? existing.acknowledgementStatus;
-        existing.needsRetry = finalize.unprocessed || finalize.needsRetry || finalize.failed;
+        existing.needsRetry =
+          existing.isCanceled ? false : finalize.unprocessed || finalize.needsRetry || finalize.failed;
         existing.playFinalizeStatus = finalize.status;
         existing.playFinalizeError = finalize.reason || finalize.error;
         existing.retryCount = finalize.retryCount;
@@ -433,10 +485,11 @@ export function PurchaseHistorySheet({
           productType,
           orderId: sItem.orderId ?? pd?.orderId ?? undefined,
           isConsumed,
+          isCanceled,
           isAcknowledged: isAcked,
-          isExplicitUnacked,
+          isExplicitUnacked: isCanceled ? false : isExplicitUnacked,
           acknowledgementStatus: ackStatus,
-          needsRetry: finalize.unprocessed || finalize.needsRetry || finalize.failed,
+          needsRetry: isCanceled ? false : finalize.unprocessed || finalize.needsRetry || finalize.failed,
           playFinalizeStatus: finalize.status,
           playFinalizeError: finalize.reason || finalize.error,
           retryCount: finalize.retryCount,
@@ -453,6 +506,7 @@ export function PurchaseHistorySheet({
   const pendingRows = useMemo(
     () =>
       rows.filter((row) => {
+        if (row.isCanceled) return false;
         if (row.needsRetry) return true;
         if (row.productType === "subscription") return !row.isAcknowledged;
         return !row.isConsumed || Boolean(row.isExplicitUnacked);
@@ -902,11 +956,42 @@ export function PurchaseHistorySheet({
             </div>
           </div>
           <div className="purchase-history-head-actions">
+            {bridgeAvailable && (
+              <button
+                type="button"
+                className="drawer-notif-settings-btn"
+                disabled={queryingOwned}
+                onClick={() => {
+                  manualCacheQueryRef.current = true;
+                  verifiedStartedRef.current.clear();
+                  setRawOpen(false);
+                  const called = queryOwnedPurchases();
+                  if (!called) {
+                    manualCacheQueryRef.current = false;
+                    setFeedback({
+                      tone: "warn",
+                      title: "캐시 조회 불가",
+                      message: "안드로이드 결제 브리지의 queryPurchases()를 호출할 수 없습니다.",
+                    });
+                  }
+                }}
+                aria-label="플레이스토어 캐시 보유 내역 조회"
+                title="준비 상태와 무관하게 로컬 보유 내역(INAPP·SUBS) 조회"
+              >
+                {queryingOwned ? (
+                  <LoaderCircle size={12} className="spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw size={12} aria-hidden="true" />
+                )}
+                <span>캐시 조회</span>
+              </button>
+            )}
             <button
               type="button"
               className="drawer-notif-settings-btn"
               disabled={loading}
               onClick={() => {
+                verifiedStartedRef.current.clear();
                 if (bridgeAvailable) queryOwnedPurchases();
                 void loadHistory(tab === "all");
               }}
@@ -1000,14 +1085,16 @@ export function PurchaseHistorySheet({
                   receipt?.productType ??
                   (row.productType === "subscription" ? "subscription" : "inapp");
                 const isSub = resolvedType === "subscription";
-                const isFailedRetry = Boolean(row.needsRetry);
+                const isCanceled = Boolean(row.isCanceled);
+                const isFailedRetry = !isCanceled && Boolean(row.needsRetry);
                 const isConsumedOnlyUnacked =
-                  !isSub && Boolean(row.isConsumed) && Boolean(row.isExplicitUnacked);
+                  !isCanceled && !isSub && Boolean(row.isConsumed) && Boolean(row.isExplicitUnacked);
                 const isDone =
-                  !isFailedRetry &&
-                  (isSub
-                    ? Boolean(row.isAcknowledged)
-                    : Boolean(row.isConsumed) && !row.isExplicitUnacked);
+                  isCanceled ||
+                  (!isFailedRetry &&
+                    (isSub
+                      ? Boolean(row.isAcknowledged)
+                      : Boolean(row.isConsumed) && !row.isExplicitUnacked));
                 const alreadyGranted = Boolean(
                   verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
                 );
@@ -1029,6 +1116,8 @@ export function PurchaseHistorySheet({
                         <strong>{displayTitle}</strong>
                         {verifyState?.loading ? (
                           <span className="admin-billing-state-tag">검증 중...</span>
+                        ) : isCanceled ? (
+                          <span className="admin-billing-state-tag">취소·환불됨</span>
                         ) : isDone ? (
                           <span className="admin-billing-count-tag">
                             {isSub ? "구독 승인됨" : "소비 완료"}

@@ -13,6 +13,7 @@ import {
 import {
   ApiError,
   getPublicIapProducts,
+  syncIapPurchase,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
   type PublicIapProduct,
@@ -23,12 +24,14 @@ import {
   parseMagnifierCountFromProductId,
   useAndroidBilling,
   type BillingPurchaseOption,
+  type OwnedPurchaseItem,
 } from "../hooks/useAndroidBilling";
 import type { ParsedIapQuota } from "../hooks/useIapQuota";
 import {
   extractVerifiedReceipt,
   getPlayFinalizeState,
   isStateAcknowledged,
+  isStateCanceled,
   isStateConsumed,
   safeStringify,
   type VerifiedReceiptSummary,
@@ -253,9 +256,11 @@ export function MagnifierPurchaseSheet({
     bridgeAvailable,
     billingReady,
     products: nativeProducts,
+    ownedPurchases,
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
+    lastOwnedPurchasesEvent,
     lastConsumeEvent,
     queryProductDetails,
     queryOwnedPurchases,
@@ -281,12 +286,18 @@ export function MagnifierPurchaseSheet({
     rawEvent: unknown;
   } | null>(null);
   const processedSeqRef = useRef<number>(0);
+  const processedOwnedSeqRef = useRef<number>(0);
   const processedConsumeSeqRef = useRef<number>(0);
+  const handledAlreadyOwnedSigRef = useRef<{ sig: string; at: number } | null>(null);
   const handledTokensRef = useRef<Set<string>>(new Set());
+  const ownedPurchasesRef = useRef<OwnedPurchaseItem[]>(ownedPurchases);
+  ownedPurchasesRef.current = ownedPurchases;
   const productsRef = useRef<PublicIapProduct[]>(products);
   productsRef.current = products;
   const selectedSkuRef = useRef<string>(selectedSku);
   selectedSkuRef.current = selectedSku;
+  const selectedOptionIdRef = useRef<string>(selectedOptionId);
+  selectedOptionIdRef.current = selectedOptionId;
   const accessTokenRef = useRef<string | undefined>(accessToken);
   accessTokenRef.current = accessToken;
   const onGrantQuotaRef = useRef(onGrantQuota);
@@ -590,6 +601,196 @@ export function MagnifierPurchaseSheet({
     [acknowledgePurchaseToken, bridgeAvailable, clearLastPurchaseEvent, consumePurchaseToken, queryOwnedPurchases],
   );
 
+  const handleAlreadyOwnedRecovery = useCallback(
+    async (input: {
+      sku?: string;
+      purchaseToken?: string;
+      productType?: "inapp" | "subscription";
+      purchaseOptionId?: string;
+      purchases?: OwnedPurchaseItem[];
+      hasPurchasesPayload: boolean;
+      rawEvent: unknown;
+    }) => {
+      const targetSku = input.sku || selectedSkuRef.current || undefined;
+      const optionHint = input.purchaseOptionId || selectedOptionIdRef.current || undefined;
+      const candidates = input.purchases ?? ownedPurchasesRef.current;
+
+      const matchedOwned =
+        (input.purchaseToken
+          ? candidates.find((c) => c.purchaseToken === input.purchaseToken)
+          : undefined) ??
+        (targetSku
+          ? candidates.find(
+              (c) =>
+                c.sku === targetSku &&
+                (!optionHint || !c.purchaseOptionId || c.purchaseOptionId === optionHint),
+            ) ?? candidates.find((c) => c.sku === targetSku)
+          : undefined) ??
+        (candidates.length === 1 ? candidates[0] : undefined);
+
+      const resolvedToken = input.purchaseToken || matchedOwned?.purchaseToken;
+      const sig = `${targetSku ?? ""}|${optionHint ?? ""}|${resolvedToken ?? ""}|${candidates
+        .map((c) => c.purchaseToken)
+        .sort()
+        .join(",")}`;
+      const now = Date.now();
+      const prev = handledAlreadyOwnedSigRef.current;
+      if (prev && prev.sig === sig && now - prev.at < 1500) {
+        return;
+      }
+      handledAlreadyOwnedSigRef.current = { sig, at: now };
+
+      if (targetSku && productsRef.current.some((p) => p.sku === targetSku)) {
+        setSelectedSku(targetSku);
+      }
+      const matchedProduct = (matchedOwned?.sku || targetSku)
+        ? productsRef.current.find((item) => item.sku === (matchedOwned?.sku || targetSku))
+        : undefined;
+      const resolvedProductType: "inapp" | "subscription" | "auto" =
+        input.productType ??
+        matchedOwned?.productType ??
+        (matchedProduct?.productType === "subscription"
+          ? "subscription"
+          : matchedProduct
+            ? "inapp"
+            : "auto");
+
+      if (!resolvedToken) {
+        // Only fall back to queryPurchases if Android did not already include a purchases array.
+        if (!input.hasPurchasesPayload && bridgeAvailable) {
+          queryOwnedPurchases();
+        }
+        setFailedGrant(null);
+        setGrantFeedback({
+          tone: "warn",
+          title: "미소비 일회성 결제 감지",
+          message:
+            "이전 결제가 아직 소모되지 않아 재구매가 막혀 있습니다. 메뉴의 결제 내역 화면에서 확인·소모 처리해 주세요.",
+          showHistoryLink: true,
+          rawPayload: safeStringify(input.rawEvent),
+        });
+        return;
+      }
+
+      const currentToken = accessTokenRef.current;
+      if (!currentToken) {
+        setFailedGrant({
+          purchaseToken: resolvedToken,
+          productType: resolvedProductType,
+          rawEvent: input.rawEvent,
+        });
+        setGrantFeedback({
+          tone: "warn",
+          title: "미소비 결제 확인됨 · 로그인 필요",
+          message:
+            "보유 중인 결제를 확인했습니다. 로그인 후 결제 상태를 동기화하고 소모 처리할 수 있습니다.",
+          showHistoryLink: true,
+          rawPayload: safeStringify(input.rawEvent),
+        });
+        return;
+      }
+
+      setGranting(true);
+      setFailedGrant(null);
+      setGrantFeedback({
+        tone: "info",
+        title: "보유 결제 상태 동기화 중...",
+        message: "Google Play 원장 상태(POST /api/iap/purchases/sync)를 실시간 확인하고 있습니다.",
+      });
+
+      try {
+        const syncRes = await syncIapPurchase(currentToken, {
+          purchaseToken: resolvedToken,
+          ...(matchedOwned?.sku || targetSku
+            ? { sku: matchedOwned?.sku || targetSku, productId: matchedOwned?.sku || targetSku }
+            : {}),
+          ...(matchedOwned?.orderId ? { orderId: matchedOwned.orderId } : {}),
+          productType: resolvedProductType,
+        });
+        const receipt = extractVerifiedReceipt(syncRes, productsRef.current);
+
+        if (isStateCanceled(syncRes)) {
+          handledTokensRef.current.add(resolvedToken);
+          setFailedGrant(null);
+          setGrantFeedback({
+            tone: "warn",
+            title: "취소·환불된 결제 확인됨",
+            message:
+              "이전 결제는 Google Play에서 취소 또는 환불 처리되어 재지급 없이 종료(canceled) 상태로 확정되었습니다.",
+            receipt,
+            showHistoryLink: true,
+            rawPayload: safeStringify(syncRes),
+          });
+          return;
+        }
+
+        const alreadyConsumed = isStateConsumed(
+          syncRes.isConsumed ?? syncRes.purchaseDetails?.isConsumed,
+          syncRes.consumptionState ?? syncRes.purchaseDetails?.consumptionState,
+        );
+        const alreadyAcked = isStateAcknowledged(
+          syncRes.isAcknowledged ?? syncRes.purchaseDetails?.isAcknowledged,
+          syncRes.acknowledgementState ?? syncRes.purchaseDetails?.acknowledgementState,
+          syncRes.acknowledgementStatus,
+        );
+
+        if (
+          (resolvedProductType === "subscription" && alreadyAcked) ||
+          (resolvedProductType === "inapp" && alreadyConsumed)
+        ) {
+          handledTokensRef.current.add(resolvedToken);
+          setFailedGrant(null);
+          setGrantFeedback({
+            tone: "ok",
+            title: resolvedProductType === "subscription" ? "구독 보유 확인됨" : "소모 완료 확인됨",
+            message:
+              resolvedProductType === "subscription"
+                ? "이미 활성·확정된 구독 상품입니다."
+                : "서버에서 소모 완료가 확인되었습니다. 잠시 후 다시 결제할 수 있습니다.",
+            receipt,
+            showHistoryLink: true,
+            rawPayload: safeStringify(syncRes),
+          });
+          return;
+        }
+
+        setFailedGrant({
+          purchaseToken: resolvedToken,
+          productType: resolvedProductType,
+          rawEvent: syncRes,
+        });
+        setGrantFeedback({
+          tone: "warn",
+          title: "미소비 보유 결제 감지 · 복구 가능",
+          message:
+            "Google Play에 미소비/미처리 결제가 확인되었습니다. 아래 버튼으로 구매 적용·소모 처리를 진행하거나 결제 내역에서 정리해 주세요.",
+          receipt,
+          showHistoryLink: true,
+          rawPayload: safeStringify(syncRes),
+        });
+      } catch (caught) {
+        const message =
+          caught instanceof Error ? caught.message : "보유 결제 동기화 중 오류가 발생했습니다.";
+        setFailedGrant({
+          purchaseToken: resolvedToken,
+          productType: resolvedProductType,
+          rawEvent: input.rawEvent,
+        });
+        setRawOpen(true);
+        setGrantFeedback({
+          tone: "warn",
+          title: "미소비 결제 감지 · 동기화 실패",
+          message: `${message} 아래 버튼으로 구매 적용을 다시 시도하거나 결제 내역 화면에서 확인해 주세요.`,
+          showHistoryLink: true,
+          rawPayload: safeStringify(input.rawEvent),
+        });
+      } finally {
+        setGranting(false);
+      }
+    },
+    [bridgeAvailable, queryOwnedPurchases],
+  );
+
   // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
   useEffect(() => {
     if (!lastPurchaseEvent) return;
@@ -597,13 +798,14 @@ export function MagnifierPurchaseSheet({
     processedSeqRef.current = lastPurchaseEvent.seq;
 
     if (lastPurchaseEvent.alreadyOwned) {
-      setGrantFeedback({
-        tone: "warn",
-        title: "미소비 일회성 결제 감지",
-        message:
-          "이전 결제가 아직 소모되지 않아 재구매가 막혀 있습니다. 메뉴의 결제 내역 화면에서 확인·소모 처리해 주세요.",
-        showHistoryLink: true,
-        rawPayload: safeStringify(lastPurchaseEvent.raw),
+      void handleAlreadyOwnedRecovery({
+        sku: lastPurchaseEvent.sku,
+        purchaseToken: lastPurchaseEvent.purchaseToken,
+        productType: lastPurchaseEvent.productType,
+        purchaseOptionId: lastPurchaseEvent.purchaseOptionId,
+        purchases: lastPurchaseEvent.purchases,
+        hasPurchasesPayload: Array.isArray(lastPurchaseEvent.purchases),
+        rawEvent: lastPurchaseEvent.raw,
       });
       return;
     }
@@ -631,7 +833,23 @@ export function MagnifierPurchaseSheet({
       purchaseToken: token,
       rawEvent: lastPurchaseEvent.raw,
     });
-  }, [lastPurchaseEvent, processTokenGrantAndConsume]);
+  }, [handleAlreadyOwnedRecovery, lastPurchaseEvent, processTokenGrantAndConsume]);
+
+  // Also handle standalone auction-quiz-billing-purchases events with reason: 'item_already_owned'.
+  useEffect(() => {
+    if (!lastOwnedPurchasesEvent) return;
+    if (lastOwnedPurchasesEvent.seq === processedOwnedSeqRef.current) return;
+    processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
+
+    if (lastOwnedPurchasesEvent.reason !== "item_already_owned") return;
+
+    void handleAlreadyOwnedRecovery({
+      sku: lastOwnedPurchasesEvent.productId,
+      purchases: lastOwnedPurchasesEvent.purchases,
+      hasPurchasesPayload: true,
+      rawEvent: lastOwnedPurchasesEvent.raw,
+    });
+  }, [handleAlreadyOwnedRecovery, lastOwnedPurchasesEvent]);
 
   // Reflect actual Android consume/acknowledge result instead of hiding async errors.
   useEffect(() => {

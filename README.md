@@ -175,6 +175,43 @@ webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackP
 
 ---
 
+### 6. Google Play 결제 브리지 · `ITEM_ALREADY_OWNED` 복구 이벤트 (`window.AuctionQuizBilling`)
+
+`onPurchasesUpdated` 또는 `launchBillingFlow`에서 `ITEM_ALREADY_OWNED`(응답 코드 `7`)가 발생하면 Android 네이티브가 메인 스레드(`mainHandler.post`)에서 중복 호출 방지 가드와 함께 `queryPurchasesAsync(INAPP + SUBS)`를 조회하고, 선택한 옵션 메타데이터를 유지한 채 아래 이벤트를 발행합니다. 두 이벤트 모두 통합 이벤트(`auction-quiz-billing-event`)로도 함께 발행됩니다.
+
+- **`auction-quiz-billing-purchases`**
+  ```json
+  {
+    "success": true,
+    "purchases": [],
+    "error": null,
+    "reason": "item_already_owned",
+    "productId": "quiz_magnifier_10",
+    "responseCode": 7
+  }
+  ```
+  - `reason`: `"item_already_owned" | "query" | "resume_sync"`
+- **`auction-quiz-billing-purchase`**
+  ```json
+  {
+    "status": "already_owned",
+    "purchase": null,
+    "error": "ITEM_ALREADY_OWNED",
+    "responseCode": 7,
+    "reason": "item_already_owned",
+    "productId": "quiz_magnifier_10",
+    "purchases": []
+  }
+  ```
+
+- **React 연동 처리 (`useAndroidBilling` + `MagnifierPurchaseSheet` + `PurchaseHistorySheet`)**
+  - `window.AuctionQuizBilling.queryPurchases()`는 `isReady()` 체크 없이 언제든 `INAPP`·`SUBS` 로컬 캐시 보유 내역을 최대한 수집해 `auction-quiz-billing-purchases` (`{ success, purchases, error, reason: "query" }`)로 즉시 전달합니다.
+  - `useAndroidBilling` 훅이 두 이벤트와 `auction-quiz-billing-event` 미러 발행을 짧은 시간 창으로 중복 제거하고, `lastPurchaseEvent` (`alreadyOwned`, `reason`, `responseCode`, `purchases`, 옵션 메타데이터), `lastOwnedPurchasesEvent`, `queryingOwned` 상태를 노출합니다.
+  - `MagnifierPurchaseSheet`는 `alreadyOwned` 수신 시 `purchases`가 이미 포함된 경우 중복 `queryPurchases()` 호출 없이 해당 `purchaseToken`으로 `POST /api/iap/purchases/sync`를 호출해 원장(`iap_purchases`) 상태를 확인합니다. `canceled`·환불 건은 재지급 없이 종료 상태로 안내합니다.
+  - `PurchaseHistorySheet`에서는 앱 환경일 때 헤더의 `캐시 조회` 버튼으로 언제든 `queryPurchases()`를 직접 실행해 최신 로컬 보유 내역을 확인하고 서버 검증에 반영할 수 있습니다.
+
+---
+
 ## 백엔드 API 명세서 참조 (`auction-quiz-api` v1.60.0)
 
 프론트엔드 및 Android 클라이언트 작업 시 아래 공식 API 문서 및 OpenAPI 명세서를 기준으로 연동합니다.
@@ -184,8 +221,13 @@ webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackP
 - **인터랙티브 API 문서**: `https://auction-quiz-api.unbone80.workers.dev/docs`
 - **API 저장소**: `https://github.com/angularJS80/auction-quiz-api`
 
-### 주요 업데이트 이력 요약 (`v1.47.0` ~ `v1.83.0`)
+### 주요 업데이트 이력 요약 (`v1.47.0` ~ `v1.85.0`)
 
+- **v1.85.0 — Google Play 토큰 동기화 API (`POST /api/iap/purchases/sync`) 및 단일 구매 원장 통합**:
+  - `POST /api/iap/purchases/sync`: 프론트엔드에서 전달받은 `purchase_token`을 Google Play Developer API로 실시간 조회하여 DB 원장에 동기화하며, 취소·환불된 건은 재지급 없이 종료 상태(`canceled`)로 확정.
+  - 단일 구매 원장 통합 (`iap_purchases`): 기존 대기/로그 테이블에 중복 기록되던 결제 내역을 `purchase_token` 기준의 단일 구매 원장 테이블(`iap_purchases`)로 통합하여 멱등성 보장.
+  - 사용량/쿼터 로그 분리 (`user_usage_quota_logs`): 구매 이력 기록을 제거하고 실제 이용 횟수 차감 및 사용량 로그 전용으로 정리.
+  - 프론트엔드 연동 가이드: 캐시 복구 및 단건 결제 분리 처리(Single Purchase Separation & Cache Recovery) 표준화.
 - **v1.83.0 — Google Play 소모(`consume`) · 확정(`acknowledge`) 서버 처리**:
   - `GET /api/iap/purchases/unconsumed`, `GET /api/admin/iap/purchases/unconsumed`: `isAcknowledged`, `acknowledgementStatus`, `summary.unacknowledgedCount` 상태 보강
   - `POST /api/iap/purchases/consume`, `POST /api/iap/purchases/acknowledge`: 서버에서 Google Play 실제 소모/확정 요청 및 DB 갱신

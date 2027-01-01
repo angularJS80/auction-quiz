@@ -68,6 +68,8 @@ export const BILLING_EVENT_NAMES = [
   "auction-quiz-billing-purchases",
 ] as const;
 
+export type BillingSyncReason = "item_already_owned" | "query" | "resume_sync" | (string & {});
+
 export type OwnedPurchaseItem = {
   sku?: string;
   productType?: "inapp" | "subscription";
@@ -75,7 +77,23 @@ export type OwnedPurchaseItem = {
   orderId?: string;
   isAcknowledged?: boolean;
   purchaseState?: number | string;
+  purchaseOptionId?: string;
+  offerId?: string;
+  basePlanId?: string;
+  offerToken?: string;
   raw: Record<string, unknown>;
+};
+
+export type OwnedPurchasesEvent = {
+  seq: number;
+  eventName: string;
+  success: boolean;
+  purchases: OwnedPurchaseItem[];
+  error?: string;
+  reason?: BillingSyncReason;
+  productId?: string;
+  responseCode?: number | string;
+  raw: unknown;
 };
 
 export type BillingSyncResult = {
@@ -339,6 +357,7 @@ export function useAndroidBilling() {
   const [billingReady, setBillingReady] = useState<boolean>(() => readBillingReady());
   const [products, setProducts] = useState<BillingProductDetail[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [queryingOwned, setQueryingOwned] = useState(false);
   const [purchasingSku, setPurchasingSku] = useState<string | null>(null);
   const [ownedPurchases, setOwnedPurchases] = useState<OwnedPurchaseItem[]>([]);
   const [lastResult, setLastResult] = useState<BillingSyncResult | null>(null);
@@ -350,12 +369,22 @@ export function useAndroidBilling() {
     purchaseToken?: string;
     orderId?: string;
     status?: string;
+    reason?: BillingSyncReason;
+    responseCode?: number | string;
+    purchaseOptionId?: string;
+    offerId?: string;
+    basePlanId?: string;
+    offerToken?: string;
+    purchases?: OwnedPurchaseItem[];
     ok?: boolean;
     cancelled?: boolean;
     alreadyOwned?: boolean;
     message?: string;
     raw: unknown;
   } | null>(null);
+  const [lastOwnedPurchasesEvent, setLastOwnedPurchasesEvent] = useState<OwnedPurchasesEvent | null>(
+    null,
+  );
   const [lastConsumeEvent, setLastConsumeEvent] = useState<{
     seq: number;
     eventName: string;
@@ -366,13 +395,24 @@ export function useAndroidBilling() {
     raw: unknown;
   } | null>(null);
   const timeoutRef = useRef<number | null>(null);
+  const ownedTimeoutRef = useRef<number | null>(null);
   const purchaseSeqRef = useRef(0);
+  const ownedSeqRef = useRef(0);
   const consumeSeqRef = useRef(0);
+  const lastPurchaseEventDedupRef = useRef<{ sig: string; at: number } | null>(null);
+  const lastOwnedEventDedupRef = useRef<{ sig: string; at: number } | null>(null);
 
   const clearWaitTimeout = useCallback(() => {
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
+    }
+  }, []);
+
+  const clearOwnedTimeout = useCallback(() => {
+    if (ownedTimeoutRef.current !== null) {
+      window.clearTimeout(ownedTimeoutRef.current);
+      ownedTimeoutRef.current = null;
     }
   }, []);
 
@@ -499,6 +539,13 @@ export function useAndroidBilling() {
                     : "";
             if (!tok) continue;
             const rawType = String(obj.productType ?? obj.product_type ?? "").toLowerCase();
+            const readOptStr = (keys: string[]): string | undefined => {
+              for (const k of keys) {
+                const v = obj[k];
+                if (typeof v === "string" && v.trim()) return v.trim();
+              }
+              return undefined;
+            };
             items.push({
               sku: readFirstProductId([obj]),
               productType:
@@ -508,12 +555,7 @@ export function useAndroidBilling() {
                     ? "inapp"
                     : undefined,
               purchaseToken: tok,
-              orderId:
-                typeof obj.orderId === "string"
-                  ? obj.orderId.trim()
-                  : typeof obj.order_id === "string"
-                    ? obj.order_id.trim()
-                    : undefined,
+              orderId: readOptStr(["orderId", "order_id"]),
               isAcknowledged:
                 typeof obj.isAcknowledged === "boolean"
                   ? obj.isAcknowledged
@@ -524,6 +566,10 @@ export function useAndroidBilling() {
                 typeof obj.purchaseState === "number" || typeof obj.purchaseState === "string"
                   ? obj.purchaseState
                   : undefined,
+              purchaseOptionId: readOptStr(["purchaseOptionId", "purchase_option_id"]),
+              offerId: readOptStr(["offerId", "offer_id"]),
+              basePlanId: readOptStr(["basePlanId", "base_plan_id"]),
+              offerToken: readOptStr(["offerToken", "offer_token"]),
               raw: obj,
             });
           }
@@ -566,17 +612,61 @@ export function useAndroidBilling() {
             : "";
 
       const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
-      const responseCode = record?.responseCode ?? record?.code;
+      const rawReason = readStr(["reason", "syncReason", "sync_reason"]);
+      const reason: BillingSyncReason | undefined = rawReason
+        ? (rawReason.toLowerCase() as BillingSyncReason)
+        : undefined;
+      const rawResponseCode = record?.responseCode ?? record?.code;
+      const responseCode =
+        typeof rawResponseCode === "number" || typeof rawResponseCode === "string"
+          ? rawResponseCode
+          : undefined;
       const isConsumeOrAckEvent =
         statusText.includes("consume") || statusText.includes("acknowledge");
-      const singleOwnedFallback =
+      const isAlreadyOwnedStatus =
+        responseCode === 7 ||
+        responseCode === "ITEM_ALREADY_OWNED" ||
+        statusText.includes("already_owned") ||
+        reason === "item_already_owned" ||
+        rawError.toLowerCase().includes("already") ||
+        (readStr(["message"]) ?? "").includes("이미") ||
+        rawError.includes("이미");
+      const isPurchasesListEvent =
         !isConsumeOrAckEvent &&
-        eventName !== "auction-quiz-billing-purchases" &&
-        parsedOwned &&
-        parsedOwned.length === 1 &&
-        (statusText.includes("purchased") || statusText.includes("success") || statusText.includes("complete"))
-          ? parsedOwned[0]
+        parsedOwned !== null &&
+        (eventName === "auction-quiz-billing-purchases" ||
+          (eventName === "auction-quiz-billing-event" &&
+            !statusText &&
+            (typeof record?.success === "boolean" ||
+              reason === "query" ||
+              reason === "resume_sync" ||
+              reason === "item_already_owned")));
+      const eventSku = readFirstProductId(sources);
+      const eventPurchaseOptionId = readStr(["purchaseOptionId", "purchase_option_id"]);
+      const eventOfferId = readStr(["offerId", "offer_id"]);
+      const eventBasePlanId = readStr(["basePlanId", "base_plan_id"]);
+      const eventOfferToken = readStr(["offerToken", "offer_token"]);
+
+      const ownedMatchFallback =
+        !isConsumeOrAckEvent && !isPurchasesListEvent && parsedOwned && parsedOwned.length > 0
+          ? (() => {
+              if (eventSku) {
+                const bySku = parsedOwned.find((item) => item.sku === eventSku);
+                if (bySku) return bySku;
+              }
+              if (
+                parsedOwned.length === 1 &&
+                (isAlreadyOwnedStatus ||
+                  statusText.includes("purchased") ||
+                  statusText.includes("success") ||
+                  statusText.includes("complete"))
+              ) {
+                return parsedOwned[0];
+              }
+              return undefined;
+            })()
           : undefined;
+
       const purchaseToken =
         readStr(["purchaseToken", "purchase_token", "token"]) ??
         (typeof record?.purchase === "string" && record.purchase.trim()
@@ -586,34 +676,58 @@ export function useAndroidBilling() {
           ? record.data.trim()
           : undefined) ??
         directStringToken ??
-        singleOwnedFallback?.purchaseToken;
-      const orderId = readStr(["orderId", "order_id"]) ?? singleOwnedFallback?.orderId;
-      const eventSku = readFirstProductId(sources) ?? singleOwnedFallback?.sku;
+        ownedMatchFallback?.purchaseToken;
+      const orderId = readStr(["orderId", "order_id"]) ?? ownedMatchFallback?.orderId;
+      const resolvedSku = eventSku ?? ownedMatchFallback?.sku;
       const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();
       const productType: "inapp" | "subscription" | undefined =
         rawProductType === "subscription" || rawProductType === "subs"
           ? "subscription"
           : rawProductType === "inapp"
             ? "inapp"
-            : singleOwnedFallback?.productType;
+            : ownedMatchFallback?.productType;
       const isCancelled =
         statusText.includes("cancel") || record?.cancelled === true || record?.canceled === true;
-      const isAlreadyOwned =
-        responseCode === 7 ||
-        responseCode === "ITEM_ALREADY_OWNED" ||
-        statusText.includes("already_owned") ||
-        rawError.toLowerCase().includes("already") ||
-        (readStr(["message"]) ?? "").includes("이미") ||
-        rawError.includes("이미");
+      const isAlreadyOwned = !isPurchasesListEvent && isAlreadyOwnedStatus;
       const isSuccess =
         !rawError &&
         !isCancelled &&
         !isAlreadyOwned &&
         (record?.ok === true ||
+          record?.success === true ||
           Boolean(purchaseToken) ||
           statusText.includes("success") ||
           statusText.includes("purchased") ||
           statusText.includes("complete"));
+
+      if (isPurchasesListEvent && parsedOwned !== null) {
+        const listSuccess =
+          typeof record?.success === "boolean"
+            ? record.success
+            : record?.ok !== false && !rawError;
+        const tokenSig = parsedOwned
+          .map((item) => item.purchaseToken)
+          .sort()
+          .join(",");
+        const sig = `${reason ?? ""}|${resolvedSku ?? ""}|${responseCode ?? ""}|${listSuccess}|${rawError}|${tokenSig}`;
+        const now = Date.now();
+        const prevDedup = lastOwnedEventDedupRef.current;
+        if (!prevDedup || prevDedup.sig !== sig || now - prevDedup.at > 1200) {
+          lastOwnedEventDedupRef.current = { sig, at: now };
+          ownedSeqRef.current += 1;
+          setLastOwnedPurchasesEvent({
+            seq: ownedSeqRef.current,
+            eventName,
+            success: listSuccess,
+            purchases: parsedOwned,
+            error: rawError || undefined,
+            reason,
+            productId: resolvedSku,
+            responseCode,
+            raw: detail,
+          });
+        }
+      }
 
       if (isConsumeOrAckEvent) {
         const consumeOk = !rawError && record?.ok !== false && !statusText.includes("error") && !statusText.includes("fail");
@@ -635,27 +749,100 @@ export function useAndroidBilling() {
 
       if (
         !isConsumeOrAckEvent &&
+        !isPurchasesListEvent &&
         (purchaseToken ||
           isCancelled ||
           isAlreadyOwned ||
           statusText.includes("purchase") ||
           statusText.includes("error"))
       ) {
-        purchaseSeqRef.current += 1;
-        setLastPurchaseEvent({
-          seq: purchaseSeqRef.current,
+        const tokenSig = (parsedOwned ?? [])
+          .map((item) => item.purchaseToken)
+          .sort()
+          .join(",");
+        const sig = `${statusText}|${reason ?? ""}|${resolvedSku ?? ""}|${purchaseToken ?? ""}|${isAlreadyOwned}|${isCancelled}|${responseCode ?? ""}|${tokenSig}`;
+        const now = Date.now();
+        const prevDedup = lastPurchaseEventDedupRef.current;
+        if (!prevDedup || prevDedup.sig !== sig || now - prevDedup.at > 1200) {
+          lastPurchaseEventDedupRef.current = { sig, at: now };
+          purchaseSeqRef.current += 1;
+          setLastPurchaseEvent({
+            seq: purchaseSeqRef.current,
+            eventName,
+            sku: resolvedSku,
+            productType,
+            purchaseToken,
+            orderId,
+            status: statusText || (isAlreadyOwned ? "already_owned" : undefined),
+            reason,
+            responseCode,
+            purchaseOptionId: eventPurchaseOptionId ?? ownedMatchFallback?.purchaseOptionId,
+            offerId: eventOfferId ?? ownedMatchFallback?.offerId,
+            basePlanId: eventBasePlanId ?? ownedMatchFallback?.basePlanId,
+            offerToken: eventOfferToken ?? ownedMatchFallback?.offerToken,
+            purchases: parsedOwned ?? undefined,
+            ok: isSuccess,
+            cancelled: isCancelled,
+            alreadyOwned: isAlreadyOwned,
+            message: rawError || readStr(["message"]),
+            raw: detail,
+          });
+        }
+      }
+
+      if (isAlreadyOwned) {
+        clearWaitTimeout();
+        clearOwnedTimeout();
+        setSyncing(false);
+        setQueryingOwned(false);
+        setPurchasingSku(null);
+        setLastResult({
           eventName,
-          sku: eventSku,
-          productType,
-          purchaseToken,
-          orderId,
-          status: statusText || undefined,
-          ok: isSuccess,
-          cancelled: isCancelled,
-          alreadyOwned: isAlreadyOwned,
-          message: rawError || readStr(["message"]),
-          raw: detail,
+          at: formatNowTime(),
+          tone: "warn",
+          message:
+            rawError ||
+            readStr(["message"]) ||
+            "이미 보유 중인 결제가 감지되어 보유 구매 목록을 동기화했습니다.",
+          rawPayload: safeStringify(detail),
         });
+        return;
+      }
+
+      if (isPurchasesListEvent) {
+        clearWaitTimeout();
+        clearOwnedTimeout();
+        setSyncing(false);
+        setQueryingOwned(false);
+        const count = parsedOwned?.length ?? 0;
+        const listSuccess =
+          typeof record?.success === "boolean"
+            ? record.success
+            : record?.ok !== false && !rawError;
+        const reasonLabel =
+          reason === "item_already_owned"
+            ? " (이미 보유 감지)"
+            : reason === "resume_sync"
+              ? " (앱 복귀 동기화)"
+              : reason === "query"
+                ? " (로컬 캐시 조회)"
+                : "";
+        setLastResult({
+          eventName,
+          at: formatNowTime(),
+          tone: !listSuccess
+            ? count > 0
+              ? "warn"
+              : "err"
+            : reason === "item_already_owned" && count > 0
+              ? "warn"
+              : "info",
+          message: rawError
+            ? `보유 구매 목록 ${count}건을 수신했습니다${reasonLabel} (${rawError}).`
+            : `보유 구매 목록 ${count}건을 수신했습니다${reasonLabel}.`,
+          rawPayload: safeStringify(detail),
+        });
+        return;
       }
 
       if (rawError) {
@@ -718,11 +905,12 @@ export function useAndroidBilling() {
 
     return () => {
       clearWaitTimeout();
+      clearOwnedTimeout();
       for (const eventName of BILLING_EVENT_NAMES) {
         window.removeEventListener(eventName, handleBillingEvent);
       }
     };
-  }, [clearWaitTimeout]);
+  }, [clearOwnedTimeout, clearWaitTimeout]);
 
   const queryProductDetails = useCallback(() => {
     clearWaitTimeout();
@@ -972,22 +1160,32 @@ export function useAndroidBilling() {
   }, []);
 
   const queryOwnedPurchases = useCallback(() => {
+    clearOwnedTimeout();
     const bridge = window.AuctionQuizBilling;
     if (!bridge || typeof bridge.queryPurchases !== "function") {
+      setQueryingOwned(false);
       billingDebugWarn("queryPurchases unavailable");
       return false;
     }
+    setQueryingOwned(true);
     try {
+      // Android queryPurchases() collects cached INAPP + SUBS purchases without gating on isBillingReady().
       billingDebugLog("bridge.queryPurchases()");
       bridge.queryPurchases();
+      ownedTimeoutRef.current = window.setTimeout(() => {
+        ownedTimeoutRef.current = null;
+        setQueryingOwned(false);
+      }, 5000);
       return true;
     } catch (error) {
+      clearOwnedTimeout();
+      setQueryingOwned(false);
       billingDebugWarn("bridge.queryPurchases error", {
         message: error instanceof Error ? error.message : String(error),
       });
       return false;
     }
-  }, []);
+  }, [clearOwnedTimeout]);
 
   const clearLastResult = useCallback(() => {
     setLastResult(null);
@@ -1003,9 +1201,11 @@ export function useAndroidBilling() {
     products,
     ownedPurchases,
     syncing,
+    queryingOwned,
     purchasingSku,
     lastResult,
     lastPurchaseEvent,
+    lastOwnedPurchasesEvent,
     lastConsumeEvent,
     refreshBillingStatus,
     queryProductDetails,
