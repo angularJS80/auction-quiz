@@ -60,6 +60,11 @@ type GrantFeedback = {
   rawPayload?: string;
 };
 
+// [디버그용 — 별도 지시 없이 삭제 불가]
+// auction-quiz-billing-event 및 백엔드(grant/sync) 진단 카드 표시 여부.
+// 추후 결제 이슈 재점검 시 true로 전환해 사용하므로 관련 상태/로직(lastResult, billingTrace)과 UI 블록을 삭제하지 말 것.
+const SHOW_BILLING_DEBUG_PANEL = false;
+
 type BillingTraceFlag = {
   label: string;
   value: string;
@@ -562,8 +567,8 @@ export function MagnifierPurchaseSheet({
       });
       setGrantFeedback({
         tone: "info",
-        title: "POST /api/iap/quota/grant",
-        message: "purchaseToken만으로 Google Play 결제 검증 및 상품 확인 중...",
+        title: "결제완료 · 지급 중...",
+        message: "결제가 완료되어 이용권 지급을 처리하고 있습니다.",
       });
 
       try {
@@ -694,7 +699,7 @@ export function MagnifierPurchaseSheet({
               : "중복 결제 확인됨"
             : finalizedOnServer
               ? "지급 · 소모 처리 완료"
-              : "서버 검증 · 지급 완료",
+              : "결제완료 · 지급 완료",
           message: `${msg}${consumeNote}`,
           receipt,
           rawPayload: safeStringify(res),
@@ -1472,7 +1477,7 @@ export function MagnifierPurchaseSheet({
               )}
               <span>
                 {granting
-                  ? "서버 검증 · 지급 중..."
+                  ? "결제완료 · 지급 중..."
                   : purchasingSku !== null
                     ? "결제 요청 중..."
                     : selectedOption && selectedProductOptions.length > 1
@@ -1482,7 +1487,8 @@ export function MagnifierPurchaseSheet({
             </button>
           )}
 
-          {lastResult && (
+          {/* [디버그용 — 별도 지시 없이 삭제 불가] auction-quiz-billing-event 및 백엔드 응답 진단 카드 */}
+          {SHOW_BILLING_DEBUG_PANEL && lastResult && (
             <div className={`admin-intent-result is-${lastResult.tone}`} role="status">
               <div className="admin-intent-result-meta">
                 <strong>{`${lastResult.eventName} · ${lastResult.at}`}</strong>
@@ -1507,7 +1513,8 @@ export function MagnifierPurchaseSheet({
             </div>
           )}
 
-          {billingTrace && (
+          {/* [디버그용 — 별도 지시 없이 삭제 불가] grant/sync 호출 판별값 및 백엔드 응답 JSON 진단 카드 */}
+          {SHOW_BILLING_DEBUG_PANEL && billingTrace && (
             <div className={`admin-intent-result is-${billingTrace.tone}`} role="status">
               <div className="admin-intent-result-meta">
                 <strong>{billingTrace.title}</strong>
@@ -1616,7 +1623,8 @@ export function MagnifierPurchaseSheet({
                 </div>
               )}
               {grantFeedback.rawPayload &&
-                grantFeedback.rawPayload !== billingTrace?.responsePayload && (
+                (!SHOW_BILLING_DEBUG_PANEL ||
+                  grantFeedback.rawPayload !== billingTrace?.responsePayload) && (
                   <div className="admin-billing-raw-wrap">
                     <button
                       type="button"
