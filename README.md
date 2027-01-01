@@ -213,7 +213,7 @@ webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackP
     - 핵심 판별 값: `호출 API`, `이벤트`, `ok`, `purchaseToken`(마스킹), `alreadyOwned`, `cancelled`, `hasAccessToken`, `alreadyHandled`, `status`, `reason`, `responseCode`
     - 요청/응답 원본: `POST /api/iap/quota/grant` 또는 `POST /api/iap/purchases/sync` 호출 시 요청 Payload와 백엔드 응답/에러 JSON을 기본 펼쳐진 상태로 출력하며, 콘솔에도 `auction-quiz-billing-event` 수신 및 `grant` 요청·응답 로그를 남깁니다.
   - **결제 완료 이벤트(`auction-quiz-billing-event`) 점검 주의사항**: `status` / `state` / `type` / `action` / `result`가 모두 비어 있으면서 `purchases` 배열과 `success`(boolean) 또는 `reason`(`query` / `resume_sync` / `item_already_owned`)이 함께 오면 목록 이벤트(`isPurchasesListEvent`)로 분류되어 `grant`가 호출되지 않습니다. 정상 결제 완료 이벤트에는 `purchaseToken`과 함께 `status: "purchased"`(또는 `"success"`), `ok: true`(또는 `success: true`)를 포함해 전달하는 것을 권장합니다.
-  - `PurchaseHistorySheet`에서는 앱 환경일 때 헤더의 `캐시 조회` 버튼으로 언제든 `queryPurchases()`를 직접 실행해 최신 로컬 보유 내역을 확인하고 서버 검증에 반영할 수 있습니다.
+  - `PurchaseHistorySheet`에서는 앱 환경일 때 헤더의 `스토어 조회` 버튼으로 언제든 `queryPurchases()`를 직접 실행해 최신 보유 내역을 확인하고 서버 검증에 반영할 수 있습니다.
 
 ---
 

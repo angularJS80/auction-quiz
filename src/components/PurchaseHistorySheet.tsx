@@ -234,13 +234,13 @@ export function PurchaseHistorySheet({
               ? "ok"
               : "info",
           title: lastOwnedPurchasesEvent.success
-            ? "플레이스토어 캐시 조회 완료"
-            : "플레이스토어 캐시 조회 알림",
+            ? "스토어 조회 완료"
+            : "스토어 조회 알림",
           message: lastOwnedPurchasesEvent.error
-            ? `로컬 보유 내역 ${count}건을 조회했습니다 (${lastOwnedPurchasesEvent.error}).`
+            ? `스토어 보유 내역 ${count}건을 조회했습니다 (${lastOwnedPurchasesEvent.error}).`
             : count > 0
-              ? `로컬 보유 내역(INAPP·SUBS) ${count}건을 조회했습니다.`
-              : "현재 플레이스토어 로컬 캐시에 보유 중인 구매 내역이 없습니다.",
+              ? `스토어 보유 내역(INAPP·SUBS) ${count}건을 조회했습니다.`
+              : "현재 플레이스토어에 보유 중인 구매 내역이 없습니다.",
           rawPayload: safeStringify(lastOwnedPurchasesEvent.raw),
         });
       }
@@ -597,19 +597,19 @@ export function PurchaseHistorySheet({
         setBusyKey(rowKey);
         setFeedback({
           tone: "info",
-          title: forceAction === "acknowledge" ? "서버 확정(acknowledge) 중..." : "서버 소모(consume) 중...",
+          title: forceAction === "acknowledge" ? "영수증 승인완료 처리 중..." : "지급완료(consume) 처리 중...",
           message: "서버를 통해 Google Play 상태를 직접 갱신하고 있습니다.",
         });
         try {
           const res = await runServerAction(forceAction);
           setFeedback({
             tone: "ok",
-            title: forceAction === "acknowledge" ? "확정(acknowledge) 완료" : "소모(consume) 완료",
+            title: forceAction === "acknowledge" ? "영수증 승인완료" : "지급완료",
             message:
               res.message ||
               (forceAction === "acknowledge"
-                ? "Google Play 확정 처리와 DB 반영이 완료되었습니다."
-                : "Google Play 소모 처리와 DB 반영이 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
+                ? "Google Play 영수증 승인과 DB 반영이 완료되었습니다."
+                : "지급 및 소모(consume) 처리가 완료되었습니다. 이제 같은 상품을 다시 결제할 수 있습니다."),
             rawPayload: safeStringify(res),
           });
           if (bridgeAvailable) queryOwnedPurchases();
@@ -620,7 +620,7 @@ export function PurchaseHistorySheet({
           const errPayload = caught instanceof ApiError ? caught.payload : undefined;
           setFeedback({
             tone: "err",
-            title: forceAction === "acknowledge" ? "서버 확정 실패" : "서버 소모 실패",
+            title: forceAction === "acknowledge" ? "영수증 승인 실패" : "지급완료 처리 실패",
             message,
             rawPayload: errPayload !== undefined ? safeStringify(errPayload) : undefined,
           });
@@ -633,8 +633,8 @@ export function PurchaseHistorySheet({
       setBusyKey(rowKey);
       setFeedback({
         tone: "info",
-        title: "서버 검증 · 지급 중...",
-        message: "Google Play 결제 상태를 확인하고 이용 횟수를 반영하고 있습니다.",
+        title: "결제완료 · 지급 중...",
+        message: "결제 내역을 확인하고 이용권 지급을 처리하고 있습니다.",
       });
       try {
         const res = await onGrantQuota({ purchaseToken });
@@ -669,11 +669,11 @@ export function PurchaseHistorySheet({
           setRawOpen(true);
           setFeedback({
             tone: "warn",
-            title: "지급 완료 · Google Play 후처리 미완료/재시도 필요",
+            title: "승인완료 · 지급완료 후처리 재시도 필요",
             message:
               finalize.reason ||
               finalize.error ||
-              "Google Play 소모·확정 처리가 완료되지 않아 미처리 사유와 함께 대기 상태로 기록되었습니다.",
+              "Google Play 지급완료(consume) 또는 영수증 승인 처리가 완료되지 않아 미처리 상태로 기록되었습니다.",
             rawPayload: safeStringify(res),
           });
           await loadHistory(tab === "all");
@@ -686,7 +686,11 @@ export function PurchaseHistorySheet({
           setConfirmedVersion((v) => v + 1);
           setFeedback({
             tone: "ok",
-            title: res.alreadyProcessed ? "후처리 재시도 완료" : "구매 적용 · 소모 완료",
+            title: res.alreadyProcessed
+              ? "후처리 재시도 완료"
+              : resolvedType === "subscription"
+                ? "구독 승인완료"
+                : "지급완료",
             message: res.message || "결제 반영과 Google Play 상태 처리가 완료되었습니다.",
             rawPayload: safeStringify(res),
           });
@@ -700,13 +704,13 @@ export function PurchaseHistorySheet({
               tone: "ok",
               title:
                 actionKind === "acknowledge"
-                  ? "구매 적용 · 확정 완료"
-                  : "구매 적용 · 소모 완료",
+                  ? "구독 승인완료"
+                  : "지급완료",
               message:
                 actionRes.message ||
                 (actionKind === "acknowledge"
-                  ? "결제 반영과 Google Play 확정 처리가 완료되었습니다."
-                  : "결제 반영과 Google Play 소모 처리가 완료되었습니다."),
+                  ? "결제 반영과 영수증 승인완료 처리가 완료되었습니다."
+                  : "이용권 지급과 소모(consume) 처리가 완료되었습니다."),
               rawPayload: safeStringify({ grant: res, [actionKind]: actionRes }),
             });
             if (bridgeAvailable) queryOwnedPurchases();
@@ -721,9 +725,9 @@ export function PurchaseHistorySheet({
             setRawOpen(true);
             setFeedback({
               tone: "warn",
-              title: res.alreadyProcessed ? "이미 지급됨 · 후속 처리 필요" : "서버 지급 완료 · 후속 처리 실패",
+              title: res.alreadyProcessed ? "이미 지급됨 · 후속 처리 필요" : "결제 확인됨 · 지급완료 후속 처리 실패",
               message: `${
-                consumeErr instanceof Error ? consumeErr.message : "소모/확정 요청 실패"
+                consumeErr instanceof Error ? consumeErr.message : "지급완료/영수증 승인 요청 실패"
               }${fallbackSent ? " (안드로이드 앱 브리지로 보조 요청함)" : ""}`,
               rawPayload: safeStringify({
                 grant: res,
@@ -747,7 +751,7 @@ export function PurchaseHistorySheet({
         setRawOpen(true);
         setFeedback({
           tone: "err",
-          title: "서버 검증 실패 · 미처리",
+          title: "결제 확인 실패 · 미처리",
           message,
           rawPayload: safeStringify(errPayload),
         });
@@ -779,7 +783,7 @@ export function PurchaseHistorySheet({
       setFeedback({
         tone: "warn",
         title: "로그인 필요",
-        message: "일괄 소모·확정 처리를 위해 로그인이 필요합니다.",
+        message: "일괄 지급완료·영수증 승인 처리를 위해 로그인이 필요합니다.",
       });
       return;
     }
@@ -882,8 +886,8 @@ export function PurchaseHistorySheet({
 
       setBatchProgress({ done: total, total });
       const parts = [
-        consumedCount > 0 ? `소모 완료 ${consumedCount}건` : "",
-        ackedCount > 0 ? `확정 완료 ${ackedCount}건` : "",
+        consumedCount > 0 ? `지급완료 ${consumedCount}건` : "",
+        ackedCount > 0 ? `승인완료 ${ackedCount}건` : "",
         failed > 0 ? `실패 ${failed}건` : "",
       ]
         .filter(Boolean)
@@ -944,14 +948,14 @@ export function PurchaseHistorySheet({
                   <span className="admin-billing-state-tag">미처리 {pendingRows.length}</span>
                 )}
                 {unacknowledgedCount > 0 && (
-                  <span className="admin-billing-state-tag">미확정 {unacknowledgedCount}</span>
+                  <span className="admin-billing-state-tag">영수증 미승인 {unacknowledgedCount}</span>
                 )}
                 {failedCount > 0 && (
                   <span className="admin-billing-state-tag">실패 {failedCount}</span>
                 )}
               </div>
               <span className="glossary-sheet-sub">
-                서버에서 Google Play 소모·확정 상태 확인 및 재시도
+                승인완료(영수증 확인) · 지급완료(상품 지급 및 재구매 가능)
               </span>
             </div>
           </div>
@@ -970,20 +974,20 @@ export function PurchaseHistorySheet({
                     manualCacheQueryRef.current = false;
                     setFeedback({
                       tone: "warn",
-                      title: "캐시 조회 불가",
+                      title: "스토어 조회 불가",
                       message: "안드로이드 결제 브리지의 queryPurchases()를 호출할 수 없습니다.",
                     });
                   }
                 }}
-                aria-label="플레이스토어 캐시 보유 내역 조회"
-                title="준비 상태와 무관하게 로컬 보유 내역(INAPP·SUBS) 조회"
+                aria-label="플레이스토어 보유 내역 조회"
+                title="준비 상태와 무관하게 스토어 보유 내역(INAPP·SUBS) 조회"
               >
                 {queryingOwned ? (
                   <LoaderCircle size={12} className="spin" aria-hidden="true" />
                 ) : (
                   <RefreshCw size={12} aria-hidden="true" />
                 )}
-                <span>캐시 조회</span>
+                <span>스토어 조회</span>
               </button>
             )}
             <button
@@ -1070,7 +1074,7 @@ export function PurchaseHistorySheet({
           ) : visibleRows.length === 0 ? (
             <div className="magnifier-store-empty">
               {tab === "pending"
-                ? "미처리·미소비 결제가 없습니다."
+                ? "미처리·미지급 결제가 없습니다."
                 : "조회된 결제 내역이 없습니다."}
             </div>
           ) : (
@@ -1120,17 +1124,23 @@ export function PurchaseHistorySheet({
                           <span className="admin-billing-state-tag">취소·환불됨</span>
                         ) : isDone ? (
                           <span className="admin-billing-count-tag">
-                            {isSub ? "구독 승인됨" : "소비 완료"}
+                            {isSub ? "구독 승인완료" : "지급완료"}
                           </span>
                         ) : isFailedRetry ? (
                           <span className="admin-billing-state-tag">실패 · 재시도 필요</span>
                         ) : isConsumedOnlyUnacked ? (
-                          <span className="admin-billing-state-tag">소비 완료 · 미확정</span>
+                          <span className="admin-billing-state-tag">지급완료 · 영수증 승인 대기</span>
                         ) : alreadyGranted ? (
-                          <span className="admin-billing-count-tag">서버 지급 완료</span>
+                          <span className="admin-billing-count-tag">
+                            {row.isAcknowledged ? "승인완료 · 지급 대기" : "지급 처리됨 · 완료 대기"}
+                          </span>
                         ) : (
                           <span className="admin-billing-state-tag">
-                            {isSub ? "구독 보유" : "미소비 결제"}
+                            {isSub
+                              ? "구독 승인 대기"
+                              : row.isAcknowledged
+                                ? "승인완료 · 지급 대기"
+                                : "결제 확인 · 지급 대기"}
                           </span>
                         )}
                       </div>
@@ -1178,12 +1188,12 @@ export function PurchaseHistorySheet({
                             ) : null}
                             <span>
                               {isFailedRetry
-                                ? "소모·확정 재시도"
+                                ? "지급완료 재시도"
                                 : verifyState?.error || verifiedData?.ok === false
-                                  ? "구매 적용 다시 시도"
+                                  ? "지급 다시 시도"
                                   : isSub
-                                    ? "구매 적용 + 구독 승인"
-                                    : "구매 적용 + 소모 처리"}
+                                    ? "구독 승인완료 처리"
+                                    : "지급완료 처리"}
                             </span>
                           </button>
                         ) : isConsumedOnlyUnacked ? (
@@ -1206,7 +1216,7 @@ export function PurchaseHistorySheet({
                             {busyKey === row.key ? (
                               <LoaderCircle size={13} className="spin" aria-hidden="true" />
                             ) : null}
-                            <span>확정(acknowledge) 처리</span>
+                            <span>영수증 승인완료 처리</span>
                           </button>
                         ) : (
                           <>
@@ -1229,7 +1239,7 @@ export function PurchaseHistorySheet({
                               {busyKey === row.key ? (
                                 <LoaderCircle size={13} className="spin" aria-hidden="true" />
                               ) : null}
-                              <span>{isSub ? "구독 승인만 처리" : "소모만 처리"}</span>
+                              <span>{isSub ? "구독 승인만 처리" : "지급완료(consume) 처리"}</span>
                             </button>
                             {!isSub && row.isExplicitUnacked && (
                               <button
@@ -1248,7 +1258,7 @@ export function PurchaseHistorySheet({
                                   })
                                 }
                               >
-                                확정만 처리
+                                영수증 승인만 처리
                               </button>
                             )}
                           </>

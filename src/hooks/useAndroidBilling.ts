@@ -881,7 +881,7 @@ export function useAndroidBilling() {
             : reason === "resume_sync"
               ? " (앱 복귀 동기화)"
               : reason === "query"
-                ? " (로컬 캐시 조회)"
+                ? " (스토어 조회)"
                 : "";
         setLastResult({
           eventName,
