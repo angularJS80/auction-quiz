@@ -60,6 +60,70 @@ type GrantFeedback = {
   rawPayload?: string;
 };
 
+type BillingTraceFlag = {
+  label: string;
+  value: string;
+};
+
+type BillingTrace = {
+  tone: "info" | "ok" | "warn" | "err";
+  title: string;
+  at: string;
+  message: string;
+  calledApi: string;
+  flags: BillingTraceFlag[];
+  requestPayload?: string;
+  responsePayload?: string;
+};
+
+function formatTraceTime(): string {
+  const now = new Date();
+  return [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+function maskTraceToken(token?: string): string {
+  const trimmed = token?.trim() ?? "";
+  if (!trimmed) return "없음";
+  if (trimmed.length <= 12) return `${trimmed} (${trimmed.length}자)`;
+  return `${trimmed.slice(0, 6)}…${trimmed.slice(-4)} (${trimmed.length}자)`;
+}
+
+function buildTraceFlags(input: {
+  eventName: string;
+  ok?: boolean;
+  purchaseToken?: string;
+  alreadyOwned?: boolean;
+  cancelled?: boolean;
+  status?: string;
+  reason?: string;
+  responseCode?: number | string;
+  hasAccessToken: boolean;
+  alreadyHandled: boolean;
+  isPurchasesList?: boolean;
+  purchasesCount?: number;
+}): BillingTraceFlag[] {
+  return [
+    { label: "이벤트", value: input.eventName || "-" },
+    { label: "ok", value: input.ok === undefined ? "undefined" : String(input.ok) },
+    { label: "purchaseToken", value: maskTraceToken(input.purchaseToken) },
+    { label: "alreadyOwned", value: String(Boolean(input.alreadyOwned)) },
+    { label: "cancelled", value: String(Boolean(input.cancelled)) },
+    { label: "hasAccessToken", value: String(input.hasAccessToken) },
+    { label: "alreadyHandled", value: String(input.alreadyHandled) },
+    { label: "status", value: input.status || "-" },
+    { label: "reason", value: input.reason || "-" },
+    {
+      label: "responseCode",
+      value: input.responseCode !== undefined ? String(input.responseCode) : "-",
+    },
+    ...(input.isPurchasesList
+      ? [{ label: "목록 건수", value: `${input.purchasesCount ?? 0}건 (목록 이벤트)` }]
+      : []),
+  ];
+}
+
 type DisplayOption = {
   id: string;
   purchaseOptionId?: string;
@@ -278,8 +342,11 @@ export function MagnifierPurchaseSheet({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [rawOpen, setRawOpen] = useState(false);
+  const [eventRawOpen, setEventRawOpen] = useState(false);
+  const [traceRawOpen, setTraceRawOpen] = useState(true);
   const [granting, setGranting] = useState(false);
   const [grantFeedback, setGrantFeedback] = useState<GrantFeedback | null>(null);
+  const [billingTrace, setBillingTrace] = useState<BillingTrace | null>(null);
   const [failedGrant, setFailedGrant] = useState<{
     purchaseToken: string;
     productType: "inapp" | "subscription" | "auto";
@@ -334,6 +401,7 @@ export function MagnifierPurchaseSheet({
     if (!open) {
       setFailedGrant(null);
       setRawOpen(false);
+      setEventRawOpen(false);
       return;
     }
     const { available } = refreshBillingStatus();
@@ -413,8 +481,26 @@ export function MagnifierPurchaseSheet({
       purchaseToken: string;
       rawEvent: unknown;
       forceConsumeOnly?: boolean;
+      traceFlags?: BillingTraceFlag[];
     }) => {
-      const { productType = "auto", purchaseToken: token, rawEvent, forceConsumeOnly } = input;
+      const {
+        productType = "auto",
+        purchaseToken: token,
+        rawEvent,
+        forceConsumeOnly,
+        traceFlags,
+      } = input;
+      const resolvedFlags = (hasAccessToken: boolean): BillingTraceFlag[] =>
+        traceFlags ??
+        buildTraceFlags({
+          eventName: "manual-retry",
+          ok: true,
+          purchaseToken: token,
+          alreadyOwned: false,
+          cancelled: false,
+          hasAccessToken,
+          alreadyHandled: handledTokensRef.current.has(token),
+        });
       const runConsumeOrAck = (resolvedType: "inapp" | "subscription" | "auto") => {
         if (resolvedType === "subscription") {
           return acknowledgePurchaseToken(token);
@@ -443,6 +529,14 @@ export function MagnifierPurchaseSheet({
 
       const currentToken = accessTokenRef.current;
       if (!currentToken) {
+        setBillingTrace({
+          tone: "warn",
+          title: "grant 호출 차단됨 · 로그인 토큰 누락",
+          at: formatTraceTime(),
+          message: "accessToken이 없어 POST /api/iap/quota/grant를 호출하지 않았습니다.",
+          calledApi: "미호출",
+          flags: resolvedFlags(false),
+        });
         setGrantFeedback({
           tone: "warn",
           title: "로그인 필요",
@@ -452,9 +546,20 @@ export function MagnifierPurchaseSheet({
         return;
       }
 
+      const grantReqPayload = { purchaseToken: token };
       setGranting(true);
       setFailedGrant(null);
       setRawOpen(false);
+      setTraceRawOpen(true);
+      setBillingTrace({
+        tone: "info",
+        title: "POST /api/iap/quota/grant 호출 중",
+        at: formatTraceTime(),
+        message: "서버로 grant 요청을 전송했습니다. 백엔드 응답을 기다리는 중입니다...",
+        calledApi: "POST /api/iap/quota/grant",
+        flags: resolvedFlags(true),
+        requestPayload: safeStringify(grantReqPayload),
+      });
       setGrantFeedback({
         tone: "info",
         title: "POST /api/iap/quota/grant",
@@ -462,10 +567,8 @@ export function MagnifierPurchaseSheet({
       });
 
       try {
-        console.log("[POST /api/iap/quota/grant request]", { token });
-        const res = await onGrantQuotaRef.current({
-          purchaseToken: token,
-        });
+        console.log("[POST /api/iap/quota/grant request]", grantReqPayload);
+        const res = await onGrantQuotaRef.current(grantReqPayload);
         console.log("[POST /api/iap/quota/grant response]", res);
         if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
           const errMessage =
@@ -498,20 +601,32 @@ export function MagnifierPurchaseSheet({
           );
 
         if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
+          const finalizeMsg = `${
+            finalize.reason ||
+            finalize.error ||
+            "Google Play 소모·확정 요청이 아직 완료되지 않았습니다."
+          } 아래 응답 JSON에서 미처리 사유를 확인할 수 있으며, 지급된 횟수는 보존됩니다.`;
           setFailedGrant({
             purchaseToken: token,
             productType: resolvedProductType,
             rawEvent: res,
           });
           setRawOpen(true);
+          setTraceRawOpen(true);
+          setBillingTrace({
+            tone: "warn",
+            title: "POST /api/iap/quota/grant 응답 · 후처리 미완료/재시도 필요",
+            at: formatTraceTime(),
+            message: finalizeMsg,
+            calledApi: "POST /api/iap/quota/grant",
+            flags: resolvedFlags(true),
+            requestPayload: safeStringify(grantReqPayload),
+            responsePayload: safeStringify(res),
+          });
           setGrantFeedback({
             tone: "warn",
             title: "이용 횟수 지급 완료 · 후처리 미완료/재시도 필요",
-            message: `${
-              finalize.reason ||
-              finalize.error ||
-              "Google Play 소모·확정 요청이 아직 완료되지 않았습니다."
-            } 아래 응답 JSON에서 미처리 사유를 확인할 수 있으며, 지급된 횟수는 보존됩니다.`,
+            message: finalizeMsg,
             receipt,
             showHistoryLink: true,
             rawPayload: safeStringify(res),
@@ -554,6 +669,23 @@ export function MagnifierPurchaseSheet({
           setRawOpen(true);
         }
         setFailedGrant(null);
+        setTraceRawOpen(true);
+        setBillingTrace({
+          tone: already && !finalizedOnServer ? "warn" : "ok",
+          title: already
+            ? finalizedOnServer
+              ? "POST /api/iap/quota/grant 응답 · 재시도 처리 완료"
+              : "POST /api/iap/quota/grant 응답 · 중복 결제 확인됨"
+            : finalizedOnServer
+              ? "POST /api/iap/quota/grant 응답 · 지급 · 소모 완료"
+              : "POST /api/iap/quota/grant 응답 · 서버 검증 · 지급 완료",
+          at: formatTraceTime(),
+          message: `${msg}${consumeNote}`,
+          calledApi: "POST /api/iap/quota/grant",
+          flags: resolvedFlags(true),
+          requestPayload: safeStringify(grantReqPayload),
+          responsePayload: safeStringify(res),
+        });
         setGrantFeedback({
           tone: already && !finalizedOnServer ? "warn" : "ok",
           title: already
@@ -589,6 +721,17 @@ export function MagnifierPurchaseSheet({
           rawEvent,
         });
         setRawOpen(true);
+        setTraceRawOpen(true);
+        setBillingTrace({
+          tone: "err",
+          title: "POST /api/iap/quota/grant 실패 응답",
+          at: formatTraceTime(),
+          message,
+          calledApi: "POST /api/iap/quota/grant",
+          flags: resolvedFlags(true),
+          requestPayload: safeStringify(grantReqPayload),
+          responsePayload: safeStringify(backendPayload),
+        });
         setGrantFeedback({
           tone: "err",
           title: "서버 검증 실패 · 미처리",
@@ -612,6 +755,7 @@ export function MagnifierPurchaseSheet({
       purchases?: OwnedPurchaseItem[];
       hasPurchasesPayload: boolean;
       rawEvent: unknown;
+      traceFlags?: BillingTraceFlag[];
     }) => {
       const targetSku = input.sku || selectedSkuRef.current || undefined;
       const optionHint = input.purchaseOptionId || selectedOptionIdRef.current || undefined;
@@ -631,6 +775,18 @@ export function MagnifierPurchaseSheet({
         (candidates.length === 1 ? candidates[0] : undefined);
 
       const resolvedToken = input.purchaseToken || matchedOwned?.purchaseToken;
+      const recoveryFlags = (hasAccessToken: boolean): BillingTraceFlag[] =>
+        input.traceFlags ??
+        buildTraceFlags({
+          eventName: "auction-quiz-billing-purchases",
+          ok: true,
+          purchaseToken: resolvedToken,
+          alreadyOwned: true,
+          cancelled: false,
+          reason: "item_already_owned",
+          hasAccessToken,
+          alreadyHandled: Boolean(resolvedToken && handledTokensRef.current.has(resolvedToken)),
+        });
       const sig = `${targetSku ?? ""}|${optionHint ?? ""}|${resolvedToken ?? ""}|${candidates
         .map((c) => c.purchaseToken)
         .sort()
@@ -638,6 +794,15 @@ export function MagnifierPurchaseSheet({
       const now = Date.now();
       const prev = handledAlreadyOwnedSigRef.current;
       if (prev && prev.sig === sig && now - prev.at < 1500) {
+        setBillingTrace({
+          tone: "warn",
+          title: "grant 미호출 · alreadyOwned 중복 이벤트 무시",
+          at: formatTraceTime(),
+          message:
+            "동일한 alreadyOwned 이벤트가 1.5초 내 재수신되어 sync 중복 호출이 억제되었습니다.",
+          calledApi: "미호출 (중복 억제)",
+          flags: recoveryFlags(Boolean(accessTokenRef.current)),
+        });
         return;
       }
       handledAlreadyOwnedSigRef.current = { sig, at: now };
@@ -663,6 +828,15 @@ export function MagnifierPurchaseSheet({
           queryOwnedPurchases();
         }
         setFailedGrant(null);
+        setBillingTrace({
+          tone: "warn",
+          title: "grant 미호출 · alreadyOwned(purchaseToken 없음)",
+          at: formatTraceTime(),
+          message:
+            "alreadyOwned 분기로 들어왔지만 purchaseToken을 찾지 못해 grant/sync 모두 호출하지 못했습니다.",
+          calledApi: "미호출",
+          flags: recoveryFlags(Boolean(accessTokenRef.current)),
+        });
         setGrantFeedback({
           tone: "warn",
           title: "미소비 일회성 결제 감지",
@@ -681,6 +855,15 @@ export function MagnifierPurchaseSheet({
           productType: resolvedProductType,
           rawEvent: input.rawEvent,
         });
+        setBillingTrace({
+          tone: "warn",
+          title: "grant/sync 미호출 · 로그인 토큰 누락",
+          at: formatTraceTime(),
+          message:
+            "alreadyOwned 상태에서 accessToken이 없어 sync API를 호출하지 못했습니다.",
+          calledApi: "미호출",
+          flags: recoveryFlags(false),
+        });
         setGrantFeedback({
           tone: "warn",
           title: "미소비 결제 확인됨 · 로그인 필요",
@@ -692,8 +875,27 @@ export function MagnifierPurchaseSheet({
         return;
       }
 
+      const syncPayload = {
+        purchaseToken: resolvedToken,
+        ...(matchedOwned?.sku || targetSku
+          ? { sku: matchedOwned?.sku || targetSku, productId: matchedOwned?.sku || targetSku }
+          : {}),
+        ...(matchedOwned?.orderId ? { orderId: matchedOwned.orderId } : {}),
+        productType: resolvedProductType,
+      };
       setGranting(true);
       setFailedGrant(null);
+      setTraceRawOpen(true);
+      setBillingTrace({
+        tone: "info",
+        title: "grant 대신 POST /api/iap/purchases/sync 호출 중",
+        at: formatTraceTime(),
+        message:
+          "alreadyOwned 감지 → grant가 아니라 Google Play 원장 동기화(sync) API를 호출합니다.",
+        calledApi: "POST /api/iap/purchases/sync",
+        flags: recoveryFlags(true),
+        requestPayload: safeStringify(syncPayload),
+      });
       setGrantFeedback({
         tone: "info",
         title: "보유 결제 상태 동기화 중...",
@@ -701,19 +903,23 @@ export function MagnifierPurchaseSheet({
       });
 
       try {
-        const syncRes = await syncIapPurchase(currentToken, {
-          purchaseToken: resolvedToken,
-          ...(matchedOwned?.sku || targetSku
-            ? { sku: matchedOwned?.sku || targetSku, productId: matchedOwned?.sku || targetSku }
-            : {}),
-          ...(matchedOwned?.orderId ? { orderId: matchedOwned.orderId } : {}),
-          productType: resolvedProductType,
-        });
+        const syncRes = await syncIapPurchase(currentToken, syncPayload);
         const receipt = extractVerifiedReceipt(syncRes, productsRef.current);
 
         if (isStateCanceled(syncRes)) {
           handledTokensRef.current.add(resolvedToken);
           setFailedGrant(null);
+          setBillingTrace({
+            tone: "warn",
+            title: "POST /api/iap/purchases/sync 응답 · 취소·환불됨",
+            at: formatTraceTime(),
+            message:
+              "alreadyOwned 분기로 sync 호출 완료 → 취소/환불(canceled) 상태로 확인되었습니다.",
+            calledApi: "POST /api/iap/purchases/sync",
+            flags: recoveryFlags(true),
+            requestPayload: safeStringify(syncPayload),
+            responsePayload: safeStringify(syncRes),
+          });
           setGrantFeedback({
             tone: "warn",
             title: "취소·환불된 결제 확인됨",
@@ -742,6 +948,22 @@ export function MagnifierPurchaseSheet({
         ) {
           handledTokensRef.current.add(resolvedToken);
           setFailedGrant(null);
+          setBillingTrace({
+            tone: "ok",
+            title:
+              resolvedProductType === "subscription"
+                ? "POST /api/iap/purchases/sync 응답 · 구독 보유 확인됨"
+                : "POST /api/iap/purchases/sync 응답 · 소모 완료 확인됨",
+            at: formatTraceTime(),
+            message:
+              resolvedProductType === "subscription"
+                ? "이미 활성·확정된 구독 상품입니다."
+                : "서버에서 소모 완료가 확인되었습니다. 잠시 후 다시 결제할 수 있습니다.",
+            calledApi: "POST /api/iap/purchases/sync",
+            flags: recoveryFlags(true),
+            requestPayload: safeStringify(syncPayload),
+            responsePayload: safeStringify(syncRes),
+          });
           setGrantFeedback({
             tone: "ok",
             title: resolvedProductType === "subscription" ? "구독 보유 확인됨" : "소모 완료 확인됨",
@@ -761,6 +983,17 @@ export function MagnifierPurchaseSheet({
           productType: resolvedProductType,
           rawEvent: syncRes,
         });
+        setBillingTrace({
+          tone: "warn",
+          title: "POST /api/iap/purchases/sync 응답 · 미소비 보유 결제",
+          at: formatTraceTime(),
+          message:
+            "alreadyOwned 분기로 sync 호출 완료 → 미소비/미처리 결제로 확인되었습니다. 아래 '소모·확정 재시도' 버튼으로 grant를 다시 시도할 수 있습니다.",
+          calledApi: "POST /api/iap/purchases/sync",
+          flags: recoveryFlags(true),
+          requestPayload: safeStringify(syncPayload),
+          responsePayload: safeStringify(syncRes),
+        });
         setGrantFeedback({
           tone: "warn",
           title: "미소비 보유 결제 감지 · 복구 가능",
@@ -773,12 +1006,31 @@ export function MagnifierPurchaseSheet({
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "보유 결제 동기화 중 오류가 발생했습니다.";
+        const syncErrPayload =
+          caught instanceof ApiError && caught.payload !== undefined
+            ? caught.payload
+            : {
+                ok: false,
+                ...(caught instanceof ApiError ? { status: caught.status, code: caught.code } : {}),
+                error: message,
+              };
         setFailedGrant({
           purchaseToken: resolvedToken,
           productType: resolvedProductType,
           rawEvent: input.rawEvent,
         });
         setRawOpen(true);
+        setTraceRawOpen(true);
+        setBillingTrace({
+          tone: "err",
+          title: "POST /api/iap/purchases/sync 실패 응답",
+          at: formatTraceTime(),
+          message,
+          calledApi: "POST /api/iap/purchases/sync",
+          flags: recoveryFlags(true),
+          requestPayload: safeStringify(syncPayload),
+          responsePayload: safeStringify(syncErrPayload),
+        });
         setGrantFeedback({
           tone: "warn",
           title: "미소비 결제 감지 · 동기화 실패",
@@ -800,7 +1052,34 @@ export function MagnifierPurchaseSheet({
     processedSeqRef.current = lastPurchaseEvent.seq;
     console.log("[auction-quiz-billing-event received]", lastPurchaseEvent);
 
+    const hasAccessToken = Boolean(accessTokenRef.current);
+    const alreadyHandled = Boolean(
+      lastPurchaseEvent.purchaseToken &&
+        handledTokensRef.current.has(lastPurchaseEvent.purchaseToken),
+    );
+    const flags = buildTraceFlags({
+      eventName: lastPurchaseEvent.eventName,
+      ok: lastPurchaseEvent.ok,
+      purchaseToken: lastPurchaseEvent.purchaseToken,
+      alreadyOwned: lastPurchaseEvent.alreadyOwned,
+      cancelled: lastPurchaseEvent.cancelled,
+      status: lastPurchaseEvent.status,
+      reason: lastPurchaseEvent.reason,
+      responseCode: lastPurchaseEvent.responseCode,
+      hasAccessToken,
+      alreadyHandled,
+    });
+
     if (lastPurchaseEvent.alreadyOwned) {
+      setBillingTrace({
+        tone: "warn",
+        title: "grant 미호출 · alreadyOwned 분기",
+        at: formatTraceTime(),
+        message:
+          "alreadyOwned(이미 보유) 감지 → grant 대신 POST /api/iap/purchases/sync 분기로 이동합니다.",
+        calledApi: "POST /api/iap/purchases/sync (분기)",
+        flags,
+      });
       void handleAlreadyOwnedRecovery({
         sku: lastPurchaseEvent.sku,
         purchaseToken: lastPurchaseEvent.purchaseToken,
@@ -809,16 +1088,38 @@ export function MagnifierPurchaseSheet({
         purchases: lastPurchaseEvent.purchases,
         hasPurchasesPayload: Array.isArray(lastPurchaseEvent.purchases),
         rawEvent: lastPurchaseEvent.raw,
+        traceFlags: flags,
       });
       return;
     }
 
     if (!lastPurchaseEvent.ok || !lastPurchaseEvent.purchaseToken) {
+      const reasons: string[] = [];
+      if (lastPurchaseEvent.cancelled) reasons.push("cancelled=true (결제 취소)");
+      if (!lastPurchaseEvent.ok) reasons.push(`ok=${String(lastPurchaseEvent.ok)}`);
+      if (!lastPurchaseEvent.purchaseToken) reasons.push("purchaseToken 없음");
+      setBillingTrace({
+        tone: lastPurchaseEvent.cancelled ? "warn" : "err",
+        title: "grant 호출 차단됨",
+        at: formatTraceTime(),
+        message: `차단 사유: ${reasons.join(", ")} → POST /api/iap/quota/grant를 호출하지 않았습니다.`,
+        calledApi: "미호출",
+        flags,
+      });
       return;
     }
 
     const token = lastPurchaseEvent.purchaseToken;
     if (handledTokensRef.current.has(token)) {
+      setBillingTrace({
+        tone: "warn",
+        title: "grant 호출 차단됨 · 이미 처리된 토큰",
+        at: formatTraceTime(),
+        message:
+          "현재 세션에서 이미 처리된 purchaseToken(handledTokensRef)이어서 중복 grant 호출이 차단되었습니다.",
+        calledApi: "미호출",
+        flags,
+      });
       return;
     }
     const sku = lastPurchaseEvent.sku || undefined;
@@ -835,6 +1136,7 @@ export function MagnifierPurchaseSheet({
       productType,
       purchaseToken: token,
       rawEvent: lastPurchaseEvent.raw,
+      traceFlags: flags,
     });
   }, [handleAlreadyOwnedRecovery, lastPurchaseEvent, processTokenGrantAndConsume]);
 
@@ -844,13 +1146,51 @@ export function MagnifierPurchaseSheet({
     if (lastOwnedPurchasesEvent.seq === processedOwnedSeqRef.current) return;
     processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
 
-    if (lastOwnedPurchasesEvent.reason !== "item_already_owned") return;
+    const flags = buildTraceFlags({
+      eventName: lastOwnedPurchasesEvent.eventName,
+      ok: lastOwnedPurchasesEvent.success,
+      purchaseToken: lastOwnedPurchasesEvent.purchases[0]?.purchaseToken,
+      alreadyOwned: lastOwnedPurchasesEvent.reason === "item_already_owned",
+      cancelled: false,
+      reason: lastOwnedPurchasesEvent.reason,
+      responseCode: lastOwnedPurchasesEvent.responseCode,
+      hasAccessToken: Boolean(accessTokenRef.current),
+      alreadyHandled: Boolean(
+        lastOwnedPurchasesEvent.purchases[0]?.purchaseToken &&
+          handledTokensRef.current.has(lastOwnedPurchasesEvent.purchases[0].purchaseToken),
+      ),
+      isPurchasesList: true,
+      purchasesCount: lastOwnedPurchasesEvent.purchases.length,
+    });
 
+    if (lastOwnedPurchasesEvent.reason !== "item_already_owned") {
+      setBillingTrace({
+        tone: "warn",
+        title: "grant 미호출 · 목록 이벤트로 분류됨",
+        at: formatTraceTime(),
+        message:
+          "status가 없거나 purchases 목록 이벤트(isPurchasesListEvent)로 분류되어 grant를 호출하지 않았습니다.",
+        calledApi: "미호출",
+        flags,
+      });
+      return;
+    }
+
+    setBillingTrace({
+      tone: "warn",
+      title: "grant 미호출 · alreadyOwned 목록 이벤트",
+      at: formatTraceTime(),
+      message:
+        "reason=item_already_owned 목록 이벤트 수신 → grant 대신 sync 분기로 이동합니다.",
+      calledApi: "POST /api/iap/purchases/sync (분기)",
+      flags,
+    });
     void handleAlreadyOwnedRecovery({
       sku: lastOwnedPurchasesEvent.productId,
       purchases: lastOwnedPurchasesEvent.purchases,
       hasPurchasesPayload: true,
       rawEvent: lastOwnedPurchasesEvent.raw,
+      traceFlags: flags,
     });
   }, [handleAlreadyOwnedRecovery, lastOwnedPurchasesEvent]);
 
@@ -897,16 +1237,6 @@ export function MagnifierPurchaseSheet({
     : selectedProduct
       ? formatProductPrice(selectedProduct)
       : "-";
-  const activeFeedback: GrantFeedback | null = grantFeedback
-    ? grantFeedback
-    : lastResult
-      ? {
-          tone: lastResult.tone,
-          title: `${lastResult.eventName} · ${lastResult.at}`,
-          message: lastResult.message,
-          rawPayload: lastResult.rawPayload,
-        }
-      : null;
 
   return createPortal(
     <div
@@ -1123,6 +1453,7 @@ export function MagnifierPurchaseSheet({
               disabled={isBusy || loading}
               onClick={() => {
                 setGrantFeedback(null);
+                setBillingTrace(null);
                 setFailedGrant(null);
                 purchaseProduct(selectedProduct.sku, {
                   productType:
@@ -1151,35 +1482,104 @@ export function MagnifierPurchaseSheet({
             </button>
           )}
 
-          {activeFeedback && (
-            <div className={`admin-intent-result is-${activeFeedback.tone}`} role="status">
+          {lastResult && (
+            <div className={`admin-intent-result is-${lastResult.tone}`} role="status">
               <div className="admin-intent-result-meta">
-                <strong>{activeFeedback.title}</strong>
+                <strong>{`${lastResult.eventName} · ${lastResult.at}`}</strong>
               </div>
-              <p>{activeFeedback.message}</p>
-              {activeFeedback.receipt && (
+              <p>{lastResult.message}</p>
+              {lastResult.rawPayload && (
+                <div className="admin-billing-raw-wrap">
+                  <button
+                    type="button"
+                    className={`admin-billing-raw-toggle${eventRawOpen ? " is-open" : ""}`}
+                    onClick={() => setEventRawOpen((v) => !v)}
+                    aria-expanded={eventRawOpen}
+                  >
+                    <span>이벤트 원본 JSON {eventRawOpen ? "접기" : "보기"}</span>
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </button>
+                  {eventRawOpen && (
+                    <pre className="admin-billing-raw-pre">{lastResult.rawPayload}</pre>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {billingTrace && (
+            <div className={`admin-intent-result is-${billingTrace.tone}`} role="status">
+              <div className="admin-intent-result-meta">
+                <strong>{billingTrace.title}</strong>
+                <span>{billingTrace.at}</span>
+              </div>
+              <p>{billingTrace.message}</p>
+              <div className="admin-billing-status-grid">
+                <div className="admin-billing-stat">
+                  <span>호출 API</span>
+                  <strong title={billingTrace.calledApi}>{billingTrace.calledApi}</strong>
+                </div>
+                {billingTrace.flags.map((flag) => (
+                  <div key={flag.label} className="admin-billing-stat">
+                    <span>{flag.label}</span>
+                    <strong title={flag.value}>{flag.value}</strong>
+                  </div>
+                ))}
+              </div>
+              {billingTrace.requestPayload && (
+                <div className="admin-billing-raw-wrap">
+                  <strong className="text-[11px]">요청 Payload</strong>
+                  <pre className="admin-billing-raw-pre">{billingTrace.requestPayload}</pre>
+                </div>
+              )}
+              {billingTrace.responsePayload && (
+                <div className="admin-billing-raw-wrap">
+                  <button
+                    type="button"
+                    className={`admin-billing-raw-toggle${traceRawOpen ? " is-open" : ""}`}
+                    onClick={() => setTraceRawOpen((v) => !v)}
+                    aria-expanded={traceRawOpen}
+                  >
+                    <span>백엔드 응답 JSON {traceRawOpen ? "접기" : "보기"}</span>
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </button>
+                  {traceRawOpen && (
+                    <pre className="admin-billing-raw-pre">{billingTrace.responsePayload}</pre>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {grantFeedback && (
+            <div className={`admin-intent-result is-${grantFeedback.tone}`} role="status">
+              <div className="admin-intent-result-meta">
+                <strong>{grantFeedback.title}</strong>
+              </div>
+              <p>{grantFeedback.message}</p>
+              {grantFeedback.receipt && (
                 <div className="magnifier-verified-receipt">
                   <span>
                     구매 내역:{" "}
                     <strong>
                       {[
-                        activeFeedback.receipt.title,
-                        activeFeedback.receipt.optionLabel,
-                        activeFeedback.receipt.usageLabel,
-                        activeFeedback.receipt.price,
+                        grantFeedback.receipt.title,
+                        grantFeedback.receipt.optionLabel,
+                        grantFeedback.receipt.usageLabel,
+                        grantFeedback.receipt.price,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </strong>
                   </span>
-                  {activeFeedback.receipt.orderId && (
+                  {grantFeedback.receipt.orderId && (
                     <span className="admin-billing-product-id">
-                      주문번호: {activeFeedback.receipt.orderId}
+                      주문번호: {grantFeedback.receipt.orderId}
                     </span>
                   )}
                 </div>
               )}
-              {activeFeedback.showHistoryLink && onOpenHistory && (
+              {grantFeedback.showHistoryLink && onOpenHistory && (
                 <div className="admin-intent-actions">
                   <button
                     type="button"
@@ -1190,7 +1590,7 @@ export function MagnifierPurchaseSheet({
                   </button>
                 </div>
               )}
-              {failedGrant && (activeFeedback.tone === "err" || activeFeedback.tone === "warn") && (
+              {failedGrant && (grantFeedback.tone === "err" || grantFeedback.tone === "warn") && (
                 <div className="admin-intent-actions">
                   <button
                     type="button"
@@ -1210,25 +1610,28 @@ export function MagnifierPurchaseSheet({
                       <RefreshCw size={13} aria-hidden="true" />
                     )}
                     <span>
-                      {activeFeedback.tone === "warn" ? "소모·확정 재시도" : "구매 적용 다시 시도"}
+                      {grantFeedback.tone === "warn" ? "소모·확정 재시도" : "구매 적용 다시 시도"}
                     </span>
                   </button>
                 </div>
               )}
-              {activeFeedback.rawPayload && (
-                <div className="admin-billing-raw-wrap">
-                  <button
-                    type="button"
-                    className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
-                    onClick={() => setRawOpen((v) => !v)}
-                    aria-expanded={rawOpen}
-                  >
-                    <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
-                    <ChevronDown size={12} aria-hidden="true" />
-                  </button>
-                  {rawOpen && <pre className="admin-billing-raw-pre">{activeFeedback.rawPayload}</pre>}
-                </div>
-              )}
+              {grantFeedback.rawPayload &&
+                grantFeedback.rawPayload !== billingTrace?.responsePayload && (
+                  <div className="admin-billing-raw-wrap">
+                    <button
+                      type="button"
+                      className={`admin-billing-raw-toggle${rawOpen ? " is-open" : ""}`}
+                      onClick={() => setRawOpen((v) => !v)}
+                      aria-expanded={rawOpen}
+                    >
+                      <span>응답 원본 JSON {rawOpen ? "접기" : "보기"}</span>
+                      <ChevronDown size={12} aria-hidden="true" />
+                    </button>
+                    {rawOpen && (
+                      <pre className="admin-billing-raw-pre">{grantFeedback.rawPayload}</pre>
+                    )}
+                  </div>
+                )}
             </div>
           )}
         </div>
