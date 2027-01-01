@@ -71,6 +71,7 @@ type PurchaseRow = {
   playFinalizeStatus?: string | null;
   playFinalizeError?: string | null;
   retryCount?: number;
+  ledgerStatus?: string | null;
   timestamp?: string | null;
   source: "android" | "server" | "both";
   serverItem?: IapUnconsumedPurchaseItem;
@@ -109,10 +110,12 @@ export function PurchaseHistorySheet({
     refreshBillingStatus,
   } = useAndroidBilling();
 
-  const [tab, setTab] = useState<"pending" | "all">("pending");
+  const [tab, setTab] = useState<"pending" | "all">("all");
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
   const [serverItems, setServerItems] = useState<IapUnconsumedPurchaseItem[]>([]);
   const [serverSummary, setServerSummary] = useState<IapUnconsumedSummary | null>(null);
+  const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
   const [loading, setLoading] = useState(false);
@@ -146,27 +149,42 @@ export function PurchaseHistorySheet({
   }, [onClose, open]);
 
   const loadHistory = useCallback(
-    async (_includeConsumed = true) => {
+    async (_includeConsumed = true, options?: { offset?: number; append?: boolean }) => {
       if (!accessToken) {
         setServerItems([]);
+        setServerTotal(null);
         setError("결제 내역을 조회하려면 로그인이 필요합니다.");
         return;
       }
-      setLoading(true);
-      setError("");
+      const offset = options?.offset ?? 0;
+      const append = options?.append ?? false;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setError("");
+      }
       try {
         const res = await getIapPurchases(accessToken, {
+          status: "all",
           productType: "all",
           includeToken: true,
           limit: 100,
-          offset: 0,
+          offset,
         });
         const items = extractUnconsumedItems(res);
-        setServerItems(items);
+        setServerItems((prev) => (append ? [...prev, ...items] : items));
         setServerSummary(res.summary ?? null);
+        const total =
+          typeof res.total === "number"
+            ? res.total
+            : typeof res.summary?.total === "number"
+              ? res.summary.total
+              : null;
+        setServerTotal(total);
         setHistoryLoaded(true);
         setVerifyMap((prev) => {
-          const next = { ...prev };
+          const next = append ? { ...prev } : {};
           for (const item of items) {
             const token = typeof item.purchaseToken === "string" ? item.purchaseToken.trim() : "";
             if (!token) continue;
@@ -191,6 +209,7 @@ export function PurchaseHistorySheet({
         setError(caught instanceof Error ? caught.message : "결제 내역을 불러오지 못했습니다.");
       } finally {
         setLoading(false);
+        setLoadingMore(false);
       }
     },
     [accessToken],
@@ -205,15 +224,16 @@ export function PurchaseHistorySheet({
       setRawOpen(false);
       return;
     }
+    setTab("all");
     refreshBillingStatus();
     void getPublicIapProducts()
       .then((res) => {
         setProducts(Array.isArray(res.products) ? res.products : []);
       })
       .catch(() => {
-        // Non-fatal: SKU fallback labels remain visible.
+        // Non-fatal: generic fallback labels remain visible.
       });
-    void loadHistory(true);
+    void loadHistory(true, { offset: 0, append: false });
   }, [loadHistory, open, refreshBillingStatus]);
 
   const serverTokenSet = useMemo(() => {
@@ -441,15 +461,32 @@ export function PurchaseHistorySheet({
         raw: item.raw,
       });
     }
-    for (const sItem of serverItems) {
+    for (let sIdx = 0; sIdx < serverItems.length; sIdx += 1) {
+      const sItem = serverItems[sIdx];
       const pd = sItem.purchaseDetails ?? null;
-      const token = typeof sItem.purchaseToken === "string" ? sItem.purchaseToken.trim() : "";
+      const token =
+        typeof sItem.purchaseToken === "string"
+          ? sItem.purchaseToken.trim()
+          : typeof pd?.purchaseToken === "string"
+            ? pd.purchaseToken.trim()
+            : "";
+      const orderId =
+        typeof sItem.orderId === "string" && sItem.orderId.trim()
+          ? sItem.orderId.trim()
+          : typeof pd?.orderId === "string" && pd.orderId.trim()
+            ? pd.orderId.trim()
+            : "";
       const key =
         token ||
-        (typeof sItem.orderId === "string" && sItem.orderId.trim()
-          ? `order:${sItem.orderId.trim()}`
-          : "");
-      if (!key) continue;
+        (orderId
+          ? `order:${orderId}`
+          : typeof sItem.logId === "number"
+            ? `log:${sItem.logId}`
+            : typeof sItem.id === "number"
+              ? `id:${sItem.id}`
+              : typeof sItem.pendingId === "number"
+                ? `pending:${sItem.pendingId}`
+                : `server:${sIdx}`);
       const verified = token ? verifyMap[token]?.data : undefined;
       const ledgerStatus = String(sItem.status ?? sItem.ledgerStatus ?? "").trim().toLowerCase();
       const rawType = String(sItem.productType ?? pd?.productType ?? "").toLowerCase();
@@ -516,6 +553,7 @@ export function PurchaseHistorySheet({
         existing.playFinalizeStatus = finalize.status;
         existing.playFinalizeError = finalize.reason || finalize.error;
         existing.retryCount = finalize.retryCount;
+        existing.ledgerStatus = ledgerStatus || existing.ledgerStatus;
         existing.timestamp = timestamp;
       } else {
         map.set(key, {
@@ -523,7 +561,7 @@ export function PurchaseHistorySheet({
           purchaseToken: token || undefined,
           sku: sItem.sku ?? pd?.sku ?? sItem.productId ?? pd?.productId,
           productType,
-          orderId: sItem.orderId ?? pd?.orderId ?? undefined,
+          orderId: orderId || undefined,
           isConsumed,
           isCanceled,
           isAcknowledged: isAcked,
@@ -533,6 +571,7 @@ export function PurchaseHistorySheet({
           playFinalizeStatus: finalize.status,
           playFinalizeError: finalize.reason || finalize.error,
           retryCount: finalize.retryCount,
+          ledgerStatus: ledgerStatus || null,
           timestamp,
           source: "server",
           serverItem: sItem,
@@ -540,7 +579,15 @@ export function PurchaseHistorySheet({
         });
       }
     }
-    return Array.from(map.values());
+    const list = Array.from(map.values());
+    list.sort((a, b) => {
+      const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      const safeA = Number.isNaN(aTime) ? 0 : aTime;
+      const safeB = Number.isNaN(bTime) ? 0 : bTime;
+      return safeB - safeA;
+    });
+    return list;
   }, [confirmedVersion, ownedPurchases, serverItems, verifyMap]);
 
   const pendingRows = useMemo(
@@ -1063,20 +1110,20 @@ export function PurchaseHistorySheet({
             <button
               type="button"
               role="tab"
+              aria-selected={tab === "all"}
+              className={`purchase-history-tab${tab === "all" ? " is-active" : ""}`}
+              onClick={() => setTab("all")}
+            >
+              전체 내역 ({serverTotal !== null && serverTotal > rows.length ? `${rows.length}/${serverTotal}` : rows.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={tab === "pending"}
               className={`purchase-history-tab${tab === "pending" ? " is-active" : ""}`}
               onClick={() => setTab("pending")}
             >
               미처리 ({pendingRows.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "all"}
-              className={`purchase-history-tab${tab === "all" ? " is-active" : ""}`}
-              onClick={() => setTab("all")}
-            >
-              전체 내역 ({rows.length})
             </button>
           </div>
 
@@ -1167,6 +1214,8 @@ export function PurchaseHistorySheet({
                           </span>
                         ) : isFailedRetry ? (
                           <span className="admin-billing-state-tag">실패 · 재시도 필요</span>
+                        ) : row.ledgerStatus === "pending_payment" ? (
+                          <span className="admin-billing-state-tag">결제 대기</span>
                         ) : isConsumedOnlyUnacked ? (
                           <span className="admin-billing-state-tag">지급완료 · 영수증 승인 대기</span>
                         ) : alreadyGranted ? (
@@ -1179,7 +1228,9 @@ export function PurchaseHistorySheet({
                               ? "구독 승인 대기"
                               : row.isAcknowledged
                                 ? "승인완료 · 지급 대기"
-                                : "결제 확인 · 지급 대기"}
+                                : row.ledgerStatus === "pending_grant"
+                                  ? "미지급"
+                                  : "결제 확인 · 지급 대기"}
                           </span>
                         )}
                       </div>
@@ -1308,6 +1359,31 @@ export function PurchaseHistorySheet({
                 );
               })}
             </div>
+          )}
+
+          {tab === "all" && serverTotal !== null && serverItems.length < serverTotal && !loading && (
+            <button
+              type="button"
+              className="admin-intent-action-btn admin-billing-load-more-btn"
+              disabled={loadingMore}
+              onClick={() =>
+                void loadHistory(true, {
+                  offset: serverItems.length,
+                  append: true,
+                })
+              }
+            >
+              {loadingMore ? (
+                <LoaderCircle size={13} className="spin" aria-hidden="true" />
+              ) : (
+                <ChevronDown size={13} aria-hidden="true" />
+              )}
+              <span>
+                {loadingMore
+                  ? "불러오는 중..."
+                  : `더 보기 (${serverItems.length}/${serverTotal})`}
+              </span>
+            </button>
           )}
 
           {feedback && (
