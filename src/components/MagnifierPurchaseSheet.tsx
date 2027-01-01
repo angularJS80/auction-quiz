@@ -462,9 +462,11 @@ export function MagnifierPurchaseSheet({
       });
 
       try {
+        console.log("[POST /api/iap/quota/grant request]", { token });
         const res = await onGrantQuotaRef.current({
           purchaseToken: token,
         });
+        console.log("[POST /api/iap/quota/grant response]", res);
         if (res.ok === false || (typeof res.error === "string" && res.error.trim())) {
           const errMessage =
             (typeof res.error === "string" && res.error.trim()) ||
@@ -796,6 +798,7 @@ export function MagnifierPurchaseSheet({
     if (!lastPurchaseEvent) return;
     if (lastPurchaseEvent.seq === processedSeqRef.current) return;
     processedSeqRef.current = lastPurchaseEvent.seq;
+    console.log("[auction-quiz-billing-event received]", lastPurchaseEvent);
 
     if (lastPurchaseEvent.alreadyOwned) {
       void handleAlreadyOwnedRecovery({
