@@ -57,6 +57,15 @@ type FeedbackState = {
   rawPayload?: string;
 };
 
+const SHOW_PURCHASE_HISTORY_DEBUG_JSON = false;
+
+function sanitizeHistoryErrorText(raw: string | null | undefined, fallback: string): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return fallback;
+  return trimmed;
+}
+
 type PurchaseRow = {
   key: string;
   purchaseToken?: string;
@@ -421,11 +430,12 @@ export function PurchaseHistorySheet({
         tone: "err",
         title:
           lastConsumeEvent.kind === "acknowledge"
-            ? "안드로이드 구독 승인 실패"
-            : "안드로이드 소모(consume) 실패",
-        message:
-          lastConsumeEvent.message ||
-          "Google Play 소모 처리가 실패했습니다. 아래 원본 응답(JSON)을 확인해 주세요.",
+            ? "구독 승인 실패"
+            : "구매 처리 실패",
+        message: sanitizeHistoryErrorText(
+          lastConsumeEvent.message,
+          "처리가 완료되지 않았습니다. 잠시 후 다시 시도해 주세요.",
+        ),
         rawPayload: safeStringify(lastConsumeEvent.raw),
       });
     }
@@ -1261,7 +1271,10 @@ export function PurchaseHistorySheet({
                       )}
                       {(row.playFinalizeError || verifyState?.error) && (
                         <span className="magnifier-verify-err">
-                          {row.playFinalizeError || verifyState?.error}
+                          {sanitizeHistoryErrorText(
+                            row.playFinalizeError || verifyState?.error,
+                            "결제 상태 확인 중 일시적인 문제가 발생했습니다.",
+                          )}
                         </span>
                       )}
                     </div>
@@ -1402,8 +1415,8 @@ export function PurchaseHistorySheet({
               <div className="admin-intent-result-meta">
                 <strong>{feedback.title}</strong>
               </div>
-              <p>{feedback.message}</p>
-              {feedback.rawPayload && (
+              <p>{sanitizeHistoryErrorText(feedback.message, "요청 처리 중 문제가 발생했습니다.")}</p>
+              {SHOW_PURCHASE_HISTORY_DEBUG_JSON && feedback.rawPayload && (
                 <div className="admin-billing-raw-wrap">
                   <button
                     type="button"

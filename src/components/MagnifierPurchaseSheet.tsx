@@ -69,11 +69,19 @@ const SHOW_BILLING_DEBUG_PANEL = false;
 
 type PurchaseSuccessToast = {
   id: number;
+  tone?: "ok" | "warn";
   title: string;
   productLabel?: string;
   orderId?: string;
   message: string;
 };
+
+function sanitizeUserErrorMessage(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return fallback;
+  return trimmed;
+}
 
 type BillingTraceFlag = {
   label: string;
@@ -411,6 +419,17 @@ export function MagnifierPurchaseSheet({
   const onGrantQuotaRef = useRef(onGrantQuota);
   onGrantQuotaRef.current = onGrantQuota;
 
+  const showPurchaseToast = useCallback(
+    (toast: Omit<PurchaseSuccessToast, "id">) => {
+      toastSeqRef.current += 1;
+      setPurchaseToast({
+        id: toastSeqRef.current,
+        ...toast,
+      });
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!purchaseToast) return;
     const timer = window.setTimeout(() => {
@@ -653,11 +672,13 @@ export function MagnifierPurchaseSheet({
           );
 
         if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
-          const finalizeMsg = `${
-            finalize.reason ||
-            finalize.error ||
-            "Google Play 소모·확정 요청이 아직 완료되지 않았습니다."
-          } 아래 응답 JSON에서 미처리 사유를 확인할 수 있으며, 지급된 횟수는 보존됩니다.`;
+          const reasonText = sanitizeUserErrorMessage(
+            finalize.reason || finalize.error || undefined,
+            "Google Play 소모·확정 요청이 아직 완료되지 않았습니다.",
+          );
+          const finalizeMsg = SHOW_BILLING_DEBUG_PANEL
+            ? `${reasonText} 아래 응답 JSON에서 미처리 사유를 확인할 수 있으며, 지급된 횟수는 보존됩니다.`
+            : `${reasonText} 지급된 횟수는 안전하게 보존됩니다.`;
           setFailedGrant({
             purchaseToken: token,
             productType: resolvedProductType,
@@ -677,7 +698,7 @@ export function MagnifierPurchaseSheet({
           });
           setGrantFeedback({
             tone: "warn",
-            title: "이용 횟수 지급 완료 · 후처리 미완료/재시도 필요",
+            title: "이용 횟수 지급 완료 · 후처리 확인 필요",
             message: finalizeMsg,
             receipt,
             showHistoryLink: true,
@@ -754,7 +775,6 @@ export function MagnifierPurchaseSheet({
         });
         clearLastPurchaseEvent();
         if (isCleanSuccess) {
-          toastSeqRef.current += 1;
           const productLabel = [
             receipt?.title,
             receipt?.optionLabel,
@@ -763,8 +783,8 @@ export function MagnifierPurchaseSheet({
           ]
             .filter(Boolean)
             .join(" · ");
-          setPurchaseToast({
-            id: toastSeqRef.current,
+          showPurchaseToast({
+            tone: "ok",
             title:
               resolvedProductType === "subscription"
                 ? "구독 승인이 완료되었습니다"
@@ -778,8 +798,10 @@ export function MagnifierPurchaseSheet({
           }
         }
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : "결제 검증 및 횟수 지급에 실패했습니다.";
+        const message = sanitizeUserErrorMessage(
+          caught instanceof Error ? caught.message : undefined,
+          "결제 검증 및 횟수 지급에 실패했습니다.",
+        );
         const backendPayload =
           caught instanceof ApiError && caught.payload !== undefined
             ? caught.payload
@@ -811,7 +833,7 @@ export function MagnifierPurchaseSheet({
         });
         setGrantFeedback({
           tone: "err",
-          title: "서버 검증 실패 · 미처리",
+          title: "결제 확인에 실패했습니다",
           message,
           receipt: backendReceipt,
           rawPayload: safeStringify(backendPayload),
@@ -820,7 +842,7 @@ export function MagnifierPurchaseSheet({
         setGranting(false);
       }
     },
-    [acknowledgePurchaseToken, bridgeAvailable, clearLastPurchaseEvent, consumePurchaseToken, queryOwnedPurchases],
+    [acknowledgePurchaseToken, bridgeAvailable, clearLastPurchaseEvent, consumePurchaseToken, queryOwnedPurchases, showPurchaseToast],
   );
 
   const handleAlreadyOwnedRecovery = useCallback(
@@ -890,6 +912,18 @@ export function MagnifierPurchaseSheet({
       const matchedProduct = (matchedOwned?.sku || targetSku)
         ? productsRef.current.find((item) => item.sku === (matchedOwned?.sku || targetSku))
         : undefined;
+      const fallbackOptionName = resolveOptionDisplayName(
+        matchedProduct,
+        optionHint || matchedOwned?.purchaseOptionId || matchedOwned?.basePlanId,
+      );
+      const fallbackProductLabel = [
+        matchedProduct?.title?.trim(),
+        fallbackOptionName && fallbackOptionName !== matchedProduct?.title?.trim()
+          ? fallbackOptionName
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ") || undefined;
       const resolvedProductType: "inapp" | "subscription" | "auto" =
         input.productType ??
         matchedOwned?.productType ??
@@ -914,11 +948,17 @@ export function MagnifierPurchaseSheet({
           calledApi: "미호출",
           flags: recoveryFlags(Boolean(accessTokenRef.current)),
         });
+        showPurchaseToast({
+          tone: "warn",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
+          productLabel: fallbackProductLabel,
+          message: "메뉴의 결제 내역에서 기존 결제 상태를 확인해 주세요.",
+        });
         setGrantFeedback({
           tone: "warn",
-          title: "미소비 일회성 결제 감지",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
           message:
-            "이전 결제가 아직 소모되지 않아 재구매가 막혀 있습니다. 메뉴의 결제 내역 화면에서 확인·소모 처리해 주세요.",
+            "이전 결제가 아직 완료되지 않아 새 결제를 진행할 수 없습니다. 메뉴의 결제 내역에서 확인해 주세요.",
           showHistoryLink: true,
           rawPayload: safeStringify(input.rawEvent),
         });
@@ -941,11 +981,17 @@ export function MagnifierPurchaseSheet({
           calledApi: "미호출",
           flags: recoveryFlags(false),
         });
+        showPurchaseToast({
+          tone: "warn",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
+          productLabel: fallbackProductLabel,
+          message: "로그인 후 결제 내역에서 기존 결제를 확인하고 완료할 수 있습니다.",
+        });
         setGrantFeedback({
           tone: "warn",
-          title: "미소비 결제 확인됨 · 로그인 필요",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
           message:
-            "보유 중인 결제를 확인했습니다. 로그인 후 결제 상태를 동기화하고 소모 처리할 수 있습니다.",
+            "로그인 후 기존 결제 상태를 확인하고 이어서 완료할 수 있습니다.",
           showHistoryLink: true,
           rawPayload: safeStringify(input.rawEvent),
         });
@@ -975,13 +1021,18 @@ export function MagnifierPurchaseSheet({
       });
       setGrantFeedback({
         tone: "info",
-        title: "보유 결제 상태 동기화 중...",
-        message: "Google Play 원장 상태(POST /api/iap/purchases/sync)를 실시간 확인하고 있습니다.",
+        title: "기존 결제 상태 확인 중...",
+        message: "진행 중인 결제가 있는지 확인하고 있습니다.",
       });
 
       try {
         const syncRes = await syncIapPurchase(currentToken, syncPayload);
         const receipt = extractVerifiedReceipt(syncRes, productsRef.current);
+        const resolvedProductLabel =
+          [receipt?.title, receipt?.optionLabel, receipt?.usageLabel, receipt?.price]
+            .filter(Boolean)
+            .join(" · ") || fallbackProductLabel;
+        const resolvedOrderId = receipt?.orderId || matchedOwned?.orderId || undefined;
 
         if (isStateCanceled(syncRes)) {
           handledTokensRef.current.add(resolvedToken);
@@ -997,11 +1048,18 @@ export function MagnifierPurchaseSheet({
             requestPayload: safeStringify(syncPayload),
             responsePayload: safeStringify(syncRes),
           });
+          showPurchaseToast({
+            tone: "warn",
+            title: "이전 결제가 취소·환불 처리되었습니다.",
+            productLabel: resolvedProductLabel,
+            orderId: resolvedOrderId,
+            message: "메뉴의 결제 내역에서 확인하거나 다시 결제를 진행해 주세요.",
+          });
           setGrantFeedback({
             tone: "warn",
             title: "취소·환불된 결제 확인됨",
             message:
-              "이전 결제는 Google Play에서 취소 또는 환불 처리되어 재지급 없이 종료(canceled) 상태로 확정되었습니다.",
+              "이전 결제가 취소 또는 환불 처리되어 종료되었습니다. 메뉴의 결제 내역에서 확인할 수 있습니다.",
             receipt,
             showHistoryLink: true,
             rawPayload: safeStringify(syncRes),
@@ -1041,13 +1099,33 @@ export function MagnifierPurchaseSheet({
             requestPayload: safeStringify(syncPayload),
             responsePayload: safeStringify(syncRes),
           });
+          if (resolvedProductType === "subscription") {
+            showPurchaseToast({
+              tone: "warn",
+              title: "이미 이용 중인 구독 상품입니다.",
+              productLabel: resolvedProductLabel,
+              orderId: resolvedOrderId,
+              message: "메뉴의 결제 내역에서 구독 상태를 확인하실 수 있습니다.",
+            });
+          } else {
+            showPurchaseToast({
+              tone: "warn",
+              title: "기존에 같은 상품이 결제 진행 중입니다.",
+              productLabel: resolvedProductLabel,
+              orderId: resolvedOrderId,
+              message: "스토어 반영까지 잠시 걸릴 수 있습니다. 메뉴의 결제 내역에서 확인해 주세요.",
+            });
+          }
           setGrantFeedback({
-            tone: "ok",
-            title: resolvedProductType === "subscription" ? "구독 승인완료" : "지급완료",
+            tone: resolvedProductType === "subscription" ? "ok" : "warn",
+            title:
+              resolvedProductType === "subscription"
+                ? "이미 이용 중인 구독 상품입니다."
+                : "기존에 같은 상품이 결제 진행 중입니다.",
             message:
               resolvedProductType === "subscription"
-                ? "이미 활성·승인완료된 구독 상품입니다."
-                : "서버에서 지급완료가 확인되었습니다.",
+                ? "이미 활성화된 구독 상품입니다."
+                : "이전 결제의 스토어 반영이 진행 중일 수 있습니다. 잠시 후 다시 시도하거나 결제 내역에서 확인해 주세요.",
             receipt,
             showHistoryLink: true,
             rawPayload: safeStringify(syncRes),
@@ -1071,18 +1149,27 @@ export function MagnifierPurchaseSheet({
           requestPayload: safeStringify(syncPayload),
           responsePayload: safeStringify(syncRes),
         });
+        showPurchaseToast({
+          tone: "warn",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
+          productLabel: resolvedProductLabel,
+          orderId: resolvedOrderId,
+          message: "아래 '이어서 완료하기'를 누르거나 메뉴의 결제 내역에서 확인해 주세요.",
+        });
         setGrantFeedback({
           tone: "warn",
-          title: "미소비 보유 결제 감지 · 복구 가능",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
           message:
-            "Google Play에 미소비/미처리 결제가 확인되었습니다. 아래 버튼으로 구매 적용·소모 처리를 진행하거나 결제 내역에서 정리해 주세요.",
+            "이전 결제가 아직 완료되지 않았습니다. 아래 버튼으로 이어서 완료하거나 결제 내역에서 확인해 주세요.",
           receipt,
           showHistoryLink: true,
           rawPayload: safeStringify(syncRes),
         });
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : "보유 결제 동기화 중 오류가 발생했습니다.";
+        const message = sanitizeUserErrorMessage(
+          caught instanceof Error ? caught.message : undefined,
+          "기존 결제를 확인하는 중 일시적인 문제가 발생했습니다.",
+        );
         const syncErrPayload =
           caught instanceof ApiError && caught.payload !== undefined
             ? caught.payload
@@ -1108,10 +1195,16 @@ export function MagnifierPurchaseSheet({
           requestPayload: safeStringify(syncPayload),
           responsePayload: safeStringify(syncErrPayload),
         });
+        showPurchaseToast({
+          tone: "warn",
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
+          productLabel: fallbackProductLabel,
+          message: "아래 버튼으로 다시 시도하거나 메뉴의 결제 내역에서 확인해 주세요.",
+        });
         setGrantFeedback({
           tone: "warn",
-          title: "미소비 결제 감지 · 동기화 실패",
-          message: `${message} 아래 버튼으로 구매 적용을 다시 시도하거나 결제 내역 화면에서 확인해 주세요.`,
+          title: "기존에 같은 상품이 결제 진행 중입니다.",
+          message: `${message} 아래 버튼으로 이어서 완료하거나 결제 내역에서 확인해 주세요.`,
           showHistoryLink: true,
           rawPayload: safeStringify(input.rawEvent),
         });
@@ -1119,7 +1212,7 @@ export function MagnifierPurchaseSheet({
         setGranting(false);
       }
     },
-    [bridgeAvailable, queryOwnedPurchases],
+    [bridgeAvailable, queryOwnedPurchases, showPurchaseToast],
   );
 
   // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
@@ -1303,11 +1396,12 @@ export function MagnifierPurchaseSheet({
         tone: "err",
         title:
           lastConsumeEvent.kind === "acknowledge"
-            ? "안드로이드 구독 승인 실패"
-            : "안드로이드 소모(consume) 실패",
-        message:
-          lastConsumeEvent.message ||
-          "Google Play 소모 처리가 실패했습니다. 결제 내역 화면에서 다시 시도해 주세요.",
+            ? "구독 승인에 실패했습니다"
+            : "구매 처리에 실패했습니다",
+        message: sanitizeUserErrorMessage(
+          lastConsumeEvent.message,
+          "처리가 완료되지 않았습니다. 결제 내역 화면에서 다시 시도해 주세요.",
+        ),
         showHistoryLink: true,
         rawPayload: safeStringify(lastConsumeEvent.raw),
       });
@@ -1323,15 +1417,33 @@ export function MagnifierPurchaseSheet({
         aria-live="polite"
       >
         <div
-          className="pointer-events-auto flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-emerald-400/60 bg-slate-900/95 px-4 py-3 text-slate-50 shadow-2xl backdrop-blur-md"
+          className={`pointer-events-auto flex w-full cursor-pointer items-start gap-3 rounded-2xl border bg-slate-900/95 px-4 py-3 text-slate-50 shadow-2xl backdrop-blur-md ${
+            purchaseToast.tone === "warn"
+              ? "border-amber-400/60"
+              : "border-emerald-400/60"
+          }`}
           onClick={() => setPurchaseToast(null)}
           title="터치하여 닫기"
         >
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-            <CheckCircle2 size={18} strokeWidth={2.4} aria-hidden="true" />
+          <div
+            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+              purchaseToast.tone === "warn"
+                ? "bg-amber-500/20 text-amber-300"
+                : "bg-emerald-500/20 text-emerald-300"
+            }`}
+          >
+            {purchaseToast.tone === "warn" ? (
+              <Info size={18} strokeWidth={2.4} aria-hidden="true" />
+            ) : (
+              <CheckCircle2 size={18} strokeWidth={2.4} aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="text-[13.5px] font-bold leading-snug text-emerald-200">
+            <div
+              className={`text-[13.5px] font-bold leading-snug ${
+                purchaseToast.tone === "warn" ? "text-amber-200" : "text-emerald-200"
+              }`}
+            >
               {purchaseToast.title}
             </div>
             {purchaseToast.productLabel && (
@@ -1752,15 +1864,14 @@ export function MagnifierPurchaseSheet({
                       <RefreshCw size={13} aria-hidden="true" />
                     )}
                     <span>
-                      {grantFeedback.tone === "warn" ? "소모·확정 재시도" : "구매 적용 다시 시도"}
+                      {grantFeedback.tone === "warn" ? "이어서 완료하기" : "구매 적용 다시 시도"}
                     </span>
                   </button>
                 </div>
               )}
-              {grantFeedback.rawPayload &&
-                (SHOW_BILLING_DEBUG_PANEL || grantFeedback.tone !== "ok") &&
-                (!SHOW_BILLING_DEBUG_PANEL ||
-                  grantFeedback.rawPayload !== billingTrace?.responsePayload) && (
+              {SHOW_BILLING_DEBUG_PANEL &&
+                grantFeedback.rawPayload &&
+                grantFeedback.rawPayload !== billingTrace?.responsePayload && (
                   <div className="admin-billing-raw-wrap">
                     <button
                       type="button"

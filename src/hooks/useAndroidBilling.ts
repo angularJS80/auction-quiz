@@ -672,13 +672,16 @@ export function useAndroidBilling() {
       const isConsumeOrAckEvent =
         statusText.includes("consume") || statusText.includes("acknowledge");
       const isAlreadyOwnedStatus =
+        record?.alreadyOwned === true ||
         responseCode === 7 ||
         responseCode === "ITEM_ALREADY_OWNED" ||
         statusText.includes("already_owned") ||
         reason === "item_already_owned" ||
         rawError.toLowerCase().includes("already") ||
         (readStr(["message"]) ?? "").includes("이미") ||
-        rawError.includes("이미");
+        (readStr(["message"]) ?? "").includes("보유") ||
+        rawError.includes("이미") ||
+        rawError.includes("보유");
       const isExplicitListReason =
         reason === "query" || reason === "resume_sync" || reason === "item_already_owned";
       const isPurchasesListEvent =
