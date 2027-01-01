@@ -65,6 +65,14 @@ type GrantFeedback = {
 // 추후 결제 이슈 재점검 시 true로 전환해 사용하므로 관련 상태/로직(lastResult, billingTrace)과 UI 블록을 삭제하지 말 것.
 const SHOW_BILLING_DEBUG_PANEL = false;
 
+type PurchaseSuccessToast = {
+  id: number;
+  title: string;
+  productLabel?: string;
+  orderId?: string;
+  message: string;
+};
+
 type BillingTraceFlag = {
   label: string;
   value: string;
@@ -372,8 +380,20 @@ export function MagnifierPurchaseSheet({
   selectedOptionIdRef.current = selectedOptionId;
   const accessTokenRef = useRef<string | undefined>(accessToken);
   accessTokenRef.current = accessToken;
+  const [purchaseToast, setPurchaseToast] = useState<PurchaseSuccessToast | null>(null);
+  const toastSeqRef = useRef<number>(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const onGrantQuotaRef = useRef(onGrantQuota);
   onGrantQuotaRef.current = onGrantQuota;
+
+  useEffect(() => {
+    if (!purchaseToast) return;
+    const timer = window.setTimeout(() => {
+      setPurchaseToast((current) => (current?.id === purchaseToast.id ? null : current));
+    }, 5200);
+    return () => window.clearTimeout(timer);
+  }, [purchaseToast]);
 
   const loadProducts = useCallback(async (targetSku?: string) => {
     setLoading(true);
@@ -407,6 +427,9 @@ export function MagnifierPurchaseSheet({
       setFailedGrant(null);
       setRawOpen(false);
       setEventRawOpen(false);
+      if (!SHOW_BILLING_DEBUG_PANEL) {
+        setGrantFeedback(null);
+      }
       return;
     }
     const { available } = refreshBillingStatus();
@@ -691,8 +714,9 @@ export function MagnifierPurchaseSheet({
           requestPayload: safeStringify(grantReqPayload),
           responsePayload: safeStringify(res),
         });
+        const isCleanSuccess = !(already && !finalizedOnServer);
         setGrantFeedback({
-          tone: already && !finalizedOnServer ? "warn" : "ok",
+          tone: isCleanSuccess ? "ok" : "warn",
           title: already
             ? finalizedOnServer
               ? "지급완료"
@@ -700,16 +724,35 @@ export function MagnifierPurchaseSheet({
             : resolvedProductType === "subscription"
               ? "구독 승인완료"
               : "지급완료",
-          message:
-            already && !finalizedOnServer
-              ? `${msg}${consumeNote}`
-              : receipt
-                ? ""
-                : msg,
+          message: isCleanSuccess ? (receipt ? "" : msg) : `${msg}${consumeNote}`,
           receipt,
           rawPayload: safeStringify(res),
         });
         clearLastPurchaseEvent();
+        if (isCleanSuccess) {
+          toastSeqRef.current += 1;
+          const productLabel = [
+            receipt?.title,
+            receipt?.optionLabel,
+            receipt?.usageLabel,
+            receipt?.price,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          setPurchaseToast({
+            id: toastSeqRef.current,
+            title:
+              resolvedProductType === "subscription"
+                ? "구독 승인이 완료되었습니다"
+                : "결제와 지급이 완료되었습니다",
+            productLabel: productLabel || undefined,
+            orderId: receipt?.orderId || undefined,
+            message: "메뉴의 구매내역에서 언제든 확인하실 수 있습니다.",
+          });
+          if (!SHOW_BILLING_DEBUG_PANEL) {
+            onCloseRef.current();
+          }
+        }
       } catch (caught) {
         const message =
           caught instanceof Error ? caught.message : "결제 검증 및 횟수 지급에 실패했습니다.";
@@ -1247,7 +1290,57 @@ export function MagnifierPurchaseSheet({
     }
   }, [lastConsumeEvent]);
 
-  if (!open) return null;
+  const toastPortal =
+    purchaseToast &&
+    createPortal(
+      <div
+        className="fixed left-1/2 top-[calc(54px+var(--app-safe-top,0px)+10px)] z-[320] flex w-[min(460px,calc(100vw-24px))] -translate-x-1/2 justify-center pointer-events-none"
+        role="status"
+        aria-live="polite"
+      >
+        <div
+          className="pointer-events-auto flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-emerald-400/60 bg-slate-900/95 px-4 py-3 text-slate-50 shadow-2xl backdrop-blur-md"
+          onClick={() => setPurchaseToast(null)}
+          title="터치하여 닫기"
+        >
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+            <CheckCircle2 size={18} strokeWidth={2.4} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-[13.5px] font-bold leading-snug text-emerald-200">
+              {purchaseToast.title}
+            </div>
+            {purchaseToast.productLabel && (
+              <div className="truncate text-[12px] font-semibold text-white">
+                {purchaseToast.productLabel}
+              </div>
+            )}
+            {purchaseToast.orderId && (
+              <div className="break-all text-[11px] font-medium text-slate-300">
+                주문번호: {purchaseToast.orderId}
+              </div>
+            )}
+            <div className="pt-0.5 text-[11.5px] leading-snug text-slate-200">
+              {purchaseToast.message}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"
+            onClick={(event) => {
+              event.stopPropagation();
+              setPurchaseToast(null);
+            }}
+            aria-label="알림 닫기"
+          >
+            <X size={14} strokeWidth={2.2} />
+          </button>
+        </div>
+      </div>,
+      document.body,
+    );
+
+  if (!open) return toastPortal;
 
   const badgeLabel = !bridgeAvailable ? "웹 브라우저" : billingReady ? "결제 가능" : "결제 대기";
   const badgeClass = bridgeAvailable && billingReady ? "is-current" : "is-old";
@@ -1258,7 +1351,10 @@ export function MagnifierPurchaseSheet({
       ? formatProductPrice(selectedProduct)
       : "-";
 
-  return createPortal(
+  return (
+    <>
+      {toastPortal}
+      {createPortal(
     <div
       className="glossary-sheet-backdrop"
       role="presentation"
@@ -1662,5 +1758,7 @@ export function MagnifierPurchaseSheet({
       </section>
     </div>,
     document.body,
+      )}
+    </>
   );
 }

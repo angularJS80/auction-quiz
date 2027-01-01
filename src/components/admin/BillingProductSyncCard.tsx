@@ -41,6 +41,7 @@ import {
   getPlayFinalizeState,
   isExplicitlyUnacknowledged,
   isStateAcknowledged,
+  isStateCanceled,
   isStateConsumed,
 } from "../../utils/iapPurchase";
 
@@ -496,11 +497,11 @@ export function BillingProductSyncCard({
           typeof res.summary?.pendingGrantCount === "number" && res.summary.pendingGrantCount > 0
             ? `미지급 ${res.summary.pendingGrantCount}`
             : "",
-          typeof res.summary?.unconsumedCount === "number"
-            ? `미소비 ${res.summary.unconsumedCount}`
-            : "",
           typeof res.summary?.unacknowledgedCount === "number"
-            ? `미확정 ${res.summary.unacknowledgedCount}`
+            ? `미승인 ${res.summary.unacknowledgedCount}`
+            : "",
+          typeof res.summary?.unconsumedCount === "number"
+            ? `지급 미완료 ${res.summary.unconsumedCount}`
             : "",
           typeof res.summary?.failedCount === "number"
             ? `실패 ${res.summary.failedCount}`
@@ -1108,7 +1109,7 @@ export function BillingProductSyncCard({
           </div>
           {section === "orders" && (
             <p className="admin-intent-test-desc">
-              모든 사용자의 결제·구독 주문 내역을 조회하고 사용자별 검색, 미소비·미확정 일괄 정리, 테스트 로그 삭제를 수행합니다.
+              모든 사용자의 결제·구독 주문 내역을 승인·지급 상태로 구분해 조회하고, 사용자 검색·미처리 일괄 정리·테스트 로그 삭제를 수행합니다.
             </p>
           )}
 
@@ -1225,12 +1226,12 @@ export function BillingProductSyncCard({
                 setPurchaseStatusFilter(event.target.value as AdminPurchaseStatusFilter)
               }
             >
-              <option value="all">전체 상태 (all)</option>
-              <option value="unconsumed">미소비 (unconsumed)</option>
-              <option value="consumed">소비 완료 (consumed)</option>
-              <option value="unacknowledged">미확정 (unacknowledged)</option>
-              <option value="failed">실패 (failed)</option>
-              <option value="pending_grant">미지급 (pending_grant)</option>
+              <option value="all">전체 상태</option>
+              <option value="pending_grant">미지급 (처리 전)</option>
+              <option value="unacknowledged">미승인</option>
+              <option value="unconsumed">지급 미완료</option>
+              <option value="consumed">지급완료</option>
+              <option value="failed">실패</option>
             </select>
             <label className="admin-billing-check">
               <input
@@ -1355,7 +1356,7 @@ export function BillingProductSyncCard({
                       .then((res) => {
                         const text =
                           res.message ||
-                          "미소비·미확정 결제 일괄 정리를 완료했습니다. 원본 JSON에서 결과를 확인해 주세요.";
+                          "미승인·미지급 결제 일괄 정리를 완료했습니다. 원본 JSON에서 결과를 확인해 주세요.";
                         setUnconsumedMsg({ tone: "ok", text });
                         setLastResult({
                           endpoint: "POST /api/admin/iap/purchases/consume",
@@ -1497,18 +1498,18 @@ export function BillingProductSyncCard({
                   미지급 {unconsumedSummary.pendingGrantCount}
                 </span>
               )}
-              {typeof unconsumedSummary.unconsumedCount === "number" && (
-                <span className="admin-billing-state-tag">
-                  미소비 {unconsumedSummary.unconsumedCount}
+              {typeof unconsumedSummary.unacknowledgedCount === "number" && (
+                <span className="admin-billing-state-tag is-warn">
+                  미승인 {unconsumedSummary.unacknowledgedCount}
                 </span>
               )}
-              {typeof unconsumedSummary.unacknowledgedCount === "number" && (
-                <span className="admin-billing-state-tag">
-                  미확정 {unconsumedSummary.unacknowledgedCount}
+              {typeof unconsumedSummary.unconsumedCount === "number" && (
+                <span className="admin-billing-state-tag is-warn">
+                  지급 미완료 {unconsumedSummary.unconsumedCount}
                 </span>
               )}
               {typeof unconsumedSummary.failedCount === "number" && (
-                <span className="admin-billing-state-tag">
+                <span className={`admin-billing-state-tag${unconsumedSummary.failedCount > 0 ? " is-off" : ""}`}>
                   실패 {unconsumedSummary.failedCount}
                 </span>
               )}
@@ -1572,9 +1573,11 @@ export function BillingProductSyncCard({
                   rawAckState,
                   rawAckStatus,
                 );
-                const cState = rawConsumptionState ?? (isConsumed ? "CONSUMED" : "NOT_CONSUMED");
+                const isCanceled = isStateCanceled(item);
                 const userInfo = getOrderUserDisplay(item);
                 const itemRecord = asRecord(item);
+                const rawLedgerStatus = readFirstString([itemRecord], ["status", "ledgerStatus"])?.toLowerCase() ?? null;
+                const isPendingPayment = rawLedgerStatus === "pending_payment";
                 const grantedCount = readFirstNumber([itemRecord], ["grantedCount", "granted"]);
                 const unlimitedDays = readFirstNumber([itemRecord], ["unlimitedDays", "unlimited_days"]);
                 const grantType = readFirstString([itemRecord], ["grantType", "grant_type"]);
@@ -1607,25 +1610,54 @@ export function BillingProductSyncCard({
                   item.alreadyGranted === false ||
                   (logId !== null && logId < 0);
 
-                let causeTag: { label: string; tone: "warn" | "ok" | "err" };
-                if (isPendingGrant) {
-                  causeTag = { label: "원인: 미지급 (pending_grant)", tone: "err" };
-                } else if (finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError)) {
-                  causeTag = {
-                    label: `원인: 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
-                    tone: "err",
-                  };
-                } else if (hasPlaySyncGap) {
-                  causeTag = { label: "원인: Play 미동기화", tone: "warn" };
-                } else if (isUnacked || (isSub && !isAcked)) {
-                  causeTag = { label: "원인: 미확정", tone: "warn" };
-                } else if (!isSub && !isConsumed) {
-                  causeTag = { label: "원인: 미소비", tone: "warn" };
-                } else if (finalize.unprocessed) {
-                  causeTag = { label: `원인: 후처리 대기 (${rawPlayFinalizeStatus ?? "-"})`, tone: "warn" };
-                } else {
-                  causeTag = { label: "정상 완료", tone: "ok" };
+                const isFinalizeFailed =
+                  finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError);
+
+                const ackBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isCanceled
+                  ? { label: "취소됨", tone: "off" }
+                  : isPendingPayment
+                    ? { label: "결제 대기", tone: "warn" }
+                    : isAcked
+                      ? { label: "승인완료", tone: "ok" }
+                      : isUnacked || (isSub && !hasPlaySyncGap)
+                        ? { label: "미승인", tone: "warn" }
+                        : { label: "확인 전", tone: "muted" };
+
+                const grantBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isSub
+                  ? { label: "구독", tone: isAcked && !isCanceled ? "ok" : "muted" }
+                  : isCanceled
+                    ? { label: isConsumed ? "지급완료" : "해당없음", tone: isConsumed ? "muted" : "off" }
+                    : isPendingGrant
+                      ? { label: "미지급", tone: "off" }
+                      : isConsumed
+                        ? { label: "지급완료", tone: "ok" }
+                        : finalize.unprocessed && !isFinalizeFailed
+                          ? { label: "지급 대기", tone: "warn" }
+                          : { label: "미지급", tone: "warn" };
+
+                const extraBadges: Array<{ label: string; tone: "warn" | "off" }> = [];
+                if (isFinalizeFailed) {
+                  extraBadges.push({
+                    label: `지급 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
+                    tone: "off",
+                  });
                 }
+                if (isCanceled) {
+                  extraBadges.push({ label: "취소·환불", tone: "off" });
+                } else if (hasPlaySyncGap && !isPendingGrant && !isPendingPayment) {
+                  extraBadges.push({ label: "스토어 확인 필요", tone: "warn" });
+                } else if (finalize.unprocessed && !isFinalizeFailed && !isPendingGrant && !isPendingPayment) {
+                  extraBadges.push({ label: "후처리 대기", tone: "warn" });
+                }
+
+                const badgeToneClass = (tone: "ok" | "warn" | "off" | "muted") =>
+                  tone === "ok"
+                    ? " is-ok"
+                    : tone === "warn"
+                      ? " is-warn"
+                      : tone === "off"
+                        ? " is-off"
+                        : "";
 
                 const canDelete =
                   logId !== null ||
@@ -1657,15 +1689,8 @@ export function BillingProductSyncCard({
                             />
                           )}
                           <strong>{title}</strong>
-                          {title !== sku && <span className="admin-billing-state-tag">{sku}</span>}
                           {logId !== null && (
                             <span className="admin-billing-count-tag">#{logId}</span>
-                          )}
-                          {isPendingGrant && (
-                            <span className="admin-billing-state-tag is-off">미지급</span>
-                          )}
-                          {item.recordType && item.recordType !== "grant" && (
-                            <span className="admin-billing-state-tag">{item.recordType}</span>
                           )}
                           {productTypeLabel && (
                             <span className="admin-billing-state-tag">{productTypeLabel}</span>
@@ -1676,21 +1701,34 @@ export function BillingProductSyncCard({
                           {quotaSummary && (
                             <span className="admin-billing-count-tag">{quotaSummary}</span>
                           )}
-                          <span
-                            className={`admin-billing-state-tag${
-                              causeTag.tone === "err"
-                                ? " is-off"
-                                : causeTag.tone === "ok"
-                                  ? " is-ok"
-                                  : " is-warn"
-                            }`}
-                          >
-                            {causeTag.label}
-                          </span>
-                          <span className={`admin-billing-state-tag${isConsumed ? "" : " is-off"}`}>
-                            {String(cState)}
-                          </span>
                         </div>
+
+                        <div className="admin-billing-status-pair" aria-label="승인 및 지급 상태">
+                          <span className="admin-billing-status-field">
+                            <span className="admin-billing-status-label">승인</span>
+                            <span className={`admin-billing-state-tag${badgeToneClass(ackBadge.tone)}`}>
+                              {ackBadge.label}
+                            </span>
+                          </span>
+                          <span className="admin-billing-status-field">
+                            <span className="admin-billing-status-label">지급</span>
+                            <span className={`admin-billing-state-tag${badgeToneClass(grantBadge.tone)}`}>
+                              {grantBadge.label}
+                            </span>
+                          </span>
+                          {extraBadges.map((extra) => (
+                            <span
+                              key={extra.label}
+                              className={`admin-billing-state-tag${badgeToneClass(extra.tone)}`}
+                            >
+                              {extra.label}
+                            </span>
+                          ))}
+                        </div>
+
+                        {rawPlayFinalizeError && (
+                          <p className="admin-billing-order-error">{rawPlayFinalizeError}</p>
+                        )}
 
                         {item.userKey && (
                           <div className="admin-billing-order-user-row">
@@ -1715,30 +1753,10 @@ export function BillingProductSyncCard({
 
                         <span className="admin-billing-product-id">
                           {item.orderId ? `order: ${item.orderId} · ` : ""}
+                          {title !== sku ? `sku: ${sku} · ` : ""}
                           {item.quotaKey ? `quota: ${item.quotaKey} · ` : ""}
                           token: {String(tokenMask)}
                         </span>
-
-                        <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
-                          <span>
-                            <code>acknowledgementState</code>:{" "}
-                            <strong>{rawAckState !== null ? String(rawAckState) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>acknowledgementStatus</code>:{" "}
-                            <strong>{rawAckStatus !== null ? String(rawAckStatus) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>playFinalizeStatus</code>:{" "}
-                            <strong>{rawPlayFinalizeStatus !== null ? String(rawPlayFinalizeStatus) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>playFinalizeError</code>:{" "}
-                            <strong className={rawPlayFinalizeError ? "is-err" : ""}>
-                              {rawPlayFinalizeError ?? "-"}
-                            </strong>
-                          </span>
-                        </div>
                       </div>
                       <div className="admin-billing-product-meta admin-billing-purchase-actions">
                         <span className="admin-billing-product-id">
@@ -1904,7 +1922,37 @@ export function BillingProductSyncCard({
                       </div>
                     </div>
                     {isJsonExpanded && (
-                      <pre className="admin-billing-raw-pre">{safeStringify(item)}</pre>
+                      <>
+                        <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
+                          <span>
+                            <code>recordType</code>:{" "}
+                            <strong>{item.recordType ?? "-"}</strong>
+                          </span>
+                          <span>
+                            <code>consumptionState</code>:{" "}
+                            <strong>{rawConsumptionState !== null ? String(rawConsumptionState) : "-"}</strong>
+                          </span>
+                          <span>
+                            <code>acknowledgementState</code>:{" "}
+                            <strong>{rawAckState !== null ? String(rawAckState) : "-"}</strong>
+                          </span>
+                          <span>
+                            <code>acknowledgementStatus</code>:{" "}
+                            <strong>{rawAckStatus !== null ? String(rawAckStatus) : "-"}</strong>
+                          </span>
+                          <span>
+                            <code>playFinalizeStatus</code>:{" "}
+                            <strong>{rawPlayFinalizeStatus !== null ? String(rawPlayFinalizeStatus) : "-"}</strong>
+                          </span>
+                          <span>
+                            <code>playFinalizeError</code>:{" "}
+                            <strong className={rawPlayFinalizeError ? "is-err" : ""}>
+                              {rawPlayFinalizeError ?? "-"}
+                            </strong>
+                          </span>
+                        </div>
+                        <pre className="admin-billing-raw-pre">{safeStringify(item)}</pre>
+                      </>
                     )}
                   </div>
                 );
