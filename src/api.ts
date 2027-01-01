@@ -856,7 +856,10 @@ export type AdminPurchaseStatusFilter =
   | "consumed"
   | "unacknowledged"
   | "failed"
-  | "pending_grant";
+  | "pending_grant"
+  | "pending_payment"
+  | "completed"
+  | "canceled";
 
 export type AdminPurchasesQueryOptions = {
   userKey?: string;

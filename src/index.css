@@ -9582,6 +9582,211 @@ html.android-wv {
   justify-content: center;
 }
 
+.admin-billing-order-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-billing-order-search-row .admin-billing-search-input-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-billing-refresh-compact {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.admin-billing-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .admin-billing-filter-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.admin-billing-tools-accordion {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.admin-billing-tools-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-billing-tools-trigger:hover {
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+
+.admin-billing-tools-trigger svg {
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+
+.admin-billing-tools-trigger.is-open > svg {
+  transform: rotate(180deg);
+}
+
+.admin-billing-tools-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.admin-billing-tools-body {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.admin-billing-tools-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.admin-billing-tools-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-billing-order-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.admin-billing-order-card.is-expanded {
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+}
+
+.admin-billing-order-accordion-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+}
+
+.admin-billing-order-accordion-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-billing-order-accordion-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-billing-order-accordion-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.admin-billing-order-accordion-top strong {
+  font-size: 0.78rem;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.admin-billing-order-accordion-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.admin-billing-order-buyer-short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.admin-billing-order-accordion-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.admin-billing-order-chevron {
+  color: var(--muted);
+  transition: transform 0.16s ease;
+  margin-left: 2px;
+}
+
+.admin-billing-order-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.admin-billing-order-accordion-body {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.admin-billing-order-meta-line {
+  white-space: normal;
+  word-break: break-all;
+}
+
+.admin-billing-order-accordion-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
 .magnifier-product-group {
   display: grid;
   gap: 6px;

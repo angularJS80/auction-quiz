@@ -292,7 +292,10 @@ export function BillingProductSyncCard({
   const [unconsumedUserKey, setUnconsumedUserKey] = useState("");
   const [orderSearchQuery, setOrderSearchQuery] = useState("");
   const [purchaseProductTypeFilter, setPurchaseProductTypeFilter] = useState<"all" | "inapp" | "subscription">("all");
-  const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<AdminPurchaseStatusFilter>("all");
+  const [ackFilter, setAckFilter] = useState<"all" | "acked" | "unacked" | "pending_payment">("all");
+  const [grantFilter, setGrantFilter] = useState<"all" | "granted" | "ungranted" | "failed">("all");
+  const [cancelFilter, setCancelFilter] = useState<"all" | "canceled" | "active">("all");
+  const [adminToolsOpen, setAdminToolsOpen] = useState(false);
   const [purchaseRefreshPlay, setPurchaseRefreshPlay] = useState(true);
   const [adminBatchGrantPending, setAdminBatchGrantPending] = useState(true);
   const [deleteAdjustQuota, setDeleteAdjustQuota] = useState(false);
@@ -310,6 +313,7 @@ export function BillingProductSyncCard({
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const [deleteBusyKey, setDeleteBusyKey] = useState<string | null>(null);
   const [expandedOrderRowKey, setExpandedOrderRowKey] = useState<string | null>(null);
+  const [jsonExpandedRowKey, setJsonExpandedRowKey] = useState<string | null>(null);
 
   const fetchRules = useCallback(async () => {
     if (!accessToken || compact || !showProductsSection) return;
@@ -462,6 +466,22 @@ export function BillingProductSyncCard({
     };
   }, [accessToken, showOrdersSection, showProductsSection]);
 
+  const derivedServerStatus = useMemo<AdminPurchaseStatusFilter>(() => {
+    if (cancelFilter === "canceled" && ackFilter === "all" && grantFilter === "all") {
+      return "canceled";
+    }
+    if (ackFilter === "unacked" && grantFilter === "all" && cancelFilter !== "canceled") {
+      return "unacknowledged";
+    }
+    if (ackFilter === "pending_payment" && grantFilter === "all" && cancelFilter !== "canceled") {
+      return "pending_payment";
+    }
+    if (grantFilter === "failed" && ackFilter === "all" && cancelFilter !== "canceled") {
+      return "failed";
+    }
+    return "all";
+  }, [ackFilter, cancelFilter, grantFilter]);
+
   const loadAdminPurchases = useCallback(
     async (options: {
       offset?: number;
@@ -490,11 +510,11 @@ export function BillingProductSyncCard({
         const res = await getAdminIapPurchases(accessToken, {
           userKey: userKey || undefined,
           productType: purchaseProductTypeFilter,
-          status: purchaseStatusFilter,
+          status: derivedServerStatus,
           includePendingGrant: true,
           includeToken: true,
           refreshPlay: purchaseRefreshPlay,
-          limit: 50,
+          limit: 100,
           offset,
         });
         const list = Array.isArray(res.purchases)
@@ -559,9 +579,9 @@ export function BillingProductSyncCard({
     },
     [
       accessToken,
+      derivedServerStatus,
       purchaseProductTypeFilter,
       purchaseRefreshPlay,
-      purchaseStatusFilter,
       showOrdersSection,
       unconsumedItems.length,
       unconsumedUserKey,
@@ -589,7 +609,7 @@ export function BillingProductSyncCard({
     if (!accessToken || !showOrdersSection) return;
     void loadAdminPurchases({ offset: 0, append: false, recordResult: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, showOrdersSection, unconsumedUserKey, purchaseStatusFilter, purchaseProductTypeFilter, purchaseRefreshPlay]);
+  }, [accessToken, showOrdersSection, unconsumedUserKey, derivedServerStatus, purchaseProductTypeFilter, purchaseRefreshPlay]);
 
   const userDirectoryMap = useMemo(() => {
     const map = new Map<string, LeaderboardUser>();
@@ -658,27 +678,234 @@ export function BillingProductSyncCard({
     return results;
   }, [getOrderUserDisplay, orderSearchQuery, unconsumedItems, unconsumedUserKey, userDirectory]);
 
-  const filteredOrderItems = useMemo(() => {
-    const q = orderSearchQuery.trim().toLowerCase();
-    if (!q) return unconsumedItems;
-    return unconsumedItems.filter((item) => {
-      const userInfo = getOrderUserDisplay(item);
+  const orderEntries = useMemo(() => {
+    return unconsumedItems.map((item, idx) => {
       const sku = item.sku ?? item.productId ?? "";
-      const title = item.productTitle ?? item.product?.title ?? "";
-      const logId = item.logId ?? item.id ?? "";
-      const fields = [
-        item.userKey ?? "",
-        userInfo.displayName,
-        item.orderId ?? "",
+      const catalogMatch = sku ? products.find((p) => p.productId === sku) : undefined;
+      const rawOrderTitle = [
+        item.productTitle,
+        item.product?.title,
+        catalogMatch?.title,
+      ].find(
+        (v): v is string =>
+          typeof v === "string" && v.trim().length > 0 && (!sku || v.trim() !== sku),
+      );
+      const title = rawOrderTitle?.trim() || "결제 상품";
+      const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
+      const logId =
+        typeof item.logId === "number"
+          ? item.logId
+          : typeof item.id === "number"
+            ? item.id
+            : null;
+      const rowKey = String(logId ?? item.orderId ?? `${tokenMask}-${idx}`);
+      const pd = item.purchaseDetails ?? null;
+      const finalize = getPlayFinalizeState(item);
+      const rawConsumptionState = item.consumptionState ?? pd?.consumptionState ?? null;
+      const rawAckState = item.acknowledgementState ?? pd?.acknowledgementState ?? null;
+      const rawAckStatus = item.acknowledgementStatus ?? null;
+      const rawPlayFinalizeStatus =
+        finalize.status ??
+        (typeof item.playFinalizeStatus === "string" ? item.playFinalizeStatus : null);
+      const rawPlayFinalizeError =
+        (typeof item.playFinalizeError === "string" && item.playFinalizeError.trim()) ||
+        finalize.reason ||
+        finalize.error ||
+        null;
+
+      const isConsumed = isStateConsumed(item.isConsumed ?? pd?.isConsumed, rawConsumptionState);
+      const isAcked = isStateAcknowledged(
+        item.isAcknowledged ?? pd?.isAcknowledged,
+        rawAckState,
+        rawAckStatus,
+      );
+      const isUnacked = isExplicitlyUnacknowledged(
+        item.isAcknowledged ?? pd?.isAcknowledged,
+        rawAckState,
+        rawAckStatus,
+      );
+      const isCanceled = isStateCanceled(item);
+      const userInfo = getOrderUserDisplay(item);
+      const itemRecord = asRecord(item);
+      const rawLedgerStatus = readFirstString([itemRecord], ["status", "ledgerStatus"])?.toLowerCase() ?? null;
+      const isPendingPayment = rawLedgerStatus === "pending_payment";
+      const grantedCount = readFirstNumber([itemRecord], ["grantedCount", "granted"]);
+      const unlimitedDays = readFirstNumber([itemRecord], ["unlimitedDays", "unlimited_days"]);
+      const grantType = readFirstString([itemRecord], ["grantType", "grant_type"]);
+      const quotaSummary =
+        grantType === "unlimited_forever"
+          ? "영구 무제한"
+          : unlimitedDays
+            ? `${unlimitedDays}일 무제한`
+            : grantedCount !== null
+              ? `+${grantedCount}회`
+              : null;
+      const rawOptionId = item.purchaseOptionId || item.basePlanId || null;
+      const explicitOptionName = [
+        item.selectedOption?.title,
+        item.selectedOption?.name,
+        item.selectedOption?.label,
+      ].find(
+        (v): v is string =>
+          typeof v === "string" &&
+          v.trim().length > 0 &&
+          (!rawOptionId || v.trim().toLowerCase() !== rawOptionId.toLowerCase()),
+      );
+      const optionLabel =
+        explicitOptionName?.trim() ||
+        resolveOptionDisplayName(
+          catalogMatch
+            ? {
+                sku: catalogMatch.productId,
+                title: catalogMatch.title,
+                purchaseOptions: catalogMatch.purchaseOptions,
+              }
+            : null,
+          rawOptionId,
+        ) ||
+        resolveOptionDisplayName(item.product, rawOptionId) ||
+        null;
+      const isSub = item.productType === "subscription";
+      const productTypeLabel =
+        isSub ? "구독" : item.productType === "inapp" ? "일회성" : item.productType ?? null;
+
+      const hasPlaySyncGap =
+        rawAckState === null &&
+        rawAckStatus === null &&
+        rawPlayFinalizeStatus === null &&
+        !isAcked &&
+        (!isSub ? !isConsumed : true);
+
+      const isPendingGrant =
+        item.recordType === "pending_grant" ||
+        item.alreadyGranted === false ||
+        (logId !== null && logId < 0);
+
+      const isFinalizeFailed =
+        finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError);
+
+      const ackBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isCanceled
+        ? { label: "취소됨", tone: "off" }
+        : isPendingPayment
+          ? { label: "결제 대기", tone: "warn" }
+          : isAcked
+            ? { label: "승인완료", tone: "ok" }
+            : isUnacked || (isSub && !hasPlaySyncGap)
+              ? { label: "미승인", tone: "warn" }
+              : { label: "확인 전", tone: "muted" };
+
+      const grantBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isSub
+        ? { label: "구독", tone: isAcked && !isCanceled ? "ok" : "muted" }
+        : isCanceled
+          ? { label: isConsumed ? "지급완료" : "해당없음", tone: isConsumed ? "muted" : "off" }
+          : isPendingGrant
+            ? { label: "미지급", tone: "off" }
+            : isConsumed
+              ? { label: "지급완료", tone: "ok" }
+              : finalize.unprocessed && !isFinalizeFailed
+                ? { label: "지급 대기", tone: "warn" }
+                : { label: "미지급", tone: "warn" };
+
+      const extraBadges: Array<{ label: string; tone: "warn" | "off" }> = [];
+      if (isFinalizeFailed) {
+        extraBadges.push({
+          label: `지급 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
+          tone: "off",
+        });
+      }
+      if (isCanceled) {
+        extraBadges.push({ label: "취소·환불", tone: "off" });
+      } else if (hasPlaySyncGap && !isPendingGrant && !isPendingPayment) {
+        extraBadges.push({ label: "스토어 확인 필요", tone: "warn" });
+      } else if (finalize.unprocessed && !isFinalizeFailed && !isPendingGrant && !isPendingPayment) {
+        extraBadges.push({ label: "후처리 대기", tone: "warn" });
+      }
+
+      const canDelete =
+        logId !== null ||
+        Boolean(item.orderId) ||
+        (typeof item.purchaseToken === "string" && item.purchaseToken.trim().length > 0);
+
+      return {
+        item,
         sku,
         title,
-        String(logId),
-        item.maskedPurchaseToken ?? "",
-        item.purchaseToken ?? "",
+        optionLabel,
+        rawOptionId,
+        quotaSummary,
+        productTypeLabel,
+        isSub,
+        tokenMask,
+        logId,
+        rowKey,
+        userInfo,
+        rawConsumptionState,
+        rawAckState,
+        rawAckStatus,
+        rawPlayFinalizeStatus,
+        rawPlayFinalizeError,
+        isConsumed,
+        isAcked,
+        isUnacked,
+        isCanceled,
+        isPendingPayment,
+        isPendingGrant,
+        isFinalizeFailed,
+        ackBadge,
+        grantBadge,
+        extraBadges,
+        canDelete,
+      };
+    });
+  }, [getOrderUserDisplay, products, unconsumedItems]);
+
+  const filteredOrderEntries = useMemo(() => {
+    const q = orderSearchQuery.trim().toLowerCase();
+    return orderEntries.filter((entry) => {
+      if (cancelFilter === "canceled" && !entry.isCanceled) return false;
+      if (cancelFilter === "active" && entry.isCanceled) return false;
+
+      if (ackFilter === "acked" && !entry.isAcked) return false;
+      if (ackFilter === "pending_payment" && !entry.isPendingPayment) return false;
+      if (
+        ackFilter === "unacked" &&
+        (entry.isAcked || entry.isPendingPayment || entry.isCanceled)
+      ) {
+        return false;
+      }
+
+      if (grantFilter === "failed" && !entry.isFinalizeFailed) return false;
+      if (grantFilter === "granted") {
+        const isGranted = !entry.isCanceled && (entry.isSub ? entry.isAcked : !entry.isPendingGrant && entry.isConsumed);
+        if (!isGranted) return false;
+      }
+      if (grantFilter === "ungranted") {
+        const isUngranted = !entry.isCanceled && (entry.isPendingGrant || (!entry.isSub && !entry.isConsumed));
+        if (!isUngranted) return false;
+      }
+
+      if (!q) return true;
+      const fields = [
+        entry.item.userKey ?? "",
+        entry.userInfo.displayName,
+        entry.item.orderId ?? "",
+        entry.sku,
+        entry.title,
+        entry.optionLabel ?? "",
+        entry.rawOptionId ?? "",
+        String(entry.logId ?? ""),
+        entry.item.maskedPurchaseToken ?? "",
+        entry.item.purchaseToken ?? "",
       ];
       return fields.some((field) => field.toLowerCase().includes(q));
     });
-  }, [getOrderUserDisplay, orderSearchQuery, unconsumedItems]);
+  }, [ackFilter, cancelFilter, grantFilter, orderEntries, orderSearchQuery]);
+
+  const hasActiveOrderFilter =
+    purchaseProductTypeFilter !== "all" ||
+    ackFilter !== "all" ||
+    grantFilter !== "all" ||
+    cancelFilter !== "all";
 
   const handleSync = useCallback(async () => {
     if (!accessToken) {
@@ -1135,53 +1362,69 @@ export function BillingProductSyncCard({
               <span>사용자 전체 주문내역 (admin)</span>
             </span>
             <span className={`version-badge ${unconsumedLoading ? "is-old" : "is-current"}`}>
-              {unconsumedLoading ? "조회 중" : `${unconsumedItems.length}건`}
+              {unconsumedLoading
+                ? "조회 중"
+                : hasActiveOrderFilter || orderSearchQuery.trim()
+                  ? `${filteredOrderEntries.length} / ${unconsumedItems.length}건`
+                  : `${unconsumedItems.length}건`}
             </span>
           </div>
           {section === "orders" && (
             <p className="admin-intent-test-desc">
-              모든 사용자의 결제·구독 주문 내역을 승인·지급 상태로 구분해 조회하고, 사용자 검색·미처리 일괄 정리·테스트 로그 삭제를 수행합니다.
+              승인·지급·취소 상태별로 필터링하고 항목을 눌러 주문 상세·처리 액션을 펼쳐볼 수 있습니다.
             </p>
           )}
 
           <div className="admin-billing-order-search-wrap">
-            <div className="admin-billing-search-input-box">
-              <Search size={14} aria-hidden="true" />
-              <input
-                type="search"
-                className="admin-intent-input admin-billing-search-input"
-                placeholder="사용자 닉네임 · userKey · 주문번호 · SKU 검색 (Enter로 userKey 서버 조회)"
-                value={orderSearchQuery}
-                onChange={(event) => setOrderSearchQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    const trimmed = orderSearchQuery.trim();
-                    if (!trimmed) return;
-                    event.preventDefault();
-                    if (matchingUserSuggestions.length === 1) {
-                      setUnconsumedUserKey(matchingUserSuggestions[0].userKey);
-                      setOrderSearchQuery("");
-                    } else {
-                      setUnconsumedUserKey(trimmed);
+            <div className="admin-billing-order-search-row">
+              <div className="admin-billing-search-input-box">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="search"
+                  className="admin-intent-input admin-billing-search-input"
+                  placeholder="사용자 닉네임 · userKey · 주문번호 · 상품명 검색"
+                  value={orderSearchQuery}
+                  onChange={(event) => setOrderSearchQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      const trimmed = orderSearchQuery.trim();
+                      if (!trimmed) return;
+                      event.preventDefault();
+                      if (matchingUserSuggestions.length === 1) {
+                        setUnconsumedUserKey(matchingUserSuggestions[0].userKey);
+                        setOrderSearchQuery("");
+                      } else {
+                        setUnconsumedUserKey(trimmed);
+                      }
                     }
-                  }
-                }}
-              />
-              {(orderSearchQuery || unconsumedUserKey) && (
-                <button
-                  type="button"
-                  className="admin-intent-preset-btn"
-                  onClick={() => {
-                    setOrderSearchQuery("");
-                    setUnconsumedUserKey("");
-                    setAdminBatchConfirm(false);
-                    setConfirmBatchDelete(false);
                   }}
-                >
-                  <X size={12} aria-hidden="true" />
-                  <span>전체</span>
-                </button>
-              )}
+                />
+                {(orderSearchQuery || unconsumedUserKey) && (
+                  <button
+                    type="button"
+                    className="admin-intent-preset-btn"
+                    onClick={() => {
+                      setOrderSearchQuery("");
+                      setUnconsumedUserKey("");
+                      setAdminBatchConfirm(false);
+                      setConfirmBatchDelete(false);
+                    }}
+                  >
+                    <X size={12} aria-hidden="true" />
+                    <span>전체</span>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="admin-intent-action-btn is-primary admin-billing-refresh-compact"
+                disabled={!accessToken || unconsumedLoading || ordersLoadingMore || adminBatchBusy !== null || deleteBusyKey !== null}
+                onClick={() => void loadAdminPurchases({ offset: 0, append: false, recordResult: true })}
+                title="주문 내역 새로고침"
+              >
+                {unconsumedLoading ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
+                <span>새로고침</span>
+              </button>
             </div>
 
             {orderSearchQuery.trim() && !unconsumedUserKey && (
@@ -1236,7 +1479,7 @@ export function BillingProductSyncCard({
             )}
           </div>
 
-          <div className="admin-billing-rule-form">
+          <div className="admin-billing-filter-grid" role="group" aria-label="주문 내역 상태 필터">
             <select
               className="admin-intent-input"
               aria-label="상품 유형 필터"
@@ -1245,309 +1488,381 @@ export function BillingProductSyncCard({
                 setPurchaseProductTypeFilter(event.target.value as "all" | "inapp" | "subscription")
               }
             >
-              <option value="all">전체 상품 (all)</option>
-              <option value="inapp">일회성 상품 (inapp)</option>
-              <option value="subscription">구독 상품 (subscription)</option>
+              <option value="all">상품: 전체</option>
+              <option value="inapp">상품: 일회성</option>
+              <option value="subscription">상품: 구독</option>
             </select>
             <select
               className="admin-intent-input"
-              aria-label="결제 상태 필터"
-              value={purchaseStatusFilter}
+              aria-label="승인 상태 필터"
+              value={ackFilter}
               onChange={(event) =>
-                setPurchaseStatusFilter(event.target.value as AdminPurchaseStatusFilter)
+                setAckFilter(event.target.value as "all" | "acked" | "unacked" | "pending_payment")
               }
             >
-              <option value="all">전체 상태</option>
-              <option value="pending_grant">미지급 (처리 전)</option>
-              <option value="unacknowledged">미승인</option>
-              <option value="unconsumed">지급 미완료</option>
-              <option value="consumed">지급완료</option>
-              <option value="failed">실패</option>
+              <option value="all">승인: 전체</option>
+              <option value="acked">승인: 승인완료</option>
+              <option value="unacked">승인: 미승인</option>
+              <option value="pending_payment">승인: 결제 대기</option>
             </select>
-            <label className="admin-billing-check">
-              <input
-                type="checkbox"
-                checked={purchaseRefreshPlay}
-                onChange={(event) => setPurchaseRefreshPlay(event.target.checked)}
-              />
-              <span>Google Play 최신 갱신</span>
-            </label>
-            <label className="admin-billing-check">
-              <input
-                type="checkbox"
-                checked={adminBatchGrantPending}
-                onChange={(event) => setAdminBatchGrantPending(event.target.checked)}
-              />
-              <span>미지급 건 횟수 지급 (grantPending)</span>
-            </label>
-            <label className="admin-billing-check">
-              <input
-                type="checkbox"
-                checked={deleteAdjustQuota}
-                onChange={(event) => setDeleteAdjustQuota(event.target.checked)}
-              />
-              <span>삭제 시 지급 횟수도 차감</span>
-            </label>
-            <button
-              type="button"
-              className="admin-intent-action-btn is-primary"
-              disabled={!accessToken || unconsumedLoading || ordersLoadingMore || adminBatchBusy !== null || deleteBusyKey !== null}
-              onClick={() => void loadAdminPurchases({ offset: 0, append: false, recordResult: true })}
+            <select
+              className="admin-intent-input"
+              aria-label="지급 상태 필터"
+              value={grantFilter}
+              onChange={(event) =>
+                setGrantFilter(event.target.value as "all" | "granted" | "ungranted" | "failed")
+              }
             >
-              {unconsumedLoading ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
-              <span>주문 내역 새로고침</span>
-            </button>
-            <button
-              type="button"
-              className="admin-intent-action-btn"
-              disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
-              onClick={() => {
-                if (!accessToken) return;
-                setAdminBatchBusy("dryRun");
-                setAdminBatchConfirm(false);
-                setConfirmBatchDelete(false);
-                setUnconsumedMsg(null);
-                const userKey = unconsumedUserKey.trim();
-                const posLogIds = selectedLogIds.filter((id) => id > 0);
-                const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
-                void adminBatchConsumeIapPurchases(accessToken, {
-                  mode: "both",
-                  dryRun: true,
-                  grantPending: adminBatchGrantPending,
-                  limit: 50,
-                  ...(userKey ? { userKey } : {}),
-                  ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                  ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
-                })
-                  .then((res) => {
-                    const text =
-                      res.message || "일괄 정리 대상 미리보기(dryRun)를 완료했습니다. 원본 JSON에서 대상을 확인해 주세요.";
-                    setUnconsumedMsg({ tone: "info", text });
-                    setLastResult({
-                      endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
-                      at: formatNowTime(),
-                      tone: "info",
-                      message: text,
-                      rawPayload: safeStringify(res),
-                    });
-                    setRawOpen(true);
-                  })
-                  .catch((caught) => {
-                    const text =
-                      caught instanceof Error ? caught.message : "미리보기(dryRun) 요청에 실패했습니다.";
-                    setUnconsumedMsg({ tone: "err", text });
-                    setLastResult({
-                      endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
-                      at: formatNowTime(),
-                      tone: "err",
-                      message: text,
-                    });
-                  })
-                  .finally(() => setAdminBatchBusy(null));
-              }}
+              <option value="all">지급: 전체</option>
+              <option value="granted">지급: 지급완료</option>
+              <option value="ungranted">지급: 미지급</option>
+              <option value="failed">지급: 실패</option>
+            </select>
+            <select
+              className="admin-intent-input"
+              aria-label="취소 상태 필터"
+              value={cancelFilter}
+              onChange={(event) =>
+                setCancelFilter(event.target.value as "all" | "canceled" | "active")
+              }
             >
-              {adminBatchBusy === "dryRun" ? <LoaderCircle size={13} className="spin" /> : null}
-              <span>미리보기 (dryRun)</span>
-            </button>
-            {!adminBatchConfirm ? (
-              <button
-                type="button"
-                className="admin-intent-action-btn"
-                disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
-                onClick={() => {
-                  setConfirmBatchDelete(false);
-                  setAdminBatchConfirm(true);
-                }}
-              >
-                {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
-                <span>일괄 정리 실행</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="admin-intent-action-btn is-primary"
-                  disabled={!accessToken || adminBatchBusy !== null}
-                  onClick={() => {
-                    if (!accessToken) return;
-                    setAdminBatchBusy("execute");
-                    setAdminBatchConfirm(false);
-                    setUnconsumedMsg(null);
-                    const userKey = unconsumedUserKey.trim();
-                    const posLogIds = selectedLogIds.filter((id) => id > 0);
-                    const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
-                    void adminBatchConsumeIapPurchases(accessToken, {
-                      mode: "both",
-                      grantPending: adminBatchGrantPending,
-                      limit: 50,
-                      ...(userKey ? { userKey } : {}),
-                      ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                      ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
-                    })
-                      .then((res) => {
-                        const text =
-                          res.message ||
-                          "미승인·미지급 결제 일괄 정리를 완료했습니다. 원본 JSON에서 결과를 확인해 주세요.";
-                        setUnconsumedMsg({ tone: "ok", text });
-                        setLastResult({
-                          endpoint: "POST /api/admin/iap/purchases/consume",
-                          at: formatNowTime(),
-                          tone: "ok",
-                          message: text,
-                          rawPayload: safeStringify(res),
-                        });
-                        setRawOpen(true);
-                        return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
-                      })
-                      .catch((caught) => {
-                        const text =
-                          caught instanceof Error ? caught.message : "일괄 정리 실행에 실패했습니다.";
-                        setUnconsumedMsg({ tone: "err", text });
-                        setLastResult({
-                          endpoint: "POST /api/admin/iap/purchases/consume",
-                          at: formatNowTime(),
-                          tone: "err",
-                          message: text,
-                        });
-                      })
-                      .finally(() => setAdminBatchBusy(null));
-                  }}
-                >
-                  {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
-                  <span>
-                    정말 실행 (mode: both{adminBatchGrantPending ? " · 지급 포함" : ""})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="admin-intent-preset-btn"
-                  onClick={() => setAdminBatchConfirm(false)}
-                >
-                  취소
-                </button>
-              </>
-            )}
-            {selectedLogIds.length > 0 && !confirmBatchDelete && (
-              <button
-                type="button"
-                className="admin-intent-action-btn"
-                disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
-                onClick={() => {
-                  setAdminBatchConfirm(false);
-                  setConfirmBatchDelete(true);
-                }}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-                <span>선택 삭제 ({selectedLogIds.length}건)</span>
-              </button>
-            )}
-            {selectedLogIds.length > 0 && confirmBatchDelete && (
-              <>
-                <button
-                  type="button"
-                  className="admin-intent-action-btn is-primary"
-                  disabled={!accessToken || deleteBusyKey !== null}
-                  onClick={() => {
-                    if (!accessToken || selectedLogIds.length === 0) return;
-                    const userKey = unconsumedUserKey.trim();
-                    const posLogIds = selectedLogIds.filter((id) => id > 0);
-                    const negIds = selectedLogIds.filter((id) => id < 0);
-                    const selectedItems = unconsumedItems.filter((item) => {
-                      const id = typeof item.logId === "number" ? item.logId : typeof item.id === "number" ? item.id : null;
-                      return id !== null && selectedLogIds.includes(id);
-                    });
-                    const purchaseTokens = selectedItems
-                      .map((i) => i.purchaseToken)
-                      .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+              <option value="all">취소: 전체</option>
+              <option value="canceled">취소: 취소만</option>
+              <option value="active">취소: 취소 제외</option>
+            </select>
+          </div>
 
-                    setDeleteBusyKey("batch");
-                    setConfirmBatchDelete(false);
-                    setUnconsumedMsg(null);
-                    void deleteAdminIapPurchases(accessToken, {
-                      ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
-                      ...(purchaseTokens.length > 0 ? { purchaseTokens } : {}),
-                      ...(negIds.length > 0 && posLogIds.length === 0 && purchaseTokens.length === 0 ? { logId: negIds[0] } : {}),
-                      ...(userKey ? { userKey } : {}),
-                      adjustQuota: deleteAdjustQuota,
-                    })
-                      .then((res) => {
-                        const deletedCount = res.deletedCount ?? selectedLogIds.length;
-                        const text =
-                          res.message ||
-                          `결제 내역 ${deletedCount}건을 삭제했습니다.${
-                            res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
-                          }`;
-                        setSelectedLogIds([]);
-                        setUnconsumedMsg({ tone: "ok", text });
-                        setLastResult({
-                          endpoint: "DELETE /api/admin/iap/purchases",
-                          at: formatNowTime(),
-                          tone: "ok",
-                          message: text,
-                          rawPayload: safeStringify(res),
-                        });
-                        return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+          <div className="admin-billing-tools-accordion">
+            <button
+              type="button"
+              className={`admin-billing-tools-trigger${adminToolsOpen ? " is-open" : ""}`}
+              onClick={() => setAdminToolsOpen((prev) => !prev)}
+              aria-expanded={adminToolsOpen}
+            >
+              <span className="admin-billing-tools-trigger-left">
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                <span>일괄 정리 · 조회 옵션</span>
+                <span className="admin-billing-state-tag">
+                  {purchaseRefreshPlay ? "Play 최신 갱신" : "DB 캐시 조회"}
+                </span>
+              </span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+
+            {adminToolsOpen && (
+              <div className="admin-billing-tools-body">
+                <div className="admin-billing-tools-checks">
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
+                      checked={purchaseRefreshPlay}
+                      onChange={(event) => setPurchaseRefreshPlay(event.target.checked)}
+                    />
+                    <span>Google Play 최신 갱신</span>
+                  </label>
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
+                      checked={adminBatchGrantPending}
+                      onChange={(event) => setAdminBatchGrantPending(event.target.checked)}
+                    />
+                    <span>미지급 건 횟수 지급 (grantPending)</span>
+                  </label>
+                  <label className="admin-billing-check">
+                    <input
+                      type="checkbox"
+                      checked={deleteAdjustQuota}
+                      onChange={(event) => setDeleteAdjustQuota(event.target.checked)}
+                    />
+                    <span>삭제 시 지급 횟수도 차감</span>
+                  </label>
+                </div>
+
+                <div className="admin-billing-tools-actions">
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn"
+                    disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
+                    onClick={() => {
+                      if (!accessToken) return;
+                      setAdminBatchBusy("dryRun");
+                      setAdminBatchConfirm(false);
+                      setConfirmBatchDelete(false);
+                      setUnconsumedMsg(null);
+                      const userKey = unconsumedUserKey.trim();
+                      const posLogIds = selectedLogIds.filter((id) => id > 0);
+                      const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
+                      void adminBatchConsumeIapPurchases(accessToken, {
+                        mode: "both",
+                        dryRun: true,
+                        grantPending: adminBatchGrantPending,
+                        limit: 50,
+                        ...(userKey ? { userKey } : {}),
+                        ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                        ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
                       })
-                      .catch((caught) => {
-                        const text =
-                          caught instanceof Error ? caught.message : "선택 삭제에 실패했습니다.";
-                        setUnconsumedMsg({ tone: "err", text });
-                        setLastResult({
-                          endpoint: "DELETE /api/admin/iap/purchases",
-                          at: formatNowTime(),
-                          tone: "err",
-                          message: text,
-                        });
-                      })
-                      .finally(() => setDeleteBusyKey(null));
-                  }}
-                >
-                  {deleteBusyKey === "batch" ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}
-                  <span>
-                    정말 삭제 ({selectedLogIds.length}건
-                    {deleteAdjustQuota ? " · 횟수 차감" : ""})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="admin-intent-preset-btn"
-                  onClick={() => setConfirmBatchDelete(false)}
-                >
-                  취소
-                </button>
-              </>
+                        .then((res) => {
+                          const text =
+                            res.message || "일괄 정리 대상 미리보기(dryRun)를 완료했습니다. 원본 JSON에서 대상을 확인해 주세요.";
+                          setUnconsumedMsg({ tone: "info", text });
+                          setLastResult({
+                            endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
+                            at: formatNowTime(),
+                            tone: "info",
+                            message: text,
+                            rawPayload: safeStringify(res),
+                          });
+                          setRawOpen(true);
+                        })
+                        .catch((caught) => {
+                          const text =
+                            caught instanceof Error ? caught.message : "미리보기(dryRun) 요청에 실패했습니다.";
+                          setUnconsumedMsg({ tone: "err", text });
+                          setLastResult({
+                            endpoint: "POST /api/admin/iap/purchases/consume (dryRun)",
+                            at: formatNowTime(),
+                            tone: "err",
+                            message: text,
+                          });
+                        })
+                        .finally(() => setAdminBatchBusy(null));
+                    }}
+                  >
+                    {adminBatchBusy === "dryRun" ? <LoaderCircle size={13} className="spin" /> : null}
+                    <span>미리보기 (dryRun)</span>
+                  </button>
+                  {!adminBatchConfirm ? (
+                    <button
+                      type="button"
+                      className="admin-intent-action-btn"
+                      disabled={!accessToken || unconsumedLoading || adminBatchBusy !== null || deleteBusyKey !== null}
+                      onClick={() => {
+                        setConfirmBatchDelete(false);
+                        setAdminBatchConfirm(true);
+                      }}
+                    >
+                      {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
+                      <span>일괄 정리 실행</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="admin-intent-action-btn is-primary"
+                        disabled={!accessToken || adminBatchBusy !== null}
+                        onClick={() => {
+                          if (!accessToken) return;
+                          setAdminBatchBusy("execute");
+                          setAdminBatchConfirm(false);
+                          setUnconsumedMsg(null);
+                          const userKey = unconsumedUserKey.trim();
+                          const posLogIds = selectedLogIds.filter((id) => id > 0);
+                          const negPendingIds = selectedLogIds.filter((id) => id < 0).map((id) => Math.abs(id));
+                          void adminBatchConsumeIapPurchases(accessToken, {
+                            mode: "both",
+                            grantPending: adminBatchGrantPending,
+                            limit: 50,
+                            ...(userKey ? { userKey } : {}),
+                            ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                            ...(negPendingIds.length > 0 ? { pendingIds: negPendingIds } : {}),
+                          })
+                            .then((res) => {
+                              const text =
+                                res.message ||
+                                "미승인·미지급 결제 일괄 정리를 완료했습니다. 원본 JSON에서 결과를 확인해 주세요.";
+                              setUnconsumedMsg({ tone: "ok", text });
+                              setLastResult({
+                                endpoint: "POST /api/admin/iap/purchases/consume",
+                                at: formatNowTime(),
+                                tone: "ok",
+                                message: text,
+                                rawPayload: safeStringify(res),
+                              });
+                              setRawOpen(true);
+                              return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                            })
+                            .catch((caught) => {
+                              const text =
+                                caught instanceof Error ? caught.message : "일괄 정리 실행에 실패했습니다.";
+                              setUnconsumedMsg({ tone: "err", text });
+                              setLastResult({
+                                endpoint: "POST /api/admin/iap/purchases/consume",
+                                at: formatNowTime(),
+                                tone: "err",
+                                message: text,
+                              });
+                            })
+                            .finally(() => setAdminBatchBusy(null));
+                        }}
+                      >
+                        {adminBatchBusy === "execute" ? <LoaderCircle size={13} className="spin" /> : null}
+                        <span>
+                          정말 실행 (mode: both{adminBatchGrantPending ? " · 지급 포함" : ""})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-intent-preset-btn"
+                        onClick={() => setAdminBatchConfirm(false)}
+                      >
+                        취소
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 
-          {unconsumedSummary && (
+          {selectedLogIds.length > 0 && (
+            <div className="admin-billing-active-user-bar">
+              <span>{selectedLogIds.length}건 선택됨</span>
+              <div className="admin-billing-purchase-actions">
+                {!confirmBatchDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      className="admin-intent-action-btn"
+                      disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
+                      onClick={() => {
+                        setAdminBatchConfirm(false);
+                        setConfirmBatchDelete(true);
+                      }}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>선택 삭제 ({selectedLogIds.length}건)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-intent-preset-btn"
+                      onClick={() => setSelectedLogIds([])}
+                    >
+                      선택 해제
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="admin-intent-action-btn is-primary"
+                      disabled={!accessToken || deleteBusyKey !== null}
+                      onClick={() => {
+                        if (!accessToken || selectedLogIds.length === 0) return;
+                        const userKey = unconsumedUserKey.trim();
+                        const posLogIds = selectedLogIds.filter((id) => id > 0);
+                        const negIds = selectedLogIds.filter((id) => id < 0);
+                        const selectedItems = unconsumedItems.filter((item) => {
+                          const id = typeof item.logId === "number" ? item.logId : typeof item.id === "number" ? item.id : null;
+                          return id !== null && selectedLogIds.includes(id);
+                        });
+                        const purchaseTokens = selectedItems
+                          .map((i) => i.purchaseToken)
+                          .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+
+                        setDeleteBusyKey("batch");
+                        setConfirmBatchDelete(false);
+                        setUnconsumedMsg(null);
+                        void deleteAdminIapPurchases(accessToken, {
+                          ...(posLogIds.length > 0 ? { logIds: posLogIds } : {}),
+                          ...(purchaseTokens.length > 0 ? { purchaseTokens } : {}),
+                          ...(negIds.length > 0 && posLogIds.length === 0 && purchaseTokens.length === 0 ? { logId: negIds[0] } : {}),
+                          ...(userKey ? { userKey } : {}),
+                          adjustQuota: deleteAdjustQuota,
+                        })
+                          .then((res) => {
+                            const deletedCount = res.deletedCount ?? selectedLogIds.length;
+                            const text =
+                              res.message ||
+                              `결제 내역 ${deletedCount}건을 삭제했습니다.${
+                                res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
+                              }`;
+                            setSelectedLogIds([]);
+                            setUnconsumedMsg({ tone: "ok", text });
+                            setLastResult({
+                              endpoint: "DELETE /api/admin/iap/purchases",
+                              at: formatNowTime(),
+                              tone: "ok",
+                              message: text,
+                              rawPayload: safeStringify(res),
+                            });
+                            return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                          })
+                          .catch((caught) => {
+                            const text =
+                              caught instanceof Error ? caught.message : "선택 삭제에 실패했습니다.";
+                            setUnconsumedMsg({ tone: "err", text });
+                            setLastResult({
+                              endpoint: "DELETE /api/admin/iap/purchases",
+                              at: formatNowTime(),
+                              tone: "err",
+                              message: text,
+                            });
+                          })
+                          .finally(() => setDeleteBusyKey(null));
+                      }}
+                    >
+                      {deleteBusyKey === "batch" ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}
+                      <span>
+                        정말 삭제 ({selectedLogIds.length}건
+                        {deleteAdjustQuota ? " · 횟수 차감" : ""})
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-intent-preset-btn"
+                      onClick={() => setConfirmBatchDelete(false)}
+                    >
+                      취소
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(unconsumedSummary || hasActiveOrderFilter) && (
             <div className="admin-billing-product-title-row">
-              {typeof unconsumedSummary.total === "number" && (
+              {typeof unconsumedSummary?.total === "number" && (
                 <span className="admin-billing-count-tag">전체 {unconsumedSummary.total}</span>
               )}
-              {typeof unconsumedSummary.pendingGrantCount === "number" && unconsumedSummary.pendingGrantCount > 0 && (
+              {typeof unconsumedSummary?.pendingGrantCount === "number" && unconsumedSummary.pendingGrantCount > 0 && (
                 <span className="admin-billing-state-tag is-off">
                   미지급 {unconsumedSummary.pendingGrantCount}
                 </span>
               )}
-              {typeof unconsumedSummary.unacknowledgedCount === "number" && (
+              {typeof unconsumedSummary?.unacknowledgedCount === "number" && (
                 <span className="admin-billing-state-tag is-warn">
                   미승인 {unconsumedSummary.unacknowledgedCount}
                 </span>
               )}
-              {typeof unconsumedSummary.unconsumedCount === "number" && (
+              {typeof unconsumedSummary?.unconsumedCount === "number" && (
                 <span className="admin-billing-state-tag is-warn">
                   지급 미완료 {unconsumedSummary.unconsumedCount}
                 </span>
               )}
-              {typeof unconsumedSummary.failedCount === "number" && (
+              {typeof unconsumedSummary?.failedCount === "number" && (
                 <span className={`admin-billing-state-tag${unconsumedSummary.failedCount > 0 ? " is-off" : ""}`}>
                   실패 {unconsumedSummary.failedCount}
                 </span>
               )}
-              {orderSearchQuery.trim() && (
+              {(orderSearchQuery.trim() || hasActiveOrderFilter) && (
                 <span className="admin-billing-count-tag">
-                  검색 결과 {filteredOrderItems.length}건
+                  표시 {filteredOrderEntries.length}건
                 </span>
+              )}
+              {hasActiveOrderFilter && (
+                <button
+                  type="button"
+                  className="admin-intent-preset-btn"
+                  onClick={() => {
+                    setPurchaseProductTypeFilter("all");
+                    setAckFilter("all");
+                    setGrantFilter("all");
+                    setCancelFilter("all");
+                  }}
+                >
+                  필터 초기화
+                </button>
               )}
             </div>
           )}
@@ -1558,163 +1873,50 @@ export function BillingProductSyncCard({
 
           {unconsumedLoading && unconsumedItems.length === 0 ? (
             <p className="admin-billing-empty-note">주문 내역을 불러오는 중입니다...</p>
-          ) : filteredOrderItems.length === 0 ? (
+          ) : filteredOrderEntries.length === 0 ? (
             <p className="admin-billing-empty-note">
-              {orderSearchQuery.trim()
-                ? `"${orderSearchQuery.trim()}"에 일치하는 주문 내역이 없습니다.`
+              {orderSearchQuery.trim() || hasActiveOrderFilter
+                ? "선택한 조건·검색어에 일치하는 주문 내역이 없습니다."
                 : "조회된 주문 내역이 없습니다."}
             </p>
           ) : (
             <div className="admin-billing-products" role="list" aria-label="관리자 결제 내역">
-              {filteredOrderItems.map((item, idx) => {
-                const sku = item.sku ?? item.productId ?? "";
-                const catalogMatch = sku
-                  ? products.find((p) => p.productId === sku)
-                  : undefined;
-                const rawOrderTitle = [
-                  item.productTitle,
-                  item.product?.title,
-                  catalogMatch?.title,
-                ].find(
-                  (v): v is string =>
-                    typeof v === "string" && v.trim().length > 0 && (!sku || v.trim() !== sku),
-                );
-                const title = rawOrderTitle?.trim() || "결제 상품";
-                const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
-                const logId =
-                  typeof item.logId === "number"
-                    ? item.logId
-                    : typeof item.id === "number"
-                      ? item.id
-                      : null;
-                const rowKey = String(logId ?? item.orderId ?? `${tokenMask}-${idx}`);
+              {filteredOrderEntries.map((entry) => {
+                const {
+                  item,
+                  sku,
+                  title,
+                  optionLabel,
+                  rawOptionId,
+                  quotaSummary,
+                  productTypeLabel,
+                  tokenMask,
+                  logId,
+                  rowKey,
+                  userInfo,
+                  rawConsumptionState,
+                  rawAckState,
+                  rawAckStatus,
+                  rawPlayFinalizeStatus,
+                  rawPlayFinalizeError,
+                  isCanceled,
+                  isPendingGrant,
+                  isFinalizeFailed,
+                  ackBadge,
+                  grantBadge,
+                  extraBadges,
+                  canDelete,
+                } = entry;
+
                 const isSelected = logId !== null && selectedLogIds.includes(logId);
-                const isJsonExpanded = expandedOrderRowKey === rowKey;
-                const pd = item.purchaseDetails ?? null;
-                const finalize = getPlayFinalizeState(item);
-                const rawConsumptionState = item.consumptionState ?? pd?.consumptionState ?? null;
-                const rawAckState = item.acknowledgementState ?? pd?.acknowledgementState ?? null;
-                const rawAckStatus = item.acknowledgementStatus ?? null;
-                const rawPlayFinalizeStatus =
-                  finalize.status ??
-                  (typeof item.playFinalizeStatus === "string" ? item.playFinalizeStatus : null);
-                const rawPlayFinalizeError =
-                  (typeof item.playFinalizeError === "string" && item.playFinalizeError.trim()) ||
-                  finalize.reason ||
-                  finalize.error ||
-                  null;
-
-                const isConsumed = isStateConsumed(item.isConsumed ?? pd?.isConsumed, rawConsumptionState);
-                const isAcked = isStateAcknowledged(
-                  item.isAcknowledged ?? pd?.isAcknowledged,
-                  rawAckState,
-                  rawAckStatus,
+                const isExpanded = expandedOrderRowKey === rowKey;
+                const isJsonExpanded = jsonExpandedRowKey === rowKey;
+                const compactOptionOrQuota = optionLabel || quotaSummary;
+                const compactBuyer =
+                  userInfo.displayName || item.userKey || "사용자 미상";
+                const compactTime = formatTimestamp(
+                  item.updatedAt ?? item.grantedAt ?? item.createdAt,
                 );
-                const isUnacked = isExplicitlyUnacknowledged(
-                  item.isAcknowledged ?? pd?.isAcknowledged,
-                  rawAckState,
-                  rawAckStatus,
-                );
-                const isCanceled = isStateCanceled(item);
-                const userInfo = getOrderUserDisplay(item);
-                const itemRecord = asRecord(item);
-                const rawLedgerStatus = readFirstString([itemRecord], ["status", "ledgerStatus"])?.toLowerCase() ?? null;
-                const isPendingPayment = rawLedgerStatus === "pending_payment";
-                const grantedCount = readFirstNumber([itemRecord], ["grantedCount", "granted"]);
-                const unlimitedDays = readFirstNumber([itemRecord], ["unlimitedDays", "unlimited_days"]);
-                const grantType = readFirstString([itemRecord], ["grantType", "grant_type"]);
-                const quotaSummary =
-                  grantType === "unlimited_forever"
-                    ? "영구 무제한"
-                    : unlimitedDays
-                      ? `${unlimitedDays}일 무제한`
-                      : grantedCount !== null
-                        ? `+${grantedCount}회`
-                        : null;
-                const rawOptionId = item.purchaseOptionId || item.basePlanId || null;
-                const explicitOptionName = [
-                  item.selectedOption?.title,
-                  item.selectedOption?.name,
-                  item.selectedOption?.label,
-                ].find(
-                  (v): v is string =>
-                    typeof v === "string" &&
-                    v.trim().length > 0 &&
-                    (!rawOptionId || v.trim().toLowerCase() !== rawOptionId.toLowerCase()),
-                );
-                const optionLabel =
-                  explicitOptionName?.trim() ||
-                  resolveOptionDisplayName(
-                    catalogMatch
-                      ? {
-                          sku: catalogMatch.productId,
-                          title: catalogMatch.title,
-                          purchaseOptions: catalogMatch.purchaseOptions,
-                        }
-                      : null,
-                    rawOptionId,
-                  ) ||
-                  resolveOptionDisplayName(item.product, rawOptionId) ||
-                  null;
-                const isSub = item.productType === "subscription";
-                const productTypeLabel =
-                  isSub
-                    ? "구독"
-                    : item.productType === "inapp"
-                      ? "일회성"
-                      : item.productType ?? null;
-
-                const hasPlaySyncGap =
-                  rawAckState === null &&
-                  rawAckStatus === null &&
-                  rawPlayFinalizeStatus === null &&
-                  !isAcked &&
-                  (!isSub ? !isConsumed : true);
-
-                const isPendingGrant =
-                  item.recordType === "pending_grant" ||
-                  item.alreadyGranted === false ||
-                  (logId !== null && logId < 0);
-
-                const isFinalizeFailed =
-                  finalize.failed || finalize.needsRetry || Boolean(rawPlayFinalizeError);
-
-                const ackBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isCanceled
-                  ? { label: "취소됨", tone: "off" }
-                  : isPendingPayment
-                    ? { label: "결제 대기", tone: "warn" }
-                    : isAcked
-                      ? { label: "승인완료", tone: "ok" }
-                      : isUnacked || (isSub && !hasPlaySyncGap)
-                        ? { label: "미승인", tone: "warn" }
-                        : { label: "확인 전", tone: "muted" };
-
-                const grantBadge: { label: string; tone: "ok" | "warn" | "off" | "muted" } = isSub
-                  ? { label: "구독", tone: isAcked && !isCanceled ? "ok" : "muted" }
-                  : isCanceled
-                    ? { label: isConsumed ? "지급완료" : "해당없음", tone: isConsumed ? "muted" : "off" }
-                    : isPendingGrant
-                      ? { label: "미지급", tone: "off" }
-                      : isConsumed
-                        ? { label: "지급완료", tone: "ok" }
-                        : finalize.unprocessed && !isFinalizeFailed
-                          ? { label: "지급 대기", tone: "warn" }
-                          : { label: "미지급", tone: "warn" };
-
-                const extraBadges: Array<{ label: string; tone: "warn" | "off" }> = [];
-                if (isFinalizeFailed) {
-                  extraBadges.push({
-                    label: `지급 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
-                    tone: "off",
-                  });
-                }
-                if (isCanceled) {
-                  extraBadges.push({ label: "취소·환불", tone: "off" });
-                } else if (hasPlaySyncGap && !isPendingGrant && !isPendingPayment) {
-                  extraBadges.push({ label: "스토어 확인 필요", tone: "warn" });
-                } else if (finalize.unprocessed && !isFinalizeFailed && !isPendingGrant && !isPendingPayment) {
-                  extraBadges.push({ label: "후처리 대기", tone: "warn" });
-                }
 
                 const badgeToneClass = (tone: "ok" | "warn" | "off" | "muted") =>
                   tone === "ok"
@@ -1725,51 +1927,90 @@ export function BillingProductSyncCard({
                         ? " is-off"
                         : "";
 
-                const canDelete =
-                  logId !== null ||
-                  Boolean(item.orderId) ||
-                  (typeof item.purchaseToken === "string" && item.purchaseToken.trim().length > 0);
                 return (
                   <div
                     key={rowKey}
-                    className="admin-billing-product-group"
+                    className={`admin-billing-product-group admin-billing-order-card${isExpanded ? " is-expanded" : ""}`}
                     role="listitem"
                   >
-                    <div className="admin-billing-product-item">
-                      <div className="admin-billing-product-copy">
-                        <div className="admin-billing-product-title-row">
-                          {logId !== null && (
-                            <input
-                              type="checkbox"
-                              className="admin-billing-purchase-select"
-                              aria-label={`로그 #${logId} 선택`}
-                              checked={isSelected}
-                              onChange={(event) => {
-                                setConfirmBatchDelete(false);
-                                setSelectedLogIds((prev) =>
-                                  event.target.checked
-                                    ? [...prev, logId]
-                                    : prev.filter((id) => id !== logId),
-                                );
-                              }}
-                            />
+                    <div className="admin-billing-order-accordion-head">
+                      {logId !== null && (
+                        <input
+                          type="checkbox"
+                          className="admin-billing-purchase-select"
+                          aria-label={`로그 #${logId} 선택`}
+                          checked={isSelected}
+                          onChange={(event) => {
+                            setConfirmBatchDelete(false);
+                            setSelectedLogIds((prev) =>
+                              event.target.checked
+                                ? [...prev, logId]
+                                : prev.filter((id) => id !== logId),
+                            );
+                          }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="admin-billing-order-accordion-trigger"
+                        aria-expanded={isExpanded}
+                        onClick={() => {
+                          setConfirmDeleteKey(null);
+                          setExpandedOrderRowKey((cur) => {
+                            const next = cur === rowKey ? null : rowKey;
+                            if (next !== rowKey && jsonExpandedRowKey === rowKey) {
+                              setJsonExpandedRowKey(null);
+                            }
+                            return next;
+                          });
+                        }}
+                      >
+                        <div className="admin-billing-order-accordion-main">
+                          <div className="admin-billing-order-accordion-top">
+                            <strong>{title}</strong>
+                            {compactOptionOrQuota && (
+                              <span className="admin-billing-state-tag">{compactOptionOrQuota}</span>
+                            )}
+                            {logId !== null && (
+                              <span className="admin-billing-product-id">#{logId}</span>
+                            )}
+                          </div>
+                          <div className="admin-billing-order-accordion-sub">
+                            <span className="admin-billing-order-buyer-short">{compactBuyer}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{compactTime}</span>
+                          </div>
+                        </div>
+                        <div className="admin-billing-order-accordion-right">
+                          <span className={`admin-billing-state-tag${badgeToneClass(ackBadge.tone)}`}>
+                            {ackBadge.label}
+                          </span>
+                          <span className={`admin-billing-state-tag${badgeToneClass(grantBadge.tone)}`}>
+                            {grantBadge.label}
+                          </span>
+                          {(isCanceled || isFinalizeFailed) && (
+                            <span className="admin-billing-state-tag is-off">
+                              {isCanceled ? "취소" : "실패"}
+                            </span>
                           )}
-                          <strong>{title}</strong>
-                          {logId !== null && (
-                            <span className="admin-billing-count-tag">#{logId}</span>
-                          )}
+                          <ChevronDown
+                            size={14}
+                            className={`admin-billing-order-chevron${isExpanded ? " is-open" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="admin-billing-order-accordion-body">
+                        <div className="admin-billing-status-pair" aria-label="승인 및 지급 상태 상세">
                           {productTypeLabel && (
                             <span className="admin-billing-state-tag">{productTypeLabel}</span>
                           )}
-                          {optionLabel && (
-                            <span className="admin-billing-state-tag">{optionLabel}</span>
-                          )}
-                          {quotaSummary && (
+                          {optionLabel && quotaSummary && optionLabel !== quotaSummary && (
                             <span className="admin-billing-count-tag">{quotaSummary}</span>
                           )}
-                        </div>
-
-                        <div className="admin-billing-status-pair" aria-label="승인 및 지급 상태">
                           <span className="admin-billing-status-field">
                             <span className="admin-billing-status-label">승인</span>
                             <span className={`admin-billing-state-tag${badgeToneClass(ackBadge.tone)}`}>
@@ -1817,214 +2058,213 @@ export function BillingProductSyncCard({
                           </div>
                         )}
 
-                        <span className="admin-billing-product-id">
+                        <span className="admin-billing-product-id admin-billing-order-meta-line">
                           {item.orderId ? `주문번호: ${item.orderId} · ` : ""}
                           token: {String(tokenMask)}
                         </span>
-                      </div>
-                      <div className="admin-billing-product-meta admin-billing-purchase-actions">
-                        <span className="admin-billing-product-id">
-                          {formatTimestamp(item.updatedAt ?? item.grantedAt ?? item.createdAt)}
-                        </span>
-                        {isPendingGrant && (
+
+                        <div className="admin-billing-order-accordion-actions">
+                          {isPendingGrant && (
+                            <button
+                              type="button"
+                              className="admin-intent-preset-btn is-active"
+                              disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
+                              onClick={() => {
+                                if (!accessToken) return;
+                                setDeleteBusyKey(rowKey);
+                                setUnconsumedMsg(null);
+                                const posLogId = logId !== null && logId > 0 ? logId : undefined;
+                                const negPendingId = logId !== null && logId < 0 ? Math.abs(logId) : undefined;
+                                void adminBatchConsumeIapPurchases(accessToken, {
+                                  mode: "both",
+                                  grantPending: true,
+                                  limit: 10,
+                                  ...(item.userKey ? { userKey: item.userKey } : {}),
+                                  ...(posLogId ? { logIds: [posLogId] } : {}),
+                                  ...(negPendingId ? { pendingIds: [negPendingId] } : {}),
+                                })
+                                  .then((res) => {
+                                    const text = res.message || "미지급 건 횟수 지급 및 정리를 완료했습니다.";
+                                    setUnconsumedMsg({ tone: "ok", text });
+                                    return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
+                                  })
+                                  .catch((caught) => {
+                                    setUnconsumedMsg({
+                                      tone: "err",
+                                      text: caught instanceof Error ? caught.message : "지급 및 정리 실패",
+                                    });
+                                  })
+                                  .finally(() => setDeleteBusyKey(null));
+                              }}
+                              title="미지급 건 횟수 지급 후 소비/확정 처리"
+                            >
+                              지급 및 정리
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="admin-intent-preset-btn is-active"
-                            disabled={!accessToken || deleteBusyKey !== null || adminBatchBusy !== null}
-                            onClick={() => {
-                              if (!accessToken) return;
-                              setDeleteBusyKey(rowKey);
-                              setUnconsumedMsg(null);
-                              const posLogId = logId !== null && logId > 0 ? logId : undefined;
-                              const negPendingId = logId !== null && logId < 0 ? Math.abs(logId) : undefined;
-                              void adminBatchConsumeIapPurchases(accessToken, {
-                                mode: "both",
-                                grantPending: true,
-                                limit: 10,
-                                ...(item.userKey ? { userKey: item.userKey } : {}),
-                                ...(posLogId ? { logIds: [posLogId] } : {}),
-                                ...(negPendingId ? { pendingIds: [negPendingId] } : {}),
-                              })
-                                .then((res) => {
-                                  const text = res.message || "미지급 건 횟수 지급 및 정리를 완료했습니다.";
-                                  setUnconsumedMsg({ tone: "ok", text });
-                                  return loadAdminPurchases({ offset: 0, append: false, recordResult: false });
-                                })
-                                .catch((caught) => {
-                                  setUnconsumedMsg({
-                                    tone: "err",
-                                    text: caught instanceof Error ? caught.message : "지급 및 정리 실패",
-                                  });
-                                })
-                                .finally(() => setDeleteBusyKey(null));
-                            }}
-                            title="미지급 건 횟수 지급 후 소비/확정 처리"
+                            className={`admin-intent-preset-btn${isJsonExpanded ? " is-active" : ""}`}
+                            onClick={() =>
+                              setJsonExpandedRowKey((cur) => (cur === rowKey ? null : rowKey))
+                            }
+                            aria-expanded={isJsonExpanded}
+                            title="이 주문 건 원본 JSON 보기"
                           >
-                            지급 및 정리
+                            JSON
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className={`admin-intent-preset-btn${isJsonExpanded ? " is-active" : ""}`}
-                          onClick={() =>
-                            setExpandedOrderRowKey((cur) => (cur === rowKey ? null : rowKey))
-                          }
-                          aria-expanded={isJsonExpanded}
-                          title="이 주문 건 원본 JSON 보기"
-                        >
-                          JSON
-                        </button>
-                        {canDelete && (
-                          confirmDeleteKey === rowKey ? (
-                            <div className="admin-billing-purchase-confirm">
-                              <button
-                                type="button"
-                                className="admin-intent-action-btn is-primary"
-                                disabled={!accessToken || deleteBusyKey !== null}
-                                onClick={() => {
-                                  if (!accessToken) return;
-                                  setDeleteBusyKey(rowKey);
-                                  setConfirmDeleteKey(null);
-                                  setUnconsumedMsg(null);
-                                  const req =
-                                    logId !== null && logId > 0
-                                      ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
-                                      : deleteAdminIapPurchases(accessToken, {
-                                          ...(logId !== null ? { logId } : {}),
-                                          ...(item.orderId ? { orderId: item.orderId } : {}),
-                                          ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
-                                          ...(item.userKey ? { userKey: item.userKey } : {}),
-                                          adjustQuota: deleteAdjustQuota,
+                          {canDelete && (
+                            confirmDeleteKey === rowKey ? (
+                              <div className="admin-billing-purchase-confirm">
+                                <button
+                                  type="button"
+                                  className="admin-intent-action-btn is-primary"
+                                  disabled={!accessToken || deleteBusyKey !== null}
+                                  onClick={() => {
+                                    if (!accessToken) return;
+                                    setDeleteBusyKey(rowKey);
+                                    setConfirmDeleteKey(null);
+                                    setUnconsumedMsg(null);
+                                    const req =
+                                      logId !== null && logId > 0
+                                        ? deleteAdminIapPurchaseById(accessToken, logId, deleteAdjustQuota)
+                                        : deleteAdminIapPurchases(accessToken, {
+                                            ...(logId !== null ? { logId } : {}),
+                                            ...(item.orderId ? { orderId: item.orderId } : {}),
+                                            ...(item.purchaseToken ? { purchaseToken: item.purchaseToken } : {}),
+                                            ...(item.userKey ? { userKey: item.userKey } : {}),
+                                            adjustQuota: deleteAdjustQuota,
+                                          });
+                                    void req
+                                      .then((res) => {
+                                        const text =
+                                          res.message ||
+                                          `결제 내역${logId !== null ? ` #${logId}` : ""}을 삭제했습니다.${
+                                            res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
+                                          }`;
+                                        setUnconsumedItems((prev) =>
+                                          prev.filter((entryItem, entryIdx) => {
+                                            const entryId =
+                                              typeof entryItem.logId === "number"
+                                                ? entryItem.logId
+                                                : typeof entryItem.id === "number"
+                                                  ? entryItem.id
+                                                  : null;
+                                            const entryKey = String(
+                                              entryId ??
+                                                entryItem.orderId ??
+                                                `${entryItem.maskedPurchaseToken ?? entryItem.purchaseToken ?? "-"}-${entryIdx}`,
+                                            );
+                                            return entryKey !== rowKey;
+                                          }),
+                                        );
+                                        if (logId !== null) {
+                                          setSelectedLogIds((prev) => prev.filter((id) => id !== logId));
+                                        }
+                                        setUnconsumedMsg({ tone: "ok", text });
+                                        setLastResult({
+                                          endpoint:
+                                            logId !== null && logId > 0
+                                              ? `DELETE /api/admin/iap/purchases/${logId}`
+                                              : "DELETE /api/admin/iap/purchases",
+                                          at: formatNowTime(),
+                                          tone: "ok",
+                                          message: text,
+                                          rawPayload: safeStringify(res),
                                         });
-                                  void req
-                                    .then((res) => {
-                                      const text =
-                                        res.message ||
-                                        `결제 내역${logId !== null ? ` #${logId}` : ""}을 삭제했습니다.${
-                                          res.quotaAdjusted ? " (지급 횟수 차감 반영)" : ""
-                                        }`;
-                                      setUnconsumedItems((prev) =>
-                                        prev.filter((entry, entryIdx) => {
-                                          const entryId =
-                                            typeof entry.logId === "number"
-                                              ? entry.logId
-                                              : typeof entry.id === "number"
-                                                ? entry.id
-                                                : null;
-                                          const entryKey = String(
-                                            entryId ??
-                                              entry.orderId ??
-                                              `${entry.maskedPurchaseToken ?? entry.purchaseToken ?? "-"}-${entryIdx}`,
-                                          );
-                                          return entryKey !== rowKey;
-                                        }),
-                                      );
-                                      if (logId !== null) {
-                                        setSelectedLogIds((prev) => prev.filter((id) => id !== logId));
-                                      }
-                                      setUnconsumedMsg({ tone: "ok", text });
-                                      setLastResult({
-                                        endpoint:
-                                          logId !== null && logId > 0
-                                            ? `DELETE /api/admin/iap/purchases/${logId}`
-                                            : "DELETE /api/admin/iap/purchases",
-                                        at: formatNowTime(),
-                                        tone: "ok",
-                                        message: text,
-                                        rawPayload: safeStringify(res),
-                                      });
-                                    })
-                                    .catch((caught) => {
-                                      const text =
-                                        caught instanceof Error ? caught.message : "결제 내역 삭제에 실패했습니다.";
-                                      setUnconsumedMsg({ tone: "err", text });
-                                      setLastResult({
-                                        endpoint:
-                                          logId !== null && logId > 0
-                                            ? `DELETE /api/admin/iap/purchases/${logId}`
-                                            : "DELETE /api/admin/iap/purchases",
-                                        at: formatNowTime(),
-                                        tone: "err",
-                                        message: text,
-                                      });
-                                    })
-                                    .finally(() => setDeleteBusyKey(null));
-                                }}
-                              >
-                                {deleteBusyKey === rowKey ? (
-                                  <LoaderCircle size={12} className="spin" />
-                                ) : (
-                                  <Trash2 size={12} />
-                                )}
-                                <span>삭제</span>
-                              </button>
+                                      })
+                                      .catch((caught) => {
+                                        const text =
+                                          caught instanceof Error ? caught.message : "결제 내역 삭제에 실패했습니다.";
+                                        setUnconsumedMsg({ tone: "err", text });
+                                        setLastResult({
+                                          endpoint:
+                                            logId !== null && logId > 0
+                                              ? `DELETE /api/admin/iap/purchases/${logId}`
+                                              : "DELETE /api/admin/iap/purchases",
+                                          at: formatNowTime(),
+                                          tone: "err",
+                                          message: text,
+                                        });
+                                      })
+                                      .finally(() => setDeleteBusyKey(null));
+                                  }}
+                                >
+                                  {deleteBusyKey === rowKey ? (
+                                    <LoaderCircle size={12} className="spin" />
+                                  ) : (
+                                    <Trash2 size={12} />
+                                  )}
+                                  <span>삭제</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="admin-intent-preset-btn"
+                                  onClick={() => setConfirmDeleteKey(null)}
+                                >
+                                  취소
+                                </button>
+                              </div>
+                            ) : (
                               <button
                                 type="button"
                                 className="admin-intent-preset-btn"
-                                onClick={() => setConfirmDeleteKey(null)}
+                                disabled={!accessToken || deleteBusyKey !== null}
+                                onClick={() => setConfirmDeleteKey(rowKey)}
+                                aria-label={`${title} 결제 내역 삭제`}
+                                title={
+                                  deleteAdjustQuota
+                                    ? "로그 삭제 + 지급 횟수 차감"
+                                    : "테스트/오류 로그만 삭제"
+                                }
                               >
-                                취소
+                                <Trash2 size={12} aria-hidden="true" />
                               </button>
+                            )
+                          )}
+                        </div>
+
+                        {isJsonExpanded && (
+                          <>
+                            <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
+                              <span>
+                                <code>sku</code>:{" "}
+                                <strong>{sku || "-"}</strong>
+                              </span>
+                              <span>
+                                <code>optionId</code>:{" "}
+                                <strong>{rawOptionId ?? "-"}</strong>
+                              </span>
+                              <span>
+                                <code>recordType</code>:{" "}
+                                <strong>{item.recordType ?? "-"}</strong>
+                              </span>
+                              <span>
+                                <code>consumptionState</code>:{" "}
+                                <strong>{rawConsumptionState !== null ? String(rawConsumptionState) : "-"}</strong>
+                              </span>
+                              <span>
+                                <code>acknowledgementState</code>:{" "}
+                                <strong>{rawAckState !== null ? String(rawAckState) : "-"}</strong>
+                              </span>
+                              <span>
+                                <code>acknowledgementStatus</code>:{" "}
+                                <strong>{rawAckStatus !== null ? String(rawAckStatus) : "-"}</strong>
+                              </span>
+                              <span>
+                                <code>playFinalizeStatus</code>:{" "}
+                                <strong>{rawPlayFinalizeStatus !== null ? String(rawPlayFinalizeStatus) : "-"}</strong>
+                              </span>
+                              <span>
+                                <code>playFinalizeError</code>:{" "}
+                                <strong className={rawPlayFinalizeError ? "is-err" : ""}>
+                                  {rawPlayFinalizeError ?? "-"}
+                                </strong>
+                              </span>
                             </div>
-                          ) : (
-                            <button
-                              type="button"
-                              className="admin-intent-preset-btn"
-                              disabled={!accessToken || deleteBusyKey !== null}
-                              onClick={() => setConfirmDeleteKey(rowKey)}
-                              aria-label={`${sku} 결제 내역 삭제`}
-                              title={
-                                deleteAdjustQuota
-                                  ? "로그 삭제 + 지급 횟수 차감"
-                                  : "테스트/오류 로그만 삭제"
-                              }
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                            </button>
-                          )
+                            <pre className="admin-billing-raw-pre">{safeStringify(item)}</pre>
+                          </>
                         )}
                       </div>
-                    </div>
-                    {isJsonExpanded && (
-                      <>
-                        <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
-                          <span>
-                            <code>sku</code>:{" "}
-                            <strong>{sku || "-"}</strong>
-                          </span>
-                          <span>
-                            <code>optionId</code>:{" "}
-                            <strong>{rawOptionId ?? "-"}</strong>
-                          </span>
-                          <span>
-                            <code>recordType</code>:{" "}
-                            <strong>{item.recordType ?? "-"}</strong>
-                          </span>
-                          <span>
-                            <code>consumptionState</code>:{" "}
-                            <strong>{rawConsumptionState !== null ? String(rawConsumptionState) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>acknowledgementState</code>:{" "}
-                            <strong>{rawAckState !== null ? String(rawAckState) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>acknowledgementStatus</code>:{" "}
-                            <strong>{rawAckStatus !== null ? String(rawAckStatus) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>playFinalizeStatus</code>:{" "}
-                            <strong>{rawPlayFinalizeStatus !== null ? String(rawPlayFinalizeStatus) : "-"}</strong>
-                          </span>
-                          <span>
-                            <code>playFinalizeError</code>:{" "}
-                            <strong className={rawPlayFinalizeError ? "is-err" : ""}>
-                              {rawPlayFinalizeError ?? "-"}
-                            </strong>
-                          </span>
-                        </div>
-                        <pre className="admin-billing-raw-pre">{safeStringify(item)}</pre>
-                      </>
                     )}
                   </div>
                 );
@@ -2050,7 +2290,7 @@ export function BillingProductSyncCard({
               ) : (
                 <ChevronDown size={13} aria-hidden="true" />
               )}
-              <span>{ordersLoadingMore ? "불러오는 중..." : "더 보기 (+50건)"}</span>
+              <span>{ordersLoadingMore ? "불러오는 중..." : "더 보기 (+100건)"}</span>
             </button>
           )}
         </div>
