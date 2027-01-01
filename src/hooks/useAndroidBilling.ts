@@ -447,6 +447,11 @@ export function useAndroidBilling() {
           }
         }
       }
+      alert(
+          `[RAW] ${eventName} | type=${typeof rawDetail} | keys=${
+              detail && typeof detail === "object" ? Object.keys(detail as object).join(",") : String(detail)
+          } | raw=${safeStringify(detail).slice(0, 400)}`
+      );
       billingDebugLog(`event:${eventName}`, detail);
 
       const isProductListEvent =
