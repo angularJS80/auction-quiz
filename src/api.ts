@@ -681,6 +681,47 @@ export type AdminBatchConsumeResponse = {
   [key: string]: unknown;
 };
 
+export type IapPurchaseLedgerStatus =
+  | "all"
+  | "completed"
+  | "pending_payment"
+  | "pending_grant"
+  | "grant_failed"
+  | "canceled"
+  | (string & {});
+
+export type IapPurchasesQueryOptions = {
+  status?: IapPurchaseLedgerStatus;
+  productType?: "all" | "inapp" | "subscription";
+  includeToken?: boolean;
+  limit?: number;
+  offset?: number;
+};
+
+export type IapPurchasesResponse = IapUnconsumedPurchasesResponse & {
+  total?: number;
+  count?: number;
+};
+
+export function getIapPurchases(
+  accessToken: string,
+  options: IapPurchasesQueryOptions = {},
+): Promise<IapPurchasesResponse> {
+  const params = new URLSearchParams();
+  if (options.status) params.set("status", options.status);
+  if (options.productType) params.set("productType", options.productType);
+  if (typeof options.includeToken === "boolean") {
+    params.set("includeToken", String(options.includeToken));
+  }
+  if (typeof options.limit === "number") params.set("limit", String(options.limit));
+  if (typeof options.offset === "number") params.set("offset", String(options.offset));
+  const query = params.toString();
+  const path = query ? `/api/iap/purchases?${query}` : "/api/iap/purchases";
+  return apiRequest<IapPurchasesResponse>(path, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
 export function getUnconsumedIapPurchases(
   accessToken: string,
   options: IapUnconsumedQueryOptions = {},

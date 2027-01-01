@@ -11,8 +11,8 @@ import {
   acknowledgeIapPurchase,
   ApiError,
   consumeIapPurchase,
+  getIapPurchases,
   getPublicIapProducts,
-  getUnconsumedIapPurchases,
   verifyUnconsumedIapPurchases,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
@@ -146,7 +146,7 @@ export function PurchaseHistorySheet({
   }, [onClose, open]);
 
   const loadHistory = useCallback(
-    async (includeConsumed: boolean) => {
+    async (_includeConsumed = true) => {
       if (!accessToken) {
         setServerItems([]);
         setError("결제 내역을 조회하려면 로그인이 필요합니다.");
@@ -155,12 +155,11 @@ export function PurchaseHistorySheet({
       setLoading(true);
       setError("");
       try {
-        const res = await getUnconsumedIapPurchases(accessToken, {
-          refreshPlay: true,
-          includeToken: true,
-          includeConsumed,
+        const res = await getIapPurchases(accessToken, {
           productType: "all",
-          limit: 50,
+          includeToken: true,
+          limit: 100,
+          offset: 0,
         });
         const items = extractUnconsumedItems(res);
         setServerItems(items);
@@ -171,11 +170,18 @@ export function PurchaseHistorySheet({
           for (const item of items) {
             const token = typeof item.purchaseToken === "string" ? item.purchaseToken.trim() : "";
             if (!token) continue;
+            const ledgerStatus = String(item.status ?? item.ledgerStatus ?? "").trim().toLowerCase();
+            const isGranted =
+              typeof item.alreadyGranted === "boolean"
+                ? item.alreadyGranted
+                : typeof item.alreadyProcessed === "boolean"
+                  ? item.alreadyProcessed
+                  : ledgerStatus === "completed";
             next[token] = {
               loading: false,
               data: toOwnedVerifyData({
                 ...item,
-                alreadyGranted: item.alreadyGranted ?? item.alreadyProcessed ?? true,
+                alreadyGranted: isGranted,
               }),
             };
           }
@@ -207,8 +213,8 @@ export function PurchaseHistorySheet({
       .catch(() => {
         // Non-fatal: SKU fallback labels remain visible.
       });
-    void loadHistory(tab === "all");
-  }, [loadHistory, open, refreshBillingStatus, tab]);
+    void loadHistory(true);
+  }, [loadHistory, open, refreshBillingStatus]);
 
   const serverTokenSet = useMemo(() => {
     const set = new Set<string>();
@@ -302,7 +308,7 @@ export function PurchaseHistorySheet({
           ...(item.productType ? { productType: item.productType } : {}),
         })),
         productType: "auto",
-        includeConsumed: tab === "all",
+        includeConsumed: true,
         includeRule: true,
       })
         .then((res) => {
@@ -445,12 +451,7 @@ export function PurchaseHistorySheet({
           : "");
       if (!key) continue;
       const verified = token ? verifyMap[token]?.data : undefined;
-      const isConsumed =
-        (token ? consumedTokensRef.current.has(token) : false) ||
-        isStateConsumed(
-          verified?.isConsumed ?? sItem.isConsumed ?? pd?.isConsumed,
-          verified?.consumptionState ?? sItem.consumptionState ?? pd?.consumptionState,
-        );
+      const ledgerStatus = String(sItem.status ?? sItem.ledgerStatus ?? "").trim().toLowerCase();
       const rawType = String(sItem.productType ?? pd?.productType ?? "").toLowerCase();
       const productType: "inapp" | "subscription" | undefined =
         rawType === "subscription" || rawType === "subs"
@@ -458,12 +459,20 @@ export function PurchaseHistorySheet({
           : rawType === "inapp"
             ? "inapp"
             : undefined;
+      const isConsumed =
+        (token ? consumedTokensRef.current.has(token) : false) ||
+        (ledgerStatus === "completed" && productType !== "subscription") ||
+        isStateConsumed(
+          verified?.isConsumed ?? sItem.isConsumed ?? pd?.isConsumed,
+          verified?.consumptionState ?? sItem.consumptionState ?? pd?.consumptionState,
+        );
       const ackStatus =
         (typeof verified?.acknowledgementStatus === "string" && verified.acknowledgementStatus) ||
         (typeof sItem.acknowledgementStatus === "string" && sItem.acknowledgementStatus) ||
         null;
       const isAcked =
         (token ? ackedTokensRef.current.has(token) : false) ||
+        ledgerStatus === "completed" ||
         isStateAcknowledged(
           verified?.isAcknowledged ?? sItem.isAcknowledged ?? pd?.isAcknowledged,
           verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
@@ -471,14 +480,25 @@ export function PurchaseHistorySheet({
         );
       const isExplicitUnacked =
         !(token ? ackedTokensRef.current.has(token) : false) &&
+        ledgerStatus !== "completed" &&
         isExplicitlyUnacknowledged(
           verified?.isAcknowledged ?? sItem.isAcknowledged ?? pd?.isAcknowledged,
           verified?.acknowledgementState ?? sItem.acknowledgementState ?? pd?.acknowledgementState,
           ackStatus,
         );
       const isCanceled =
-        isStateCanceled(verified) || isStateCanceled(sItem) || isStateCanceled(pd);
+        ledgerStatus === "canceled" ||
+        isStateCanceled(verified) ||
+        isStateCanceled(sItem) ||
+        isStateCanceled(pd);
       const finalize = getPlayFinalizeState(sItem);
+      const needsRetry =
+        isCanceled
+          ? false
+          : ledgerStatus === "grant_failed" ||
+            finalize.unprocessed ||
+            finalize.needsRetry ||
+            finalize.failed;
       const existing = token ? map.get(token) : undefined;
       const timestamp = sItem.updatedAt ?? sItem.grantedAt ?? sItem.createdAt ?? null;
       if (existing) {
@@ -492,8 +512,7 @@ export function PurchaseHistorySheet({
             ? false
             : existing.isExplicitUnacked || isExplicitUnacked;
         existing.acknowledgementStatus = ackStatus ?? existing.acknowledgementStatus;
-        existing.needsRetry =
-          existing.isCanceled ? false : finalize.unprocessed || finalize.needsRetry || finalize.failed;
+        existing.needsRetry = needsRetry;
         existing.playFinalizeStatus = finalize.status;
         existing.playFinalizeError = finalize.reason || finalize.error;
         existing.retryCount = finalize.retryCount;
@@ -510,7 +529,7 @@ export function PurchaseHistorySheet({
           isAcknowledged: isAcked,
           isExplicitUnacked: isCanceled ? false : isExplicitUnacked,
           acknowledgementStatus: ackStatus,
-          needsRetry: isCanceled ? false : finalize.unprocessed || finalize.needsRetry || finalize.failed,
+          needsRetry,
           playFinalizeStatus: finalize.status,
           playFinalizeError: finalize.reason || finalize.error,
           retryCount: finalize.retryCount,
