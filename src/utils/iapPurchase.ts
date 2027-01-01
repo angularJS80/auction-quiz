@@ -6,6 +6,10 @@ import type {
   PublicIapProduct,
   PublicIapPurchaseOption,
 } from "../api";
+import type {
+  BillingProductDetail,
+  BillingPurchaseOption,
+} from "../hooks/useAndroidBilling";
 
 export type VerifiedReceiptSummary = {
   sku?: string;
@@ -277,6 +281,158 @@ export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyD
   };
 }
 
+function extractNativeOptionTitle(
+  nativeOpt: BillingPurchaseOption | undefined,
+): string | undefined {
+  if (!nativeOpt) return undefined;
+  const raw = asObj(nativeOpt.raw);
+  const candidates = [
+    nativeOpt.label,
+    raw?.title,
+    raw?.name,
+    raw?.label,
+    raw?.optionTitle,
+    raw?.optionName,
+    raw?.displayName,
+    raw?.purchaseOptionTitle,
+  ];
+  const ids = new Set(
+    [nativeOpt.purchaseOptionId, nativeOpt.offerId, nativeOpt.basePlanId]
+      .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+      .map((v) => v.trim().toLowerCase()),
+  );
+  for (const val of candidates) {
+    if (typeof val !== "string") continue;
+    const trimmed = val.trim();
+    if (!trimmed) continue;
+    if (ids.has(trimmed.toLowerCase())) continue;
+    if (/^옵션\s*\d+$/.test(trimmed)) continue;
+    return trimmed;
+  }
+  return undefined;
+}
+
+export function mergeCatalogWithNativeProducts(
+  backendProducts: PublicIapProduct[],
+  nativeProducts: BillingProductDetail[],
+): PublicIapProduct[] {
+  if (!nativeProducts || nativeProducts.length === 0) return backendProducts;
+  const nativeById = new Map<string, BillingProductDetail>();
+  for (const item of nativeProducts) {
+    if (item.productId) nativeById.set(item.productId, item);
+  }
+
+  const seenSkus = new Set<string>();
+  const merged: PublicIapProduct[] = backendProducts.map((product) => {
+    seenSkus.add(product.sku);
+    const nativeMatch = nativeById.get(product.sku);
+    if (!nativeMatch) return product;
+
+    const nativeTitle = [nativeMatch.title, nativeMatch.name].find(
+      (v): v is string =>
+        typeof v === "string" && v.trim().length > 0 && v.trim() !== product.sku,
+    );
+    const title =
+      product.title && product.title.trim() && product.title.trim() !== product.sku
+        ? product.title
+        : nativeTitle ?? product.title;
+
+    const nativeOpts = nativeMatch.purchaseOptions ?? [];
+    const enrichOption = (opt: PublicIapPurchaseOption): PublicIapPurchaseOption => {
+      const optRec = opt as Record<string, unknown>;
+      const optId =
+        opt.purchaseOptionId ||
+        opt.purchase_option_id ||
+        opt.offerId ||
+        opt.offer_id ||
+        opt.basePlanId;
+      const optTarget = typeof optId === "string" ? optId.trim().toLowerCase() : "";
+      const nativeOpt = nativeOpts.find((n) => {
+        if (optTarget) {
+          const idMatches = [n.purchaseOptionId, n.offerId, n.basePlanId].some(
+            (id) => typeof id === "string" && id.trim().toLowerCase() === optTarget,
+          );
+          if (idMatches) return true;
+        }
+        const priceMicros =
+          typeof opt.priceMicros === "number"
+            ? opt.priceMicros
+            : typeof opt.priceAmountMicros === "number"
+              ? opt.priceAmountMicros
+              : undefined;
+        if (typeof priceMicros === "number" && n.priceAmountMicros === priceMicros) {
+          return true;
+        }
+        if (opt.formattedPrice && n.formattedPrice === opt.formattedPrice) {
+          return true;
+        }
+        return false;
+      });
+      const existingLabel = [
+        opt.title,
+        opt.name,
+        opt.label,
+        optRec.optionTitle,
+        optRec.optionName,
+        optRec.displayName,
+      ].find(
+        (v): v is string =>
+          typeof v === "string" &&
+          v.trim().length > 0 &&
+          (!optTarget || v.trim().toLowerCase() !== optTarget),
+      );
+      const nativeLabel = extractNativeOptionTitle(nativeOpt);
+      if (!existingLabel && nativeLabel) {
+        return {
+          ...opt,
+          title: nativeLabel,
+          ...(opt.formattedPrice ? {} : nativeOpt?.formattedPrice ? { formattedPrice: nativeOpt.formattedPrice } : {}),
+        };
+      }
+      return opt;
+    };
+
+    return {
+      ...product,
+      ...(title ? { title } : {}),
+      ...(Array.isArray(product.purchaseOptions)
+        ? { purchaseOptions: product.purchaseOptions.map(enrichOption) }
+        : {}),
+      ...(Array.isArray(product.offers)
+        ? { offers: product.offers.map(enrichOption) }
+        : {}),
+    };
+  });
+
+  for (const nativeItem of nativeProducts) {
+    if (!nativeItem.productId || seenSkus.has(nativeItem.productId)) continue;
+    const nativeTitle = [nativeItem.title, nativeItem.name].find(
+      (v): v is string =>
+        typeof v === "string" && v.trim().length > 0 && v.trim() !== nativeItem.productId,
+    );
+    merged.push({
+      sku: nativeItem.productId,
+      title: nativeTitle,
+      productType: nativeItem.productType,
+      formattedPrice: nativeItem.formattedPrice,
+      priceMicros: nativeItem.priceAmountMicros,
+      currency: nativeItem.priceCurrencyCode,
+      purchaseOptions: (nativeItem.purchaseOptions ?? []).map((n) => ({
+        purchaseOptionId: n.purchaseOptionId,
+        offerId: n.offerId,
+        basePlanId: n.basePlanId,
+        offerToken: n.offerToken,
+        formattedPrice: n.formattedPrice,
+        priceMicros: n.priceAmountMicros,
+        currency: n.priceCurrencyCode,
+        title: extractNativeOptionTitle(n),
+      })),
+    });
+  }
+
+  return merged;
+}
+
 export function resolveOptionDisplayName(
   product: PublicIapProduct | null | undefined,
   optionId: string | null | undefined,
@@ -291,6 +447,7 @@ export function resolveOptionDisplayName(
   for (const list of lists) {
     for (const opt of list) {
       if (!opt || typeof opt !== "object") continue;
+      const optRec = opt as Record<string, unknown>;
       const candidates = [
         opt.purchaseOptionId,
         opt.purchase_option_id,
@@ -302,7 +459,19 @@ export function resolveOptionDisplayName(
         (c) => typeof c === "string" && c.trim().toLowerCase() === target,
       );
       if (!matched) continue;
-      const name = [opt.title, opt.name, opt.label].find(
+      const grantRuleObj = asObj(optRec.grantRule);
+      const usageLimitObj = asObj(optRec.usageLimit);
+      const name = [
+        opt.title,
+        opt.name,
+        opt.label,
+        optRec.optionTitle,
+        optRec.optionName,
+        optRec.displayName,
+        optRec.purchaseOptionTitle,
+        grantRuleObj?.label,
+        usageLimitObj?.label,
+      ].find(
         (v): v is string =>
           typeof v === "string" && v.trim().length > 0 && v.trim().toLowerCase() !== target,
       );

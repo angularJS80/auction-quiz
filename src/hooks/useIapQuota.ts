@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
   consumeIapQuota,
+  getIapPurchases,
   getIapQuota,
   getPublicIapProducts,
   getPublicIapRules,
@@ -9,9 +10,16 @@ import {
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
   type IapQuotaResponse,
+  type IapUnconsumedPurchaseItem,
   type PublicIapProduct,
   type PublicIapRuleItem,
 } from "../api";
+import type { BillingProductDetail } from "../hooks/useAndroidBilling";
+import {
+  extractUnconsumedItems,
+  mergeCatalogWithNativeProducts,
+  resolveOptionDisplayName,
+} from "../utils/iapPurchase";
 
 export type ParsedIapQuota = {
   quotaKey: string;
@@ -30,6 +38,12 @@ export type ParsedIapQuotaLog = {
   actionLabel: string;
   delta: number | null;
   sku: string | null;
+  optionId?: string | null;
+  orderId?: string | null;
+  purchaseToken?: string | null;
+  explicitOptionTitle?: string | null;
+  explicitProductTitle?: string | null;
+  rawReason?: string | null;
   reason: string | null;
   balanceAfter: number | null;
   createdAt: string | null;
@@ -40,6 +54,7 @@ export type ParsedIapQuotaDetail = {
   initialLimitCount: number | null;
   products: PublicIapProduct[];
   rules: PublicIapRuleItem[];
+  purchases: IapUnconsumedPurchaseItem[];
   logs: ParsedIapQuotaLog[];
   syncedAt: string | null;
 };
@@ -213,7 +228,353 @@ function parseQuotaSnapshot(raw: unknown, fallbackKey = DEFAULT_QUOTA_KEY): Pars
   return base;
 }
 
-function parseQuotaLogs(rawLogs: unknown): ParsedIapQuotaLog[] {
+function parseJsonRecord(value: unknown): Record<string, unknown> | null {
+  if (!value) return null;
+  if (typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return asRecord(parsed);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+const TECHNICAL_REASON_CODES = new Set([
+  "iap",
+  "iap_grant",
+  "iap_purchase",
+  "iap_consume",
+  "play_billing",
+  "google_play",
+  "grant",
+  "purchase",
+  "purchase_grant",
+  "quota_grant",
+  "auto",
+  "manual",
+  "admin_grant",
+  "consume",
+  "deduct",
+  "initial",
+  "initial_quota",
+  "free_init",
+  "default",
+  "default_quota",
+  "signup",
+]);
+
+function isMeaningfulTitle(
+  value: string | null | undefined,
+  idsToIgnore: Array<string | null | undefined>,
+): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (TECHNICAL_REASON_CODES.has(lower)) return false;
+  if (/^옵션\s*\d+$/.test(trimmed)) return false;
+  for (const rawId of idsToIgnore) {
+    if (typeof rawId === "string" && rawId.trim() && rawId.trim().toLowerCase() === lower) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findMatchingPurchaseForLog(
+  purchases: IapUnconsumedPurchaseItem[],
+  criteria: {
+    orderId: string | null;
+    purchaseToken: string | null;
+    sku: string | null;
+    delta: number | null;
+    createdAt: string | null;
+  },
+): IapUnconsumedPurchaseItem | null {
+  if (!purchases || purchases.length === 0) return null;
+  if (criteria.orderId) {
+    const byOrder = purchases.find(
+      (p) =>
+        p.orderId === criteria.orderId ||
+        p.purchaseDetails?.orderId === criteria.orderId,
+    );
+    if (byOrder) return byOrder;
+  }
+  if (criteria.purchaseToken) {
+    const byToken = purchases.find(
+      (p) =>
+        p.purchaseToken === criteria.purchaseToken ||
+        p.purchaseDetails?.purchaseToken === criteria.purchaseToken,
+    );
+    if (byToken) return byToken;
+  }
+  if (criteria.delta !== null && criteria.delta > 0) {
+    const logTime = criteria.createdAt ? new Date(criteria.createdAt).getTime() : NaN;
+    const candidates = purchases.filter((p) => {
+      const pRec = asRecord(p);
+      const pSku = p.sku ?? p.productId ?? p.purchaseDetails?.sku ?? p.purchaseDetails?.productId ?? null;
+      if (criteria.sku && pSku && pSku !== criteria.sku) return false;
+      const pCount = readNumberFromSources([pRec, asRecord(p.purchaseDetails)], [
+        "grantedCount",
+        "granted",
+        "grantCount",
+      ]);
+      return pCount === criteria.delta;
+    });
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1 && Number.isFinite(logTime)) {
+      let best: IapUnconsumedPurchaseItem | null = null;
+      let bestDiff = 10 * 60 * 1000;
+      for (const candidate of candidates) {
+        const tsRaw = candidate.grantedAt ?? candidate.createdAt ?? candidate.updatedAt;
+        const ts = typeof tsRaw === "string" ? new Date(tsRaw).getTime() : NaN;
+        if (!Number.isFinite(ts)) continue;
+        const diff = Math.abs(logTime - ts);
+        if (diff <= bestDiff) {
+          bestDiff = diff;
+          best = candidate;
+        }
+      }
+      if (best) return best;
+    }
+  }
+  return null;
+}
+
+function resolveGrantOptionAndProductTitle(
+  log: Pick<
+    ParsedIapQuotaLog,
+    | "action"
+    | "delta"
+    | "sku"
+    | "optionId"
+    | "orderId"
+    | "purchaseToken"
+    | "explicitOptionTitle"
+    | "explicitProductTitle"
+    | "rawReason"
+    | "createdAt"
+  >,
+  catalogProducts: PublicIapProduct[],
+  rules: PublicIapRuleItem[],
+  purchases: IapUnconsumedPurchaseItem[],
+): string | null {
+  const matchedPurchase =
+    log.action === "grant" && (!log.optionId || !log.explicitOptionTitle)
+      ? findMatchingPurchaseForLog(purchases, {
+          orderId: log.orderId ?? null,
+          purchaseToken: log.purchaseToken ?? null,
+          sku: log.sku,
+          delta: log.delta,
+          createdAt: log.createdAt,
+        })
+      : null;
+
+  const mpRec = asRecord(matchedPurchase);
+  const mpPd = asRecord(matchedPurchase?.purchaseDetails);
+  const mpSelOpt = asRecord(matchedPurchase?.selectedOption) ?? asRecord(mpPd?.selectedOption);
+  const mpProd = asRecord(matchedPurchase?.product);
+
+  const sku =
+    log.sku ??
+    readStringFromSources([mpRec, mpPd], ["sku", "productId", "product_id"]) ??
+    null;
+
+  let optionId =
+    log.optionId ??
+    readStringFromSources([mpRec, mpPd, mpSelOpt], [
+      "purchaseOptionId",
+      "purchase_option_id",
+      "optionId",
+      "option_id",
+      "basePlanId",
+      "offerId",
+    ]) ??
+    null;
+
+  if (!optionId && log.rawReason) {
+    const trimmedReason = log.rawReason.trim();
+    const matchedRule = rules.find(
+      (r) =>
+        r.optionId === trimmedReason ||
+        r.sku === trimmedReason ||
+        String(r.matchedKey ?? "") === trimmedReason,
+    );
+    if (matchedRule) {
+      optionId =
+        (typeof matchedRule.optionId === "string" && matchedRule.optionId.trim()) ||
+        matchedRule.sku ||
+        trimmedReason;
+    }
+  }
+
+  const idsToIgnore = [sku, optionId, log.orderId];
+
+  const purchaseOptionTitle = readStringFromSources([mpSelOpt, mpPd], [
+    "title",
+    "name",
+    "label",
+    "optionTitle",
+    "optionName",
+    "displayName",
+  ]);
+  if (isMeaningfulTitle(log.explicitOptionTitle, idsToIgnore)) {
+    return log.explicitOptionTitle.trim();
+  }
+  if (isMeaningfulTitle(purchaseOptionTitle, idsToIgnore)) {
+    return purchaseOptionTitle.trim();
+  }
+
+  const catalogBySku = sku ? catalogProducts.find((p) => p.sku === sku) : undefined;
+  if (optionId) {
+    if (catalogBySku) {
+      const resolved = resolveOptionDisplayName(catalogBySku, optionId);
+      if (isMeaningfulTitle(resolved, idsToIgnore)) return resolved.trim();
+    }
+    for (const product of catalogProducts) {
+      const resolved = resolveOptionDisplayName(product, optionId);
+      if (isMeaningfulTitle(resolved, idsToIgnore)) return resolved.trim();
+    }
+    const ruleMatch = rules.find(
+      (r) =>
+        r.optionId === optionId ||
+        r.sku === optionId ||
+        String(r.matchedKey ?? "") === optionId,
+    );
+    if (ruleMatch && isMeaningfulTitle(ruleMatch.label, idsToIgnore)) {
+      return ruleMatch.label!.trim();
+    }
+  }
+
+  // Fallback for grant logs without optionId: match unique option/rule by sku + delta count.
+  if (log.action === "grant" && log.delta !== null && log.delta > 0) {
+    const productsToScan = catalogBySku ? [catalogBySku] : catalogProducts;
+    for (const product of productsToScan) {
+      const opts = [
+        ...(Array.isArray(product.purchaseOptions) ? product.purchaseOptions : []),
+        ...(Array.isArray(product.offers) ? product.offers : []),
+      ];
+      for (const opt of opts) {
+        const optRec = asRecord(opt);
+        if (!optRec) continue;
+        const optRule = asRecord(optRec.grantRule) ?? asRecord(optRec.usageLimit);
+        const optCount = readNumberFromSources([optRule, optRec], ["grantCount", "limitCount"]);
+        if (optCount !== log.delta) continue;
+        const optKey = readStringFromSources([optRec], [
+          "purchaseOptionId",
+          "purchase_option_id",
+          "offerId",
+          "basePlanId",
+        ]);
+        const optName =
+          (optKey ? resolveOptionDisplayName(product, optKey) : undefined) ??
+          readStringFromSources([optRec, optRule], ["title", "name", "label"]);
+        if (isMeaningfulTitle(optName, [...idsToIgnore, optKey])) {
+          return optName.trim();
+        }
+      }
+    }
+
+    const matchingRule = rules.find((r) => {
+      const parentSku = typeof r.parentSku === "string" ? r.parentSku : undefined;
+      if (sku && r.sku !== sku && parentSku !== sku) return false;
+      const gCount = typeof r.grantCount === "number" ? r.grantCount : r.limitCount;
+      return gCount === log.delta;
+    });
+    if (matchingRule) {
+      const ruleOptId =
+        (typeof matchingRule.optionId === "string" && matchingRule.optionId.trim()) ||
+        matchingRule.sku;
+      const parentProd =
+        catalogBySku ??
+        (typeof matchingRule.parentSku === "string"
+          ? catalogProducts.find((p) => p.sku === matchingRule.parentSku)
+          : undefined);
+      const fromParent = ruleOptId ? resolveOptionDisplayName(parentProd, ruleOptId) : undefined;
+      if (isMeaningfulTitle(fromParent, [...idsToIgnore, ruleOptId])) {
+        return fromParent.trim();
+      }
+      if (isMeaningfulTitle(matchingRule.label, [...idsToIgnore, ruleOptId])) {
+        return matchingRule.label!.trim();
+      }
+    }
+  }
+
+  const resolvedProductTitle = [
+    log.explicitProductTitle,
+    readStringFromSources([mpPd, mpProd, mpRec], ["productTitle", "title"]),
+    catalogBySku?.title,
+  ].find((v) => isMeaningfulTitle(v, idsToIgnore));
+
+  if (log.action === "grant") {
+    if (resolvedProductTitle) {
+      if (catalogBySku?.productType !== "subscription" && log.delta !== null && log.delta > 0) {
+        return `${resolvedProductTitle.trim()} ${log.delta}회`;
+      }
+      return resolvedProductTitle.trim();
+    }
+    if (log.rawReason && isMeaningfulTitle(log.rawReason, idsToIgnore)) {
+      return log.rawReason.trim();
+    }
+    return log.delta !== null && log.delta > 0 ? `상품 ${log.delta}회 충전` : "상품 충전";
+  }
+
+  if (log.action === "initial") {
+    if (log.rawReason && isMeaningfulTitle(log.rawReason, idsToIgnore)) {
+      return log.rawReason.trim();
+    }
+    return "신규 가입 기본 지급";
+  }
+
+  if (log.action === "consume") {
+    if (log.rawReason === "glossary_lookup") return "용어 돋보기 사용";
+    if (log.rawReason && isMeaningfulTitle(log.rawReason, idsToIgnore)) {
+      return log.rawReason.trim();
+    }
+    return "용어 돋보기 사용";
+  }
+
+  if (log.rawReason && isMeaningfulTitle(log.rawReason, idsToIgnore)) {
+    return log.rawReason.trim();
+  }
+  return resolvedProductTitle?.trim() ?? null;
+}
+
+export function resolveQuotaLogsWithCatalog(
+  logs: ParsedIapQuotaLog[],
+  products: PublicIapProduct[],
+  rules: PublicIapRuleItem[],
+  purchases: IapUnconsumedPurchaseItem[],
+  nativeProducts: BillingProductDetail[] = [],
+): ParsedIapQuotaLog[] {
+  const mergedCatalog = mergeCatalogWithNativeProducts(products, nativeProducts);
+  return logs.map((entry) => {
+    const resolved = resolveGrantOptionAndProductTitle(
+      entry,
+      mergedCatalog,
+      rules,
+      purchases,
+    );
+    return resolved && resolved !== entry.reason
+      ? { ...entry, reason: resolved }
+      : entry;
+  });
+}
+
+function parseQuotaLogs(
+  rawLogs: unknown,
+  products: PublicIapProduct[] = [],
+  rules: PublicIapRuleItem[] = [],
+  purchases: IapUnconsumedPurchaseItem[] = [],
+): ParsedIapQuotaLog[] {
   if (!Array.isArray(rawLogs)) return [];
   return rawLogs
     .map((entry, idx): ParsedIapQuotaLog | null => {
@@ -227,36 +588,55 @@ function parseQuotaLogs(rawLogs: unknown): ParsedIapQuotaLog[] {
         ["delta", "change", "amount", "count", "grantedCount", "deducted"],
         false,
       );
-      const pd = asRecord(rec.purchaseDetails) ?? asRecord(rec.purchase_details);
-      const selOpt = asRecord(pd?.selectedOption) ?? asRecord(rec.selectedOption);
-      const sku = readStringFromSources([rec, pd], ["sku", "productId", "product_id"]);
-      const optionId = readStringFromSources([rec, pd, selOpt], [
+      const metaObj = parseJsonRecord(rec.meta) ?? parseJsonRecord(rec.metadata);
+      const pd =
+        parseJsonRecord(rec.purchaseDetails) ??
+        parseJsonRecord(rec.purchase_details) ??
+        parseJsonRecord(metaObj?.purchaseDetails);
+      const selOpt =
+        parseJsonRecord(pd?.selectedOption) ??
+        parseJsonRecord(rec.selectedOption) ??
+        parseJsonRecord(metaObj?.selectedOption);
+      const purchaseObj = parseJsonRecord(rec.purchase) ?? parseJsonRecord(rec.order);
+      const productObj = parseJsonRecord(rec.product) ?? parseJsonRecord(metaObj?.product);
+
+      const sku = readStringFromSources([rec, metaObj, pd, purchaseObj], [
+        "sku",
+        "productId",
+        "product_id",
+        "parentSku",
+      ]);
+      const optionId = readStringFromSources([rec, metaObj, pd, selOpt, purchaseObj], [
         "purchaseOptionId",
         "purchase_option_id",
+        "optionId",
+        "option_id",
         "basePlanId",
+        "base_plan_id",
         "offerId",
+        "offer_id",
+        "matchedKey",
       ]);
-      const optionTitle = readStringFromSources([selOpt, pd], ["title", "name", "label", "formattedPrice"]);
-      const productObj = asRecord(rec.product);
-      const productTitle = readStringFromSources([pd, productObj, rec], ["productTitle", "title"]);
-      const cleanOptionTitle =
-        optionTitle && (!optionId || optionTitle.toLowerCase() !== optionId.toLowerCase())
-          ? optionTitle
-          : null;
-      const cleanProductTitle =
-        productTitle && (!sku || productTitle.toLowerCase() !== sku.toLowerCase())
-          ? productTitle
-          : null;
-      const rawReason = readStringFromSources([rec], ["reason", "description", "label", "source"]);
-      const friendlyRawReason =
-        rawReason === "glossary_lookup"
-          ? "용어 돋보기 사용"
-          : rawReason &&
-              (!sku || rawReason.toLowerCase() !== sku.toLowerCase()) &&
-              (!optionId || rawReason.toLowerCase() !== optionId.toLowerCase())
-            ? rawReason
-            : null;
-      const reason = cleanOptionTitle ?? cleanProductTitle ?? friendlyRawReason;
+      const orderId = readStringFromSources([rec, metaObj, pd, purchaseObj], ["orderId", "order_id"]);
+      const purchaseToken = readStringFromSources([rec, metaObj, pd, purchaseObj], [
+        "purchaseToken",
+        "purchase_token",
+      ]);
+
+      const explicitOptionTitle = readStringFromSources([selOpt, metaObj, pd, rec], [
+        "optionTitle",
+        "optionName",
+        "purchaseOptionTitle",
+        "title",
+        "name",
+        "label",
+      ]);
+      const explicitProductTitle = readStringFromSources([pd, productObj, metaObj, rec], [
+        "productTitle",
+        "title",
+      ]);
+      const rawReason = readStringFromSources([rec, metaObj], ["reason", "description", "label", "source"]);
+
       const balanceAfter = readNumberFromSources([rec], [
         "balanceAfter",
         "balance_after",
@@ -291,12 +671,36 @@ function parseQuotaLogs(rawLogs: unknown): ParsedIapQuotaLog[] {
             ? -delta
             : delta;
 
+      const reason = resolveGrantOptionAndProductTitle(
+        {
+          action,
+          delta: normalizedDelta,
+          sku,
+          optionId,
+          orderId,
+          purchaseToken,
+          explicitOptionTitle,
+          explicitProductTitle,
+          rawReason,
+          createdAt,
+        },
+        products,
+        rules,
+        purchases,
+      );
+
       return {
         id: String(rec.id ?? rec.logId ?? `${createdAt ?? "log"}-${idx}`),
         action,
         actionLabel,
         delta: normalizedDelta,
         sku,
+        optionId,
+        orderId,
+        purchaseToken,
+        explicitOptionTitle,
+        explicitProductTitle,
+        rawReason,
         reason,
         balanceAfter,
         createdAt,
@@ -311,6 +715,7 @@ function parseQuotaDetail(
   fallbackRules: PublicIapRuleItem[],
   fallbackInitialLimit: number | null,
   fallbackKey = DEFAULT_QUOTA_KEY,
+  purchases: IapUnconsumedPurchaseItem[] = [],
 ): ParsedIapQuotaDetail {
   const root = asRecord(res);
   const defaultInit = asRecord(root?.defaultInitialQuota);
@@ -351,7 +756,8 @@ function parseQuotaDetail(
     initialLimitCount: resolvedInitial,
     products: rawProducts,
     rules,
-    logs: parseQuotaLogs(res?.logs),
+    purchases,
+    logs: parseQuotaLogs(res?.logs, rawProducts, rules, purchases),
     syncedAt: readStringFromSources([root], ["syncedAt", "updatedAt"]),
   };
 }
@@ -421,21 +827,32 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
         setError("");
       }
       try {
-        const [quotaRes, rulesRes, productsRes] = await Promise.all([
+        const shouldFetchLogs = options.includeLogs ?? true;
+        const [quotaRes, rulesRes, productsRes, purchasesRes] = await Promise.all([
           accessToken
             ? getIapQuota(accessToken, {
                 includeProducts: true,
-                includeLogs: options.includeLogs ?? true,
+                includeLogs: shouldFetchLogs,
                 lang: "ko-KR",
                 limit: 20,
               }).catch(() => null)
             : Promise.resolve(null),
           getPublicIapRules({ lang: "ko-KR" }).catch(() => null),
           getPublicIapProducts().catch(() => null),
+          accessToken && shouldFetchLogs
+            ? getIapPurchases(accessToken, {
+                status: "all",
+                productType: "all",
+                includeToken: false,
+                limit: 50,
+                offset: 0,
+              }).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         const fallbackProducts = Array.isArray(productsRes?.products) ? productsRes.products : [];
         const fallbackRules = Array.isArray(rulesRes?.rules) ? rulesRes.rules : [];
+        const fallbackPurchases = purchasesRes ? extractUnconsumedItems(purchasesRes) : [];
         const fallbackInitial =
           typeof rulesRes?.defaultInitialQuota?.limitCount === "number"
             ? rulesRes.defaultInitialQuota.limitCount
@@ -455,6 +872,7 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
           fallbackRules,
           fallbackInitial,
           quotaKey,
+          fallbackPurchases,
         );
         setDetail(nextDetail);
         return nextDetail;

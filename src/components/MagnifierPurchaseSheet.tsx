@@ -33,6 +33,8 @@ import {
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
+  mergeCatalogWithNativeProducts,
+  resolveOptionDisplayName,
   safeStringify,
   type VerifiedReceiptSummary,
 } from "../utils/iapPurchase";
@@ -201,12 +203,12 @@ function resolveOptionLabel(
   return `옵션 ${fallbackIndex + 1}`;
 }
 
-function matchNativeOfferToken(
+function matchNativeOption(
   nativeOpts: BillingPurchaseOption[],
   purchaseOptionId: string | undefined,
   priceMicros: number | undefined,
   formattedPrice: string,
-): string | undefined {
+): BillingPurchaseOption | undefined {
   if (nativeOpts.length === 0) return undefined;
   if (purchaseOptionId) {
     const target = purchaseOptionId.toLowerCase();
@@ -216,15 +218,15 @@ function matchNativeOfferToken(
         n.offerId?.toLowerCase() === target ||
         n.basePlanId?.toLowerCase() === target,
     );
-    if (byId?.offerToken) return byId.offerToken;
+    if (byId) return byId;
   }
   if (typeof priceMicros === "number" && Number.isFinite(priceMicros)) {
     const byMicros = nativeOpts.find((n) => n.priceAmountMicros === priceMicros);
-    if (byMicros?.offerToken) return byMicros.offerToken;
+    if (byMicros) return byMicros;
   }
   if (formattedPrice && formattedPrice !== "-") {
     const byPrice = nativeOpts.find((n) => n.formattedPrice === formattedPrice);
-    if (byPrice?.offerToken) return byPrice.offerToken;
+    if (byPrice) return byPrice;
   }
   return undefined;
 }
@@ -249,6 +251,7 @@ function buildOptionsForProduct(
 
   if (activeBackend.length > 0) {
     const mapped: DisplayOption[] = activeBackend.map((opt, idx) => {
+      const optRec = opt as Record<string, unknown>;
       const metaId =
         opt.purchaseOptionId || opt.purchase_option_id || opt.offerId || opt.offer_id || opt.basePlanId;
       const priceMicros =
@@ -262,13 +265,30 @@ function buildOptionsForProduct(
         (typeof opt.formattedPrice === "string" && opt.formattedPrice.trim()) ||
         (typeof opt.formatted_price === "string" && opt.formatted_price.trim()) ||
         formatPriceMicros(priceMicros, currency);
-      const explicitLabel = opt.title || opt.name || opt.label;
+      const nativeMatch = matchNativeOption(nativeOpts, metaId, priceMicros, formattedPrice);
+      const nativeLabel =
+        nativeMatch?.label &&
+        nativeMatch.label !== metaId &&
+        !/^옵션\s*\d+$/.test(nativeMatch.label)
+          ? nativeMatch.label
+          : undefined;
+      const ruleLabel =
+        (optRec.grantRule && typeof optRec.grantRule === "object" && typeof (optRec.grantRule as Record<string, unknown>).label === "string"
+          ? String((optRec.grantRule as Record<string, unknown>).label).trim()
+          : undefined) ||
+        (optRec.usageLimit && typeof optRec.usageLimit === "object" && typeof (optRec.usageLimit as Record<string, unknown>).label === "string"
+          ? String((optRec.usageLimit as Record<string, unknown>).label).trim()
+          : undefined);
+      const explicitLabel =
+        opt.title ||
+        opt.name ||
+        opt.label ||
+        nativeLabel ||
+        ruleLabel ||
+        resolveOptionDisplayName(product, metaId);
       const countHint = parseOptionCountHint(explicitLabel, metaId);
       const label = resolveOptionLabel(product.title, explicitLabel, metaId, countHint, idx);
-      const offerToken =
-        opt.offerToken ||
-        opt.offer_token ||
-        matchNativeOfferToken(nativeOpts, metaId, priceMicros, formattedPrice);
+      const offerToken = opt.offerToken || opt.offer_token || nativeMatch?.offerToken;
 
       return {
         id: metaId || offerToken || `be-opt-${idx}`,
@@ -372,8 +392,12 @@ export function MagnifierPurchaseSheet({
   const handledTokensRef = useRef<Set<string>>(new Set());
   const ownedPurchasesRef = useRef<OwnedPurchaseItem[]>(ownedPurchases);
   ownedPurchasesRef.current = ownedPurchases;
-  const productsRef = useRef<PublicIapProduct[]>(products);
-  productsRef.current = products;
+  const mergedCatalog = useMemo(
+    () => mergeCatalogWithNativeProducts(products, nativeProducts),
+    [nativeProducts, products],
+  );
+  const productsRef = useRef<PublicIapProduct[]>(mergedCatalog);
+  productsRef.current = mergedCatalog;
   const selectedSkuRef = useRef<string>(selectedSku);
   selectedSkuRef.current = selectedSku;
   const selectedOptionIdRef = useRef<string>(selectedOptionId);

@@ -234,13 +234,19 @@ function extractPurchaseOptionsFromRecord(record: Record<string, unknown>): Bill
             : undefined;
 
     const rawLabel =
-      typeof item.title === "string" && item.title.trim()
-        ? item.title.trim()
-        : typeof item.name === "string" && item.name.trim()
-          ? item.name.trim()
-          : typeof item.label === "string" && item.label.trim()
-            ? item.label.trim()
-            : purchaseOptionId || offerId || basePlanId || `옵션 ${index + 1}`;
+      [
+        item.title,
+        item.name,
+        item.label,
+        item.optionTitle,
+        item.optionName,
+        item.displayName,
+        item.purchaseOptionTitle,
+      ].find((v): v is string => typeof v === "string" && v.trim().length > 0)?.trim() ||
+      purchaseOptionId ||
+      offerId ||
+      basePlanId ||
+      `옵션 ${index + 1}`;
 
     const id = offerToken || purchaseOptionId || offerId || basePlanId || `opt-${index}`;
     parsed.push({

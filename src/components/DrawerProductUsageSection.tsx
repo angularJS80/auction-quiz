@@ -6,7 +6,12 @@ import {
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import { useIapQuota, type ParsedIapQuota } from "../hooks/useIapQuota";
+import { useAndroidBilling } from "../hooks/useAndroidBilling";
+import {
+  resolveQuotaLogsWithCatalog,
+  useIapQuota,
+  type ParsedIapQuota,
+} from "../hooks/useIapQuota";
 import { MagnifierStatusIcon } from "./MagnifierStatusIcon";
 
 type DrawerProductUsageSectionProps = {
@@ -59,6 +64,12 @@ export function DrawerProductUsageSection({
     refreshDetailed,
   } = useIapQuota(accessToken);
 
+  const {
+    products: nativeProducts,
+    queryProductDetails,
+    refreshBillingStatus,
+  } = useAndroidBilling();
+
   const [sectionOpen, setSectionOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
 
@@ -71,6 +82,14 @@ export function DrawerProductUsageSection({
       void refreshDetailed({ includeLogs: false });
     }
   }, [accessToken, drawerOpen, logsOpen, refreshDetailed]);
+
+  useEffect(() => {
+    if (!drawerOpen || (!sectionOpen && !logsOpen)) return;
+    const status = refreshBillingStatus();
+    if (status.available && nativeProducts.length === 0) {
+      queryProductDetails();
+    }
+  }, [drawerOpen, logsOpen, nativeProducts.length, queryProductDetails, refreshBillingStatus, sectionOpen]);
 
   const quotasToDisplay: ParsedIapQuota[] = useMemo(() => {
     if (detail?.quotas && detail.quotas.length > 0) return detail.quotas;
@@ -105,7 +124,17 @@ export function DrawerProductUsageSection({
     return { label: "확인하기", tone: "" as const };
   }, [accessToken, detailLoading, loading, primaryQuota]);
 
-  const logs = detail?.logs ?? [];
+  const logs = useMemo(() => {
+    const rawLogs = detail?.logs ?? [];
+    if (rawLogs.length === 0) return rawLogs;
+    return resolveQuotaLogsWithCatalog(
+      rawLogs,
+      detail?.products ?? [],
+      detail?.rules ?? [],
+      detail?.purchases ?? [],
+      nativeProducts,
+    );
+  }, [detail?.logs, detail?.products, detail?.purchases, detail?.rules, nativeProducts]);
 
   return (
     <section>

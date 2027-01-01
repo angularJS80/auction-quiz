@@ -30,6 +30,7 @@ import {
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
+  mergeCatalogWithNativeProducts,
   safeStringify,
   toOwnedVerifyData,
   type OwnedVerifyData,
@@ -100,10 +101,12 @@ export function PurchaseHistorySheet({
 }: PurchaseHistorySheetProps) {
   const {
     bridgeAvailable,
+    products: nativeProducts,
     ownedPurchases,
     queryingOwned,
     lastOwnedPurchasesEvent,
     lastConsumeEvent,
+    queryProductDetails,
     queryOwnedPurchases,
     consumePurchaseToken,
     acknowledgePurchaseToken,
@@ -112,6 +115,10 @@ export function PurchaseHistorySheet({
 
   const [tab, setTab] = useState<"pending" | "all">("all");
   const [products, setProducts] = useState<PublicIapProduct[]>([]);
+  const mergedProducts = useMemo(
+    () => mergeCatalogWithNativeProducts(products, nativeProducts),
+    [nativeProducts, products],
+  );
   const [serverItems, setServerItems] = useState<IapUnconsumedPurchaseItem[]>([]);
   const [serverSummary, setServerSummary] = useState<IapUnconsumedSummary | null>(null);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
@@ -225,7 +232,10 @@ export function PurchaseHistorySheet({
       return;
     }
     setTab("all");
-    refreshBillingStatus();
+    const status = refreshBillingStatus();
+    if (status.available && nativeProducts.length === 0) {
+      queryProductDetails();
+    }
     void getPublicIapProducts()
       .then((res) => {
         setProducts(Array.isArray(res.products) ? res.products : []);
@@ -234,7 +244,7 @@ export function PurchaseHistorySheet({
         // Non-fatal: generic fallback labels remain visible.
       });
     void loadHistory(true, { offset: 0, append: false });
-  }, [loadHistory, open, refreshBillingStatus]);
+  }, [loadHistory, nativeProducts.length, open, queryProductDetails, refreshBillingStatus]);
 
   const serverTokenSet = useMemo(() => {
     const set = new Set<string>();
@@ -735,7 +745,7 @@ export function PurchaseHistorySheet({
             res,
           );
         }
-        const receipt = extractVerifiedReceipt(res, products);
+        const receipt = extractVerifiedReceipt(res, mergedProducts);
         const resolvedType: "inapp" | "subscription" =
           receipt?.productType ?? (productType === "subscription" ? "subscription" : "inapp");
         const finalize = getPlayFinalizeState(res);
@@ -892,7 +902,7 @@ export function PurchaseHistorySheet({
 
         const verifyData =
           verifyMap[token]?.data ?? (row.serverItem ? toOwnedVerifyData(row.serverItem) : undefined);
-        const receipt = extractVerifiedReceipt(verifyData, products);
+        const receipt = extractVerifiedReceipt(verifyData, mergedProducts);
         const resolvedType: "inapp" | "subscription" =
           receipt?.productType ?? (row.productType === "subscription" ? "subscription" : "inapp");
         const alreadyGranted = Boolean(
@@ -1004,6 +1014,7 @@ export function PurchaseHistorySheet({
     loadHistory,
     onGrantQuota,
     products,
+    mergedProducts,
     queryOwnedPurchases,
     tab,
     verifyMap,
@@ -1170,7 +1181,7 @@ export function PurchaseHistorySheet({
                 const verifyState = token ? verifyMap[token] : undefined;
                 const fallbackData = row.serverItem ? toOwnedVerifyData(row.serverItem) : undefined;
                 const verifiedData = verifyState?.data ?? fallbackData;
-                const receipt = extractVerifiedReceipt(verifiedData, products);
+                const receipt = extractVerifiedReceipt(verifiedData, mergedProducts);
                 const resolvedType: "inapp" | "subscription" =
                   receipt?.productType ??
                   (row.productType === "subscription" ? "subscription" : "inapp");
