@@ -466,14 +466,46 @@ export function useAndroidBilling() {
           ? detail.trim()
           : undefined;
 
-      const record = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : null;
+      const parseRecordCandidate = (value: unknown): Record<string, unknown> | null => {
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          return value as Record<string, unknown>;
+        }
+        if (typeof value === "string") {
+          const trimmed = value.trim();
+          if (trimmed.startsWith("{")) {
+            try {
+              const parsed = JSON.parse(trimmed);
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                return parsed as Record<string, unknown>;
+              }
+            } catch {
+              return null;
+            }
+          }
+        }
+        return null;
+      };
+      const isPlainTokenString = (value: unknown): value is string => {
+        if (typeof value !== "string") return false;
+        const trimmed = value.trim();
+        return trimmed.length > 0 && !trimmed.startsWith("{") && !trimmed.startsWith("[");
+      };
+
+      const record = parseRecordCandidate(detail);
       const nestedPurchase =
-        record?.purchase && typeof record.purchase === "object"
-          ? (record.purchase as Record<string, unknown>)
-          : record?.data && typeof record.data === "object" && !Array.isArray(record.data)
-            ? (record.data as Record<string, unknown>)
-            : null;
-      const sources = [record, nestedPurchase].filter(
+        parseRecordCandidate(record?.purchase) ??
+        parseRecordCandidate(record?.data) ??
+        parseRecordCandidate(record?.purchaseData) ??
+        parseRecordCandidate(record?.originalJson) ??
+        parseRecordCandidate(record?.receipt) ??
+        parseRecordCandidate(record?.payload) ??
+        parseRecordCandidate(record?.result);
+      const deepOriginalJson =
+        nestedPurchase
+          ? parseRecordCandidate(nestedPurchase.originalJson) ??
+            parseRecordCandidate(nestedPurchase.purchaseData)
+          : null;
+      const sources = [record, nestedPurchase, deepOriginalJson].filter(
         (item): item is Record<string, unknown> => item !== null,
       );
 
@@ -609,12 +641,15 @@ export function useAndroidBilling() {
       }
 
       const extracted = extractProductList(detail);
-      const rawError =
+      const rawErrorCandidate =
         typeof record?.error === "string" && record.error.trim()
           ? record.error.trim()
           : typeof record?.message === "string" && record.ok === false
             ? record.message.trim()
             : "";
+      const rawError = ["none", "null", "ok"].includes(rawErrorCandidate.toLowerCase())
+        ? ""
+        : rawErrorCandidate;
 
       const statusText = (readStr(["status", "state", "type", "action", "result"]) ?? "").toLowerCase();
       const rawReason = readStr(["reason", "syncReason", "sync_reason"]);
@@ -626,6 +661,13 @@ export function useAndroidBilling() {
         typeof rawResponseCode === "number" || typeof rawResponseCode === "string"
           ? rawResponseCode
           : undefined;
+      const explicitPurchaseToken =
+        readStr(["purchaseToken", "purchase_token", "token"]) ??
+        (isPlainTokenString(record?.purchase) ? record.purchase.trim() : undefined) ??
+        (isPlainTokenString(record?.data) ? record.data.trim() : undefined) ??
+        (directStringToken && !directStringToken.startsWith("{") && !directStringToken.startsWith("[")
+          ? directStringToken
+          : undefined);
       const isConsumeOrAckEvent =
         statusText.includes("consume") || statusText.includes("acknowledge");
       const isAlreadyOwnedStatus =
@@ -636,21 +678,27 @@ export function useAndroidBilling() {
         rawError.toLowerCase().includes("already") ||
         (readStr(["message"]) ?? "").includes("이미") ||
         rawError.includes("이미");
+      const isExplicitListReason =
+        reason === "query" || reason === "resume_sync" || reason === "item_already_owned";
       const isPurchasesListEvent =
         !isConsumeOrAckEvent &&
         parsedOwned !== null &&
         (eventName === "auction-quiz-billing-purchases" ||
           (eventName === "auction-quiz-billing-event" &&
             !statusText &&
-            (typeof record?.success === "boolean" ||
-              reason === "query" ||
-              reason === "resume_sync" ||
-              reason === "item_already_owned")));
+            (isExplicitListReason ||
+              (!explicitPurchaseToken && typeof record?.success === "boolean"))));
       const eventSku = readFirstProductId(sources);
       const eventPurchaseOptionId = readStr(["purchaseOptionId", "purchase_option_id"]);
       const eventOfferId = readStr(["offerId", "offer_id"]);
       const eventBasePlanId = readStr(["basePlanId", "base_plan_id"]);
       const eventOfferToken = readStr(["offerToken", "offer_token"]);
+
+      const isPurchasedState = (value: unknown): boolean =>
+        value === 1 || String(value ?? "").trim().toUpperCase() === "PURCHASED";
+      const eventPurchaseState = sources
+        .map((src) => src.purchaseState ?? src.purchase_state)
+        .find((value) => value !== undefined && value !== null);
 
       const ownedMatchFallback =
         !isConsumeOrAckEvent && !isPurchasesListEvent && parsedOwned && parsedOwned.length > 0
@@ -664,7 +712,10 @@ export function useAndroidBilling() {
                 (isAlreadyOwnedStatus ||
                   statusText.includes("purchased") ||
                   statusText.includes("success") ||
-                  statusText.includes("complete"))
+                  statusText.includes("complete") ||
+                  record?.ok === true ||
+                  record?.success === true ||
+                  isPurchasedState(parsedOwned[0].purchaseState))
               ) {
                 return parsedOwned[0];
               }
@@ -672,16 +723,7 @@ export function useAndroidBilling() {
             })()
           : undefined;
 
-      const purchaseToken =
-        readStr(["purchaseToken", "purchase_token", "token"]) ??
-        (typeof record?.purchase === "string" && record.purchase.trim()
-          ? record.purchase.trim()
-          : undefined) ??
-        (typeof record?.data === "string" && record.data.trim()
-          ? record.data.trim()
-          : undefined) ??
-        directStringToken ??
-        ownedMatchFallback?.purchaseToken;
+      const purchaseToken = explicitPurchaseToken ?? ownedMatchFallback?.purchaseToken;
       const orderId = readStr(["orderId", "order_id"]) ?? ownedMatchFallback?.orderId;
       const resolvedSku = eventSku ?? ownedMatchFallback?.sku;
       const rawProductType = (readStr(["productType", "product_type"]) ?? "").toLowerCase();
@@ -701,9 +743,23 @@ export function useAndroidBilling() {
         (record?.ok === true ||
           record?.success === true ||
           Boolean(purchaseToken) ||
+          isPurchasedState(eventPurchaseState) ||
           statusText.includes("success") ||
           statusText.includes("purchased") ||
           statusText.includes("complete"));
+
+      billingDebugLog(`parsed:${eventName}`, {
+        statusText,
+        reason,
+        responseCode,
+        isConsumeOrAckEvent,
+        isPurchasesListEvent,
+        isAlreadyOwned,
+        isCancelled,
+        isSuccess,
+        hasPurchaseToken: Boolean(purchaseToken),
+        ownedCount: parsedOwned?.length ?? null,
+      });
 
       if (isPurchasesListEvent && parsedOwned !== null) {
         const listSuccess =
