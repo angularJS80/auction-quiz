@@ -43,6 +43,7 @@ import {
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
+  resolveOptionDisplayName,
 } from "../../utils/iapPurchase";
 
 type BillingProductSyncCardProps = {
@@ -445,6 +446,21 @@ export function BillingProductSyncCard({
     if (!accessToken || !showProductsSection) return;
     void fetchStatusAndProducts(source, includeInactive, includeRaw, true);
   }, [accessToken, fetchStatusAndProducts, includeInactive, includeRaw, showProductsSection, source]);
+
+  useEffect(() => {
+    if (!accessToken || !showOrdersSection || showProductsSection) return;
+    let cancelled = false;
+    void getAdminIapProducts(accessToken, { source: "db", includeInactive: true, includeRaw: false })
+      .then((res) => {
+        if (!cancelled) setProducts(extractProducts(res));
+      })
+      .catch(() => {
+        // Best-effort catalog lookup to display product/option names in orders.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, showOrdersSection, showProductsSection]);
 
   const loadAdminPurchases = useCallback(
     async (options: {
@@ -926,7 +942,13 @@ export function BillingProductSyncCard({
                           <span className="admin-billing-state-tag is-off">비활성</span>
                         )}
                         {product.productType && (
-                          <span className="admin-billing-state-tag">{product.productType}</span>
+                          <span className="admin-billing-state-tag">
+                            {product.productType === "subscription"
+                              ? "구독"
+                              : product.productType === "inapp"
+                                ? "일회성"
+                                : product.productType}
+                          </span>
                         )}
                         {product.purchaseOptions.length > 0 && (
                           <span className="admin-billing-state-tag">
@@ -934,7 +956,6 @@ export function BillingProductSyncCard({
                           </span>
                         )}
                       </div>
-                      <span className="admin-billing-product-id">{product.productId}</span>
                     </div>
                     <div className="admin-billing-product-meta">
                       {product.magnifierCount !== null && (
@@ -966,6 +987,10 @@ export function BillingProductSyncCard({
                     <div className="admin-billing-suboptions">
                       {product.purchaseOptions.map((opt, idx) => {
                         const optId = opt.purchaseOptionId || opt.purchase_option_id || `opt-${idx}`;
+                        const optName = [opt.title, opt.name, opt.label].find(
+                          (v): v is string =>
+                            typeof v === "string" && v.trim().length > 0 && v.trim() !== optId,
+                        );
                         const state = String(opt.state ?? opt.status ?? "").toUpperCase();
                         const isDefault = product.defaultPurchaseOptionId === optId;
                         const price =
@@ -975,7 +1000,7 @@ export function BillingProductSyncCard({
                         return (
                           <div key={optId} className="admin-billing-suboption-row">
                             <span className="admin-billing-product-id">
-                              {optId}
+                              {optName?.trim() || `옵션 ${idx + 1}`}
                               {isDefault ? " · 기본" : ""}
                               {state && state !== "ACTIVE" ? ` · ${state}` : ""}
                             </span>
@@ -1010,12 +1035,18 @@ export function BillingProductSyncCard({
                         : grantType === "unlimited_days"
                           ? `${unlimitedDays ?? 0}일 무제한`
                           : `${grantCount ?? 0}회 지급`;
+                    const matchedProduct = products.find((p) => p.productId === rule.sku);
+                    const ruleDisplayName =
+                      matchedProduct?.title ||
+                      (typeof rule.description === "string" && rule.description.trim()) ||
+                      "등록 상품";
                     return (
                       <div key={rule.sku} className="admin-billing-product-item" role="listitem">
                         <div className="admin-billing-product-copy">
-                          <strong>{rule.sku}</strong>
+                          <strong>{ruleDisplayName}</strong>
                           <span className="admin-billing-product-id">
-                            quotaKey: {qKey} · {summary}
+                            {summary}
+                            {qKey && qKey !== "default" ? ` · ${qKey}` : ""}
                           </span>
                         </div>
                         <div className="admin-billing-product-meta">
@@ -1024,7 +1055,7 @@ export function BillingProductSyncCard({
                             className="admin-intent-preset-btn"
                             disabled={ruleBusySku === rule.sku}
                             onClick={() => void handleDeleteRule(rule.sku)}
-                            aria-label={`${rule.sku} 규칙 삭제`}
+                            aria-label={`${ruleDisplayName} 규칙 삭제`}
                           >
                             <Trash2 size={12} aria-hidden="true" />
                           </button>
@@ -1536,8 +1567,19 @@ export function BillingProductSyncCard({
           ) : (
             <div className="admin-billing-products" role="list" aria-label="관리자 결제 내역">
               {filteredOrderItems.map((item, idx) => {
-                const sku = item.sku ?? item.productId ?? "-";
-                const title = item.productTitle ?? item.product?.title ?? sku;
+                const sku = item.sku ?? item.productId ?? "";
+                const catalogMatch = sku
+                  ? products.find((p) => p.productId === sku)
+                  : undefined;
+                const rawOrderTitle = [
+                  item.productTitle,
+                  item.product?.title,
+                  catalogMatch?.title,
+                ].find(
+                  (v): v is string =>
+                    typeof v === "string" && v.trim().length > 0 && (!sku || v.trim() !== sku),
+                );
+                const title = rawOrderTitle?.trim() || "결제 상품";
                 const tokenMask = item.maskedPurchaseToken ?? item.purchaseToken ?? "-";
                 const logId =
                   typeof item.logId === "number"
@@ -1589,7 +1631,31 @@ export function BillingProductSyncCard({
                       : grantedCount !== null
                         ? `+${grantedCount}회`
                         : null;
-                const optionLabel = item.purchaseOptionId || item.basePlanId || null;
+                const rawOptionId = item.purchaseOptionId || item.basePlanId || null;
+                const explicitOptionName = [
+                  item.selectedOption?.title,
+                  item.selectedOption?.name,
+                  item.selectedOption?.label,
+                ].find(
+                  (v): v is string =>
+                    typeof v === "string" &&
+                    v.trim().length > 0 &&
+                    (!rawOptionId || v.trim().toLowerCase() !== rawOptionId.toLowerCase()),
+                );
+                const optionLabel =
+                  explicitOptionName?.trim() ||
+                  resolveOptionDisplayName(
+                    catalogMatch
+                      ? {
+                          sku: catalogMatch.productId,
+                          title: catalogMatch.title,
+                          purchaseOptions: catalogMatch.purchaseOptions,
+                        }
+                      : null,
+                    rawOptionId,
+                  ) ||
+                  resolveOptionDisplayName(item.product, rawOptionId) ||
+                  null;
                 const isSub = item.productType === "subscription";
                 const productTypeLabel =
                   isSub
@@ -1752,9 +1818,7 @@ export function BillingProductSyncCard({
                         )}
 
                         <span className="admin-billing-product-id">
-                          {item.orderId ? `order: ${item.orderId} · ` : ""}
-                          {title !== sku ? `sku: ${sku} · ` : ""}
-                          {item.quotaKey ? `quota: ${item.quotaKey} · ` : ""}
+                          {item.orderId ? `주문번호: ${item.orderId} · ` : ""}
                           token: {String(tokenMask)}
                         </span>
                       </div>
@@ -1924,6 +1988,14 @@ export function BillingProductSyncCard({
                     {isJsonExpanded && (
                       <>
                         <div className="admin-billing-order-diag" aria-label="결제 진단 상태">
+                          <span>
+                            <code>sku</code>:{" "}
+                            <strong>{sku || "-"}</strong>
+                          </span>
+                          <span>
+                            <code>optionId</code>:{" "}
+                            <strong>{rawOptionId ?? "-"}</strong>
+                          </span>
                           <span>
                             <code>recordType</code>:{" "}
                             <strong>{item.recordType ?? "-"}</strong>

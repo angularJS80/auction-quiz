@@ -198,7 +198,7 @@ function resolveOptionLabel(
     const base = productTitle?.trim() || "돋보기";
     return `${base} ${countHint}회`;
   }
-  return metaId || `옵션 ${fallbackIndex + 1}`;
+  return `옵션 ${fallbackIndex + 1}`;
 }
 
 function matchNativeOfferToken(
@@ -1479,7 +1479,7 @@ export function MagnifierPurchaseSheet({
                     >
                       <div className="magnifier-product-main">
                         <div className="magnifier-product-head">
-                          <strong>{product.title || product.sku}</strong>
+                          <strong>{product.title || "결제 상품"}</strong>
                           {product.productType === "subscription" && (
                             <span className="admin-billing-state-tag">구독</span>
                           )}
@@ -1494,7 +1494,7 @@ export function MagnifierPurchaseSheet({
                                 event.stopPropagation();
                                 setOpenDescSku((cur) => (cur === product.sku ? null : product.sku));
                               }}
-                              aria-label={`${product.title || product.sku} 상품 설명 ${openDescSku === product.sku ? "닫기" : "보기"}`}
+                              aria-label={`${product.title || "결제 상품"} 상품 설명 ${openDescSku === product.sku ? "닫기" : "보기"}`}
                               title="상품 설명 보기"
                               aria-expanded={openDescSku === product.sku}
                             >
@@ -1510,7 +1510,7 @@ export function MagnifierPurchaseSheet({
                             className="magnifier-option-pills"
                             onClick={(event) => event.stopPropagation()}
                             role="radiogroup"
-                            aria-label={`${product.title || product.sku} 옵션 선택`}
+                            aria-label={`${product.title || "결제 상품"} 옵션 선택`}
                           >
                             {opts.map((opt) => {
                               const isOptSelected = currentOpt?.id === opt.id;
@@ -1593,7 +1593,7 @@ export function MagnifierPurchaseSheet({
                     ? "결제 요청 중..."
                     : selectedOption && selectedProductOptions.length > 1
                       ? `${selectedOption.label} · ${activePriceLabel} 결제하기`
-                      : `${selectedProduct.title || selectedProduct.sku} · ${activePriceLabel} 결제하기`}
+                      : `${selectedProduct.title || "결제 상품"} · ${activePriceLabel} 결제하기`}
               </span>
             </button>
           )}

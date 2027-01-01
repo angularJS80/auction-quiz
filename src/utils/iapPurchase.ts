@@ -277,6 +277,41 @@ export function toOwnedVerifyData(item: IapUnconsumedPurchaseItem): OwnedVerifyD
   };
 }
 
+export function resolveOptionDisplayName(
+  product: PublicIapProduct | null | undefined,
+  optionId: string | null | undefined,
+): string | undefined {
+  if (!product || !optionId) return undefined;
+  const target = optionId.trim().toLowerCase();
+  if (!target) return undefined;
+  const lists = [
+    Array.isArray(product.purchaseOptions) ? product.purchaseOptions : [],
+    Array.isArray(product.offers) ? product.offers : [],
+  ];
+  for (const list of lists) {
+    for (const opt of list) {
+      if (!opt || typeof opt !== "object") continue;
+      const candidates = [
+        opt.purchaseOptionId,
+        opt.purchase_option_id,
+        opt.offerId,
+        opt.offer_id,
+        opt.basePlanId,
+      ];
+      const matched = candidates.some(
+        (c) => typeof c === "string" && c.trim().toLowerCase() === target,
+      );
+      if (!matched) continue;
+      const name = [opt.title, opt.name, opt.label].find(
+        (v): v is string =>
+          typeof v === "string" && v.trim().length > 0 && v.trim().toLowerCase() !== target,
+      );
+      if (name) return name.trim();
+    }
+  }
+  return undefined;
+}
+
 export function extractVerifiedReceipt(
   source: IapVerifyResponse | IapQuotaGrantResponse | null | undefined,
   catalog: PublicIapProduct[],
@@ -308,11 +343,14 @@ export function extractVerifiedReceipt(
         : undefined;
 
   const catalogMatch = sku ? catalog.find((p) => p.sku === sku) : undefined;
-  const title =
-    (typeof productObj?.title === "string" && productObj.title.trim()) ||
-    (typeof pd?.productTitle === "string" && pd.productTitle.trim()) ||
-    catalogMatch?.title ||
-    sku;
+  const rawTitleCandidates = [
+    typeof productObj?.title === "string" ? productObj.title.trim() : "",
+    typeof pd?.productTitle === "string" ? pd.productTitle.trim() : "",
+    catalogMatch?.title?.trim() ?? "",
+  ];
+  const title = rawTitleCandidates.find(
+    (candidate) => candidate.length > 0 && (!sku || candidate !== sku),
+  );
 
   const optionId =
     (typeof pd?.purchaseOptionId === "string" && pd.purchaseOptionId.trim()) ||
@@ -321,11 +359,16 @@ export function extractVerifiedReceipt(
     (typeof pd?.offerId === "string" && pd.offerId.trim()) ||
     undefined;
 
+  const explicitOptionLabel = [selOpt?.title, selOpt?.name, selOpt?.label].find(
+    (v): v is string =>
+      typeof v === "string" &&
+      v.trim().length > 0 &&
+      (!optionId || v.trim().toLowerCase() !== optionId.toLowerCase()),
+  );
   const optionLabel =
-    (typeof selOpt?.title === "string" && selOpt.title.trim()) ||
-    (typeof selOpt?.name === "string" && selOpt.name.trim()) ||
-    (typeof selOpt?.label === "string" && selOpt.label.trim()) ||
-    optionId;
+    explicitOptionLabel?.trim() ||
+    resolveOptionDisplayName(catalogMatch, optionId) ||
+    resolveOptionDisplayName(productObj as PublicIapProduct | null, optionId);
 
   const price =
     (typeof selOpt?.formattedPrice === "string" && selOpt.formattedPrice.trim()) ||

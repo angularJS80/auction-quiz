@@ -237,10 +237,26 @@ function parseQuotaLogs(rawLogs: unknown): ParsedIapQuotaLog[] {
         "offerId",
       ]);
       const optionTitle = readStringFromSources([selOpt, pd], ["title", "name", "label", "formattedPrice"]);
+      const productObj = asRecord(rec.product);
+      const productTitle = readStringFromSources([pd, productObj, rec], ["productTitle", "title"]);
+      const cleanOptionTitle =
+        optionTitle && (!optionId || optionTitle.toLowerCase() !== optionId.toLowerCase())
+          ? optionTitle
+          : null;
+      const cleanProductTitle =
+        productTitle && (!sku || productTitle.toLowerCase() !== sku.toLowerCase())
+          ? productTitle
+          : null;
       const rawReason = readStringFromSources([rec], ["reason", "description", "label", "source"]);
-      const reason = optionTitle && optionId
-        ? `${optionTitle} (${optionId})`
-        : optionTitle ?? (optionId && sku ? `${sku} · ${optionId}` : rawReason);
+      const friendlyRawReason =
+        rawReason === "glossary_lookup"
+          ? "용어 돋보기 사용"
+          : rawReason &&
+              (!sku || rawReason.toLowerCase() !== sku.toLowerCase()) &&
+              (!optionId || rawReason.toLowerCase() !== optionId.toLowerCase())
+            ? rawReason
+            : null;
+      const reason = cleanOptionTitle ?? cleanProductTitle ?? friendlyRawReason;
       const balanceAfter = readNumberFromSources([rec], [
         "balanceAfter",
         "balance_after",

@@ -865,7 +865,7 @@ export function PurchaseHistorySheet({
             if (finalize.unprocessed || finalize.failed || finalize.needsRetry) {
               failed += 1;
               errors.push(
-                `${row.orderId || row.sku || `건 ${i + 1}`}: ${
+                `${receipt?.title || row.orderId || `건 ${i + 1}`}: ${
                   finalize.reason || finalize.error || "Google Play 후처리 재시도 실패"
                 }`,
               );
@@ -917,7 +917,7 @@ export function PurchaseHistorySheet({
         } catch (caught) {
           failed += 1;
           errors.push(
-            `${row.orderId || row.sku || `건 ${i + 1}`}: ${
+            `${receipt?.title || row.orderId || `건 ${i + 1}`}: ${
               caught instanceof Error ? caught.message : "처리 실패"
             }`,
           );
@@ -1141,7 +1141,7 @@ export function PurchaseHistorySheet({
                 const alreadyGranted = Boolean(
                   verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
                 );
-                const displayTitle = receipt?.title || row.sku || "결제 상품";
+                const displayTitle = receipt?.title || "결제 상품";
                 const optionSummary = [
                   receipt?.optionLabel,
                   receipt?.usageLabel,
@@ -1186,14 +1186,14 @@ export function PurchaseHistorySheet({
                       {optionSummary && (
                         <span className="magnifier-verified-summary">{optionSummary}</span>
                       )}
-                      <span className="admin-billing-product-id">
-                        {receipt?.sku || row.sku || "상품 자동 판별"}
-                        {orderLabel ? ` · ${orderLabel}` : ""}
-                        {row.acknowledgementStatus ? ` · ${row.acknowledgementStatus}` : ""}
-                        {typeof row.retryCount === "number" && row.retryCount > 0
-                          ? ` · 재시도 ${row.retryCount}회`
-                          : ""}
-                      </span>
+                      {(orderLabel || (typeof row.retryCount === "number" && row.retryCount > 0)) && (
+                        <span className="admin-billing-product-id">
+                          {orderLabel ? `주문번호: ${orderLabel}` : ""}
+                          {typeof row.retryCount === "number" && row.retryCount > 0
+                            ? `${orderLabel ? " · " : ""}재시도 ${row.retryCount}회`
+                            : ""}
+                        </span>
+                      )}
                       {timeLabel && (
                         <span className="admin-billing-product-id">{timeLabel}</span>
                       )}

@@ -289,7 +289,7 @@ export function DrawerProductUsageSection({
                               {entry.actionLabel}
                             </span>
                             <span className="drawer-usage-log-desc">
-                              {entry.reason || entry.sku || "이용 기록"}
+                              {entry.reason || "이용 기록"}
                             </span>
                           </div>
                           <div className="drawer-usage-log-right">
