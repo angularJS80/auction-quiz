@@ -208,6 +208,11 @@ webView.evaluateJavascript("window.onAndroidBackPressed && window.onAndroidBackP
   - `window.AuctionQuizBilling.queryPurchases()`는 `isReady()` 체크 없이 언제든 `INAPP`·`SUBS` 로컬 캐시 보유 내역을 최대한 수집해 `auction-quiz-billing-purchases` (`{ success, purchases, error, reason: "query" }`)로 즉시 전달합니다.
   - `useAndroidBilling` 훅이 두 이벤트와 `auction-quiz-billing-event` 미러 발행을 짧은 시간 창으로 중복 제거하고, `lastPurchaseEvent` (`alreadyOwned`, `reason`, `responseCode`, `purchases`, 옵션 메타데이터), `lastOwnedPurchasesEvent`, `queryingOwned` 상태를 노출합니다.
   - `MagnifierPurchaseSheet`는 `alreadyOwned` 수신 시 `purchases`가 이미 포함된 경우 중복 `queryPurchases()` 호출 없이 해당 `purchaseToken`으로 `POST /api/iap/purchases/sync`를 호출해 원장(`iap_purchases`) 상태를 확인합니다. `canceled`·환불 건은 재지급 없이 종료 상태로 안내합니다.
+  - `MagnifierPurchaseSheet`는 `auction-quiz-billing-event` 카드를 유지한 채 바로 아래에 `grant` 호출 진단 카드를 함께 표시합니다.
+    - 차단/분기 사유: `alreadyOwned` → `POST /api/iap/purchases/sync` 분기, `ok`·`purchaseToken`·`accessToken` 누락, 중복 토큰(`handledTokensRef`), 결제 취소(`cancelled`), 보유 목록 이벤트(`isPurchasesListEvent`) 분류 여부
+    - 핵심 판별 값: `호출 API`, `이벤트`, `ok`, `purchaseToken`(마스킹), `alreadyOwned`, `cancelled`, `hasAccessToken`, `alreadyHandled`, `status`, `reason`, `responseCode`
+    - 요청/응답 원본: `POST /api/iap/quota/grant` 또는 `POST /api/iap/purchases/sync` 호출 시 요청 Payload와 백엔드 응답/에러 JSON을 기본 펼쳐진 상태로 출력하며, 콘솔에도 `auction-quiz-billing-event` 수신 및 `grant` 요청·응답 로그를 남깁니다.
+  - **결제 완료 이벤트(`auction-quiz-billing-event`) 점검 주의사항**: `status` / `state` / `type` / `action` / `result`가 모두 비어 있으면서 `purchases` 배열과 `success`(boolean) 또는 `reason`(`query` / `resume_sync` / `item_already_owned`)이 함께 오면 목록 이벤트(`isPurchasesListEvent`)로 분류되어 `grant`가 호출되지 않습니다. 정상 결제 완료 이벤트에는 `purchaseToken`과 함께 `status: "purchased"`(또는 `"success"`), `ok: true`(또는 `success: true`)를 포함해 전달하는 것을 권장합니다.
   - `PurchaseHistorySheet`에서는 앱 환경일 때 헤더의 `캐시 조회` 버튼으로 언제든 `queryPurchases()`를 직접 실행해 최신 로컬 보유 내역을 확인하고 서버 검증에 반영할 수 있습니다.
 
 ---
