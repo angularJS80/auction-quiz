@@ -37,6 +37,7 @@ import {
   type AdminPurchaseStatusFilter,
   type AdminPurchasesCleanupPayload,
   type AdminPurchasesCleanupResponse,
+  type IapRuleGrantType,
   type IapUnconsumedPurchaseItem,
   type IapUnconsumedSummary,
   type PublicIapPurchaseOption,
@@ -297,7 +298,7 @@ export function BillingProductSyncCard({
   const [ruleBusySku, setRuleBusySku] = useState<string | null>(null);
   const [ruleSku, setRuleSku] = useState("");
   const [ruleQuotaKey, setRuleQuotaKey] = useState("default");
-  const [ruleGrantType, setRuleGrantType] = useState<"count" | "unlimited_days" | "unlimited_forever">("count");
+  const [ruleGrantType, setRuleGrantType] = useState<IapRuleGrantType>("count");
   const [ruleGrantValue, setRuleGrantValue] = useState("10");
   const [ruleDescription, setRuleDescription] = useState("");
   const [ruleMessage, setRuleMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -405,7 +406,8 @@ export function BillingProductSyncCard({
       return;
     }
     const parsedNum = Number(ruleGrantValue);
-    if (ruleGrantType !== "unlimited_forever" && (!Number.isFinite(parsedNum) || parsedNum <= 0)) {
+    const requiresPositiveValue = ruleGrantType === "count" || ruleGrantType === "unlimited_days";
+    if (requiresPositiveValue && (!Number.isFinite(parsedNum) || parsedNum <= 0)) {
       setRuleMessage({ tone: "err", text: "지급 수량/일수는 1 이상의 숫자로 입력해 주세요." });
       return;
     }
@@ -417,6 +419,7 @@ export function BillingProductSyncCard({
         grantType: ruleGrantType,
         ...(ruleGrantType === "count" ? { grantCount: Math.floor(parsedNum) } : {}),
         ...(ruleGrantType === "unlimited_days" ? { unlimitedDays: Math.floor(parsedNum) } : {}),
+        ...(ruleGrantType === "rtdn" ? { grantCount: 0, unlimitedDays: 0 } : {}),
         isActive: true,
         ...(ruleDescription.trim() ? { description: ruleDescription.trim() } : {}),
       });
@@ -815,13 +818,15 @@ export function BillingProductSyncCard({
       const unlimitedDays = readFirstNumber([itemRecord], ["unlimitedDays", "unlimited_days"]);
       const grantType = readFirstString([itemRecord], ["grantType", "grant_type"]);
       const quotaSummary =
-        grantType === "unlimited_forever"
-          ? "영구 무제한"
-          : unlimitedDays
-            ? `${unlimitedDays}일 무제한`
-            : grantedCount !== null
-              ? `+${grantedCount}회`
-              : null;
+        grantType === "rtdn"
+          ? "RTDN 구독 무제한"
+          : grantType === "unlimited_forever"
+            ? "영구 무제한"
+            : unlimitedDays
+              ? `${unlimitedDays}일 무제한`
+              : grantedCount !== null
+                ? `+${grantedCount}회`
+                : null;
       const rawOptionId = item.purchaseOptionId || item.basePlanId || null;
       const explicitOptionName = [
         item.selectedOption?.title,
@@ -1489,8 +1494,8 @@ export function BillingProductSyncCard({
                             setRuleSku(product.productId);
                             const count = parseMagnifierCountFromProductId(product.productId);
                             if (product.productType === "subscription") {
-                              setRuleGrantType("unlimited_days");
-                              setRuleGrantValue("30");
+                              setRuleGrantType("rtdn");
+                              setRuleGrantValue("0");
                             } else {
                               setRuleGrantType("count");
                               setRuleGrantValue(String(count ?? 10));
@@ -1559,11 +1564,13 @@ export function BillingProductSyncCard({
                     const unlimitedDays = rule.unlimitedDays ?? rule.unlimited_days;
                     const qKey = rule.quotaKey ?? rule.quota_key ?? "default";
                     const summary =
-                      grantType === "unlimited_forever"
-                        ? "영구 무제한"
-                        : grantType === "unlimited_days"
-                          ? `${unlimitedDays ?? 0}일 무제한`
-                          : `${grantCount ?? 0}회 지급`;
+                      grantType === "rtdn"
+                        ? "RTDN 구독 무제한"
+                        : grantType === "unlimited_forever"
+                          ? "영구 무제한"
+                          : grantType === "unlimited_days"
+                            ? `${unlimitedDays ?? 0}일 무제한`
+                            : `${grantCount ?? 0}회 지급`;
                     const matchedProduct =
                       products.find((p) => p.productId === rule.sku) ??
                       products.find((p) => isSameIapKey(p.productId, rule.sku));
@@ -1615,15 +1622,22 @@ export function BillingProductSyncCard({
                 <select
                   className="admin-intent-input"
                   value={ruleGrantType}
-                  onChange={(event) =>
-                    setRuleGrantType(event.target.value as "count" | "unlimited_days" | "unlimited_forever")
-                  }
+                  onChange={(event) => {
+                    const nextType = event.target.value as IapRuleGrantType;
+                    setRuleGrantType(nextType);
+                    if (nextType === "rtdn" || nextType === "unlimited_forever") {
+                      setRuleGrantValue("0");
+                    } else if (!Number(ruleGrantValue) || Number(ruleGrantValue) <= 0) {
+                      setRuleGrantValue(nextType === "count" ? "10" : "30");
+                    }
+                  }}
                 >
                   <option value="count">횟수 지급 (count)</option>
+                  <option value="rtdn">RTDN 구독 무제한 (rtdn)</option>
                   <option value="unlimited_days">기간 무제한 (unlimited_days)</option>
                   <option value="unlimited_forever">영구 무제한 (unlimited_forever)</option>
                 </select>
-                {ruleGrantType !== "unlimited_forever" && (
+                {(ruleGrantType === "count" || ruleGrantType === "unlimited_days") && (
                   <input
                     type="number"
                     min={1}

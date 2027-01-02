@@ -252,6 +252,8 @@ export type PublicIapDefaultInitialQuota = {
   source?: string | null;
 };
 
+export type IapRuleGrantType = "count" | "unlimited_days" | "unlimited_forever" | "rtdn";
+
 export type PublicIapRuleItem = {
   sku: string;
   productType?: string | null;
@@ -261,7 +263,7 @@ export type PublicIapRuleItem = {
   currency?: string | null;
   productSynced?: boolean;
   quotaKey?: string;
-  grantType?: "count" | "unlimited_days" | "unlimited_forever" | string;
+  grantType?: IapRuleGrantType | string;
   limitCount?: number | null;
   grantCount?: number | null;
   unlimitedDays?: number | null;
@@ -1183,8 +1185,8 @@ export type AdminIapRuleRecord = {
   sku: string;
   quotaKey?: string;
   quota_key?: string;
-  grantType?: "count" | "unlimited_days" | "unlimited_forever";
-  grant_type?: "count" | "unlimited_days" | "unlimited_forever";
+  grantType?: IapRuleGrantType;
+  grant_type?: IapRuleGrantType;
   grantCount?: number | null;
   grant_count?: number | null;
   unlimitedDays?: number | null;
@@ -1208,7 +1210,7 @@ export type AdminIapRulesResponse = {
 
 export type AdminIapRuleUpsertPayload = {
   quotaKey?: string;
-  grantType: "count" | "unlimited_days" | "unlimited_forever";
+  grantType: IapRuleGrantType;
   grantCount?: number;
   unlimitedDays?: number;
   isActive?: boolean;
