@@ -13,6 +13,7 @@ import {
   consumeIapPurchase,
   getIapPurchases,
   getPublicIapProducts,
+  refundIapPurchase,
   verifyUnconsumedIapPurchases,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
@@ -119,6 +120,10 @@ export function PurchaseHistorySheet({
     queryOwnedPurchases,
     consumePurchaseToken,
     acknowledgePurchaseToken,
+    openPlayStoreSubscriptions,
+    openPlayStoreOrderHistory,
+    openPlayStorePaymentMethods,
+    getCachedPurchases,
     refreshBillingStatus,
   } = useAndroidBilling();
 
@@ -257,6 +262,127 @@ export function PurchaseHistorySheet({
       });
     void loadHistory(true, { offset: 0, append: false });
   }, [accessToken, loadHistory, nativeProducts.length, open, queryProductDetails, refreshBillingStatus]);
+
+  // Startup purchases sync (startup_sync)
+  useEffect(() => {
+    if (!open || !accessToken) return;
+    const snapshot = window.__AUCTION_QUIZ_BILLING__?.lastPurchasesSync;
+    const cached = getCachedPurchases();
+    const startupPurchases =
+      snapshot?.success && Array.isArray(snapshot.purchases)
+        ? snapshot.purchases
+        : cached;
+    if (startupPurchases.length > 0) {
+      void verifyUnconsumedIapPurchases(accessToken, {
+        purchases: startupPurchases
+          .map((item) => {
+            const obj = item as Record<string, unknown>;
+            const token = String(obj.purchaseToken ?? obj.token ?? "").trim();
+            return {
+              purchaseToken: token,
+              sku: String(obj.sku ?? obj.productId ?? "").trim() || undefined,
+              productType: String(obj.productType ?? "auto").toLowerCase() as "inapp" | "subscription" | "auto",
+            };
+          })
+          .filter((p) => Boolean(p.purchaseToken)),
+        productType: "auto",
+        includeConsumed: true,
+        includeRule: true,
+      })
+        .then(() => {
+          void loadHistory(true, { offset: 0, append: false });
+        })
+        .catch(() => {});
+    }
+
+    const handleStartupEvent = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ success: boolean; purchases: unknown[]; reason: string }>
+      ).detail;
+      if (detail?.success && Array.isArray(detail.purchases) && accessToken) {
+        void verifyUnconsumedIapPurchases(accessToken, {
+          purchases: detail.purchases
+            .map((item) => {
+              const obj = item as Record<string, unknown>;
+              const token = String(obj.purchaseToken ?? obj.token ?? "").trim();
+              return {
+                purchaseToken: token,
+                sku: String(obj.sku ?? obj.productId ?? "").trim() || undefined,
+                productType: String(obj.productType ?? "auto").toLowerCase() as "inapp" | "subscription" | "auto",
+              };
+            })
+            .filter((p) => Boolean(p.purchaseToken)),
+          productType: "auto",
+          includeConsumed: true,
+          includeRule: true,
+        })
+          .then(() => {
+            void loadHistory(true, { offset: 0, append: false });
+          })
+          .catch(() => {});
+      }
+    };
+    window.addEventListener("auction-quiz-billing-purchases", handleStartupEvent);
+    return () => {
+      window.removeEventListener("auction-quiz-billing-purchases", handleStartupEvent);
+    };
+  }, [accessToken, getCachedPurchases, loadHistory, open]);
+
+  const handleRefund = useCallback(
+    async (input: {
+      rowKey: string;
+      purchaseToken?: string;
+      orderId?: string;
+      sku?: string;
+      productType?: "inapp" | "subscription" | "auto";
+    }) => {
+      const { rowKey, purchaseToken, orderId, sku, productType } = input;
+      setRawOpen(false);
+      if (!accessToken) {
+        setFeedback({
+          tone: "warn",
+          title: "로그인 필요",
+          message: "환불 요청을 위해 로그인이 필요합니다.",
+        });
+        return;
+      }
+      setBusyKey(rowKey);
+      setFeedback({
+        tone: "info",
+        title: "환불 요청 처리 중...",
+        message: "Google Play 및 서버에서 환불 가능 여부를 재검증하고 처리를 진행하고 있습니다.",
+      });
+      try {
+        const res = await refundIapPurchase(accessToken, {
+          ...(purchaseToken ? { purchaseToken } : {}),
+          ...(orderId ? { orderId } : {}),
+          ...(sku ? { sku } : {}),
+          productType: productType ?? "auto",
+        });
+        setFeedback({
+          tone: res.ok !== false ? "ok" : "warn",
+          title: "환불 요청 완료",
+          message: res.message || "환불 및 권한 회수 처리가 정상적으로 완료되었습니다.",
+          rawPayload: safeStringify(res),
+        });
+        if (bridgeAvailable) queryOwnedPurchases();
+        await loadHistory(tab === "all");
+      } catch (caught) {
+        const message =
+          caught instanceof Error ? caught.message : "환불 요청 처리에 실패했습니다.";
+        const errPayload = caught instanceof ApiError ? caught.payload : undefined;
+        setFeedback({
+          tone: "err",
+          title: "환불 요청 실패",
+          message,
+          rawPayload: errPayload !== undefined ? safeStringify(errPayload) : undefined,
+        });
+      } finally {
+        setBusyKey(null);
+      }
+    },
+    [accessToken, bridgeAvailable, loadHistory, queryOwnedPurchases, tab],
+  );
 
   const serverTokenSet = useMemo(() => {
     const set = new Set<string>();
@@ -1078,34 +1204,52 @@ export function PurchaseHistorySheet({
           </div>
           <div className="purchase-history-head-actions">
             {bridgeAvailable && (
-              <button
-                type="button"
-                className="drawer-notif-settings-btn"
-                disabled={queryingOwned}
-                onClick={() => {
-                  manualCacheQueryRef.current = true;
-                  verifiedStartedRef.current.clear();
-                  setRawOpen(false);
-                  const called = queryOwnedPurchases();
-                  if (!called) {
-                    manualCacheQueryRef.current = false;
-                    setFeedback({
-                      tone: "warn",
-                      title: "스토어 조회 불가",
-                      message: "안드로이드 결제 브리지의 queryPurchases()를 호출할 수 없습니다.",
-                    });
-                  }
-                }}
-                aria-label="백엔드에 없는 스토어 내역 동기화"
-                title="백엔드에 없는 스토어 보유 내역을 확인해 동기화"
-              >
-                {queryingOwned ? (
-                  <LoaderCircle size={12} className="spin" aria-hidden="true" />
-                ) : (
-                  <RefreshCw size={12} aria-hidden="true" />
-                )}
-                <span>스토어 조회</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="drawer-notif-settings-btn"
+                  onClick={() => openPlayStoreSubscriptions()}
+                  title="Google Play 정기 결제 관리 화면 열기"
+                >
+                  <span>구독 관리</span>
+                </button>
+                <button
+                  type="button"
+                  className="drawer-notif-settings-btn"
+                  onClick={() => openPlayStoreOrderHistory()}
+                  title="Google Play 주문 및 구매 내역 화면 열기"
+                >
+                  <span>주문 내역</span>
+                </button>
+                <button
+                  type="button"
+                  className="drawer-notif-settings-btn"
+                  disabled={queryingOwned}
+                  onClick={() => {
+                    manualCacheQueryRef.current = true;
+                    verifiedStartedRef.current.clear();
+                    setRawOpen(false);
+                    const called = queryOwnedPurchases();
+                    if (!called) {
+                      manualCacheQueryRef.current = false;
+                      setFeedback({
+                        tone: "warn",
+                        title: "스토어 조회 불가",
+                        message: "안드로이드 결제 브리지의 queryPurchases()를 호출할 수 없습니다.",
+                      });
+                    }
+                  }}
+                  aria-label="백엔드에 없는 스토어 내역 동기화"
+                  title="백엔드에 없는 스토어 보유 내역을 확인해 동기화"
+                >
+                  {queryingOwned ? (
+                    <LoaderCircle size={12} className="spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={12} aria-hidden="true" />
+                  )}
+                  <span>스토어 조회</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1287,6 +1431,38 @@ export function PurchaseHistorySheet({
                         </span>
                       )}
                     </div>
+
+                    {(() => {
+                      const isRefundable = Boolean(
+                        verifiedData?.refundEligible ||
+                          row.serverItem?.refundEligible ||
+                          verifiedData?.canRefund ||
+                          row.serverItem?.canRefund,
+                      );
+                      return isRefundable ? (
+                        <div className="admin-intent-actions">
+                          <button
+                            type="button"
+                            className="admin-intent-action-btn is-danger-solid"
+                            disabled={busyKey !== null}
+                            onClick={() =>
+                              void handleRefund({
+                                rowKey: row.key,
+                                purchaseToken: token,
+                                orderId: orderLabel,
+                                sku: receipt?.sku || row.sku,
+                                productType: resolvedType,
+                              })
+                            }
+                          >
+                            {busyKey === row.key ? (
+                              <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                            ) : null}
+                            <span>환불 요청</span>
+                          </button>
+                        </div>
+                      ) : null;
+                    })()}
 
                     {!isDone && token && (
                       <div className="admin-intent-actions">

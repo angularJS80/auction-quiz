@@ -62,12 +62,22 @@ export interface AuctionQuizBillingBridge {
   clearAccessToken?: () => void;
   hasAccessToken?: () => boolean;
   getBackendEndpoint?: () => string;
+  openPlayStoreSubscriptions?: (productId?: string) => boolean;
+  openPlayStoreOrderHistory?: () => boolean;
+  openPlayStorePaymentMethods?: () => boolean;
+  openPlayStoreDeepLink?: (target: string, productId?: string) => boolean;
+  getPlayStoreDeepLinkUrl?: (target: string, productId?: string) => string;
+  getCachedPurchases?: () => string;
+  lastPurchasesSync?: { success: boolean; purchases: unknown[]; reason: string };
 }
 
 declare global {
   interface Window {
     AuctionQuizBilling?: AuctionQuizBillingBridge;
-    __AUCTION_QUIZ_BILLING__?: unknown;
+    __AUCTION_QUIZ_BILLING__?: {
+      lastPurchasesSync?: { success: boolean; purchases: unknown[]; reason: string };
+      [key: string]: unknown;
+    };
     __AUCTION_QUIZ_PRODUCTS__?: unknown;
   }
 }
@@ -82,6 +92,7 @@ export const BILLING_EVENT_NAMES = [
   "auction-quiz-billing-purchase",
   "auction-quiz-purchase-result",
   "auction-quiz-billing-purchases",
+  "auction-quiz-billing-deeplink",
 ] as const;
 
 export type BillingSyncReason = "item_already_owned" | "query" | "resume_sync" | (string & {});
@@ -1552,6 +1563,135 @@ export function useAndroidBilling() {
     }
   }, [clearOwnedTimeout]);
 
+  const openPlayStoreSubscriptions = useCallback((productId?: string) => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.openPlayStoreSubscriptions === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreSubscriptions(productId));
+      } catch {}
+    }
+    if (bridge && typeof bridge.openPlayStoreDeepLink === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreDeepLink("subscriptions", productId));
+      } catch {}
+    }
+    try {
+      const url = `https://play.google.com/store/account/subscriptions${
+        productId ? `?sku=${encodeURIComponent(productId)}` : ""
+      }`;
+      window.open(url, "_blank");
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const openPlayStoreOrderHistory = useCallback(() => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.openPlayStoreOrderHistory === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreOrderHistory());
+      } catch {}
+    }
+    if (bridge && typeof bridge.openPlayStoreDeepLink === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreDeepLink("order_history"));
+      } catch {}
+    }
+    try {
+      window.open("https://play.google.com/store/account/orderhistory", "_blank");
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const openPlayStorePaymentMethods = useCallback(() => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.openPlayStorePaymentMethods === "function") {
+      try {
+        return Boolean(bridge.openPlayStorePaymentMethods());
+      } catch {}
+    }
+    if (bridge && typeof bridge.openPlayStoreDeepLink === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreDeepLink("payment_methods"));
+      } catch {}
+    }
+    try {
+      window.open("https://play.google.com/store/account/paymentmethods", "_blank");
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const openPlayStoreDeepLink = useCallback((target: string, productId?: string) => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.openPlayStoreDeepLink === "function") {
+      try {
+        return Boolean(bridge.openPlayStoreDeepLink(target, productId));
+      } catch {}
+    }
+    return false;
+  }, []);
+
+  const getPlayStoreDeepLinkUrl = useCallback((target: string, productId?: string) => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.getPlayStoreDeepLinkUrl === "function") {
+      try {
+        return bridge.getPlayStoreDeepLinkUrl(target, productId);
+      } catch {}
+    }
+    return undefined;
+  }, []);
+
+  const getCachedPurchases = useCallback((): OwnedPurchaseItem[] => {
+    const bridge = window.AuctionQuizBilling;
+    if (bridge && typeof bridge.getCachedPurchases === "function") {
+      try {
+        const raw = bridge.getCachedPurchases();
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((item) => {
+              if (!item || typeof item !== "object") return null;
+              const obj = item as Record<string, unknown>;
+              const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
+              if (!tok) return null;
+              return {
+                sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
+                productType: String(obj.productType ?? obj.product_type ?? "").toLowerCase() === "subscription" ? "subscription" : "inapp",
+                purchaseToken: tok,
+                orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
+                raw: obj,
+              } as OwnedPurchaseItem;
+            })
+            .filter((item): item is OwnedPurchaseItem => item !== null);
+        }
+      } catch {}
+    }
+    const globalSync = window.__AUCTION_QUIZ_BILLING__?.lastPurchasesSync;
+    if (globalSync && Array.isArray(globalSync.purchases)) {
+      return globalSync.purchases
+        .map((item) => {
+          if (!item || typeof item !== "object") return null;
+          const obj = item as Record<string, unknown>;
+          const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
+          if (!tok) return null;
+          return {
+            sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
+            productType: String(obj.productType ?? obj.product_type ?? "").toLowerCase() === "subscription" ? "subscription" : "inapp",
+            purchaseToken: tok,
+            orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
+            raw: obj,
+          } as OwnedPurchaseItem;
+        })
+        .filter((item): item is OwnedPurchaseItem => item !== null);
+    }
+    return [];
+  }, []);
+
   const clearLastResult = useCallback(() => {
     setLastResult(null);
   }, []);
@@ -1579,6 +1719,12 @@ export function useAndroidBilling() {
     consumePurchaseToken,
     acknowledgePurchaseToken,
     finalizePurchaseToken,
+    openPlayStoreSubscriptions,
+    openPlayStoreOrderHistory,
+    openPlayStorePaymentMethods,
+    openPlayStoreDeepLink,
+    getPlayStoreDeepLinkUrl,
+    getCachedPurchases,
     clearLastResult,
     clearLastPurchaseEvent,
   };

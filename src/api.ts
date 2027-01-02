@@ -566,6 +566,13 @@ export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   createdAt?: string | null;
   updatedAt?: string | null;
   grantedAt?: string | null;
+  refundEligible?: boolean;
+  canRefund?: boolean;
+  isUsed?: boolean;
+  usedCountAfterPurchase?: number | null;
+  refundStatus?: string | null;
+  refundIneligibleReason?: string | null;
+  refundMessage?: string | null;
   ok?: boolean;
   error?: string | null;
   message?: string | null;
@@ -584,8 +591,40 @@ export type IapUnconsumedSummary = {
   pendingGrantCount?: number;
   alreadyGrantedCount?: number;
   refreshedCount?: number;
+  refundableCount?: number;
   [key: string]: unknown;
 };
+
+export type IapRefundPayload = {
+  purchaseId?: number;
+  purchaseToken?: string;
+  orderId?: string;
+  productType?: "inapp" | "subscription" | "auto";
+  sku?: string;
+  [key: string]: unknown;
+};
+
+export type IapRefundResponse = IapPurchaseActionResponse & {
+  ok?: boolean;
+  refunded?: boolean;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export function refundIapPurchase(
+  accessToken: string,
+  payload: IapRefundPayload,
+): Promise<IapRefundResponse> {
+  return apiRequest<IapRefundResponse>("/api/iap/purchases/refund", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
 
 export type IapUnconsumedPurchasesResponse = {
   ok?: boolean;
