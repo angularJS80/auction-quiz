@@ -1369,23 +1369,6 @@ export function PurchaseHistorySheet({
             )}
             <button
               type="button"
-              className="drawer-notif-settings-btn"
-              disabled={loading}
-              onClick={() => {
-                verifiedStartedRef.current.clear();
-                void loadHistory(tab === "all");
-              }}
-              aria-label="결제 내역 새로고침"
-            >
-              {loading ? (
-                <LoaderCircle size={12} className="spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw size={12} aria-hidden="true" />
-              )}
-              <span>새로고침</span>
-            </button>
-            <button
-              type="button"
               className="glossary-sheet-close"
               onClick={onClose}
               aria-label="결제 내역 닫기"
