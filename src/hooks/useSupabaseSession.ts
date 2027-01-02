@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { clearBillingAccessToken, syncBillingAccessToken } from "./useAndroidBilling";
 
 export const SUPABASE_URL =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
@@ -22,6 +23,8 @@ export function useSupabaseAuth(): {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(() => !supabase);
   const [authError, setAuthError] = useState("");
+  const latestAccessTokenRef = useRef<string | null>(null);
+  latestAccessTokenRef.current = session?.access_token ?? null;
   const [authSyncing, setAuthSyncing] = useState(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
@@ -108,6 +111,7 @@ export function useSupabaseAuth(): {
         if (disposed) return;
         if (data.session) {
           setSession(data.session);
+          syncBillingAccessToken(data.session.access_token);
           setAuthError("");
           try {
             localStorage.removeItem("auction_quiz_auth_session_v1");
@@ -140,6 +144,7 @@ export function useSupabaseAuth(): {
           });
           if (!error && migrated.session) {
             setSession(migrated.session);
+            syncBillingAccessToken(migrated.session.access_token);
             try {
               localStorage.removeItem("auction_quiz_auth_session_v1");
               sessionStorage.removeItem("auction_quiz_auth_session_v1");
@@ -157,6 +162,11 @@ export function useSupabaseAuth(): {
     void initializeSession();
     const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      if (nextSession?.access_token) {
+        syncBillingAccessToken(nextSession.access_token);
+      } else {
+        clearBillingAccessToken();
+      }
       if (nextSession) {
         setAuthError("");
         try {
@@ -169,6 +179,30 @@ export function useSupabaseAuth(): {
     return () => {
       disposed = true;
       data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session?.access_token) {
+      syncBillingAccessToken(session.access_token);
+    } else if (authReady) {
+      clearBillingAccessToken();
+    }
+  }, [authReady, session?.access_token]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleBridgeReady = () => {
+      const token = latestAccessTokenRef.current;
+      if (token) {
+        syncBillingAccessToken(token);
+      }
+    };
+    window.addEventListener("auction-quiz-billing-ready", handleBridgeReady);
+    window.addEventListener("auction-quiz-device-ready", handleBridgeReady);
+    return () => {
+      window.removeEventListener("auction-quiz-billing-ready", handleBridgeReady);
+      window.removeEventListener("auction-quiz-device-ready", handleBridgeReady);
     };
   }, []);
 

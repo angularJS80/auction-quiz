@@ -5,6 +5,7 @@ import { AlertTriangle, LoaderCircle, X } from "lucide-react";
 import { deleteCurrentUser } from "../api";
 import { clearWithdrawnAccountStorage, getGuestNickname } from "../auth";
 import { supabase } from "../hooks/useSupabaseSession";
+import { clearBillingAccessToken } from "../hooks/useAndroidBilling";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 
 type WithdrawAccountModalProps = {
@@ -73,6 +74,7 @@ export function WithdrawAccountModal({
           // Account is already deleted on the server; proceed with local cleanup.
         }
       }
+      clearBillingAccessToken();
       clearWithdrawnAccountStorage(session.user.id);
       onWithdrawn(
         result.message || "회원 탈퇴가 완료되었습니다. 모든 서비스 데이터와 계정이 삭제되었습니다.",

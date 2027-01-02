@@ -21,7 +21,7 @@ import {
   type PublicIapProduct,
 } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
-import { useAndroidBilling } from "../hooks/useAndroidBilling";
+import { syncBillingAccessToken, useAndroidBilling } from "../hooks/useAndroidBilling";
 import {
   extractUnconsumedItems,
   extractVerifiedReceipt,
@@ -241,6 +241,9 @@ export function PurchaseHistorySheet({
       return;
     }
     setTab("all");
+    if (accessToken) {
+      syncBillingAccessToken(accessToken);
+    }
     const status = refreshBillingStatus();
     if (status.available && nativeProducts.length === 0) {
       queryProductDetails();
@@ -253,7 +256,7 @@ export function PurchaseHistorySheet({
         // Non-fatal: generic fallback labels remain visible.
       });
     void loadHistory(true, { offset: 0, append: false });
-  }, [loadHistory, nativeProducts.length, open, queryProductDetails, refreshBillingStatus]);
+  }, [accessToken, loadHistory, nativeProducts.length, open, queryProductDetails, refreshBillingStatus]);
 
   const serverTokenSet = useMemo(() => {
     const set = new Set<string>();
@@ -399,6 +402,7 @@ export function PurchaseHistorySheet({
     if (!lastConsumeEvent) return;
     if (lastConsumeEvent.seq === processedConsumeSeqRef.current) return;
     processedConsumeSeqRef.current = lastConsumeEvent.seq;
+    if (!open) return;
 
     const token = lastConsumeEvent.purchaseToken?.trim();
     if (lastConsumeEvent.ok) {
@@ -439,7 +443,7 @@ export function PurchaseHistorySheet({
         rawPayload: safeStringify(lastConsumeEvent.raw),
       });
     }
-  }, [lastConsumeEvent, loadHistory, queryOwnedPurchases, tab]);
+  }, [lastConsumeEvent, loadHistory, open, queryOwnedPurchases, tab]);
 
   const rows = useMemo<PurchaseRow[]>(() => {
     const map = new Map<string, PurchaseRow>();
@@ -826,8 +830,13 @@ export function PurchaseHistorySheet({
             const fallbackSent =
               bridgeAvailable
                 ? resolvedType === "subscription"
-                  ? acknowledgePurchaseToken(purchaseToken)
-                  : consumePurchaseToken(purchaseToken)
+                  ? acknowledgePurchaseToken(
+                      purchaseToken,
+                      receipt?.sku || sku,
+                      "subscription",
+                      accessToken,
+                    )
+                  : consumePurchaseToken(purchaseToken, receipt?.sku || sku, accessToken)
                 : false;
             setRawOpen(true);
             setFeedback({

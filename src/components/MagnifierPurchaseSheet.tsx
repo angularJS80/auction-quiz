@@ -22,6 +22,7 @@ import {
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import {
   parseMagnifierCountFromProductId,
+  syncBillingAccessToken,
   useAndroidBilling,
   type BillingPurchaseOption,
   type OwnedPurchaseItem,
@@ -119,6 +120,11 @@ function buildTraceFlags(input: {
   purchaseToken?: string;
   alreadyOwned?: boolean;
   cancelled?: boolean;
+  backendSynced?: boolean;
+  granted?: boolean;
+  consumed?: boolean;
+  acknowledged?: boolean;
+  requiresAccessToken?: boolean;
   status?: string;
   reason?: string;
   responseCode?: number | string;
@@ -133,6 +139,25 @@ function buildTraceFlags(input: {
     { label: "purchaseToken", value: maskTraceToken(input.purchaseToken) },
     { label: "alreadyOwned", value: String(Boolean(input.alreadyOwned)) },
     { label: "cancelled", value: String(Boolean(input.cancelled)) },
+    {
+      label: "backendSynced",
+      value: input.backendSynced === undefined ? "-" : String(input.backendSynced),
+    },
+    {
+      label: "granted",
+      value: input.granted === undefined ? "-" : String(input.granted),
+    },
+    {
+      label: "consumed/acked",
+      value: `${input.consumed === undefined ? "-" : String(input.consumed)} / ${
+        input.acknowledged === undefined ? "-" : String(input.acknowledged)
+      }`,
+    },
+    {
+      label: "requiresAccessToken",
+      value:
+        input.requiresAccessToken === undefined ? "-" : String(input.requiresAccessToken),
+    },
     { label: "hasAccessToken", value: String(input.hasAccessToken) },
     { label: "alreadyHandled", value: String(input.alreadyHandled) },
     { label: "status", value: input.status || "-" },
@@ -372,6 +397,7 @@ export function MagnifierPurchaseSheet({
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
+    finalizePurchaseToken,
     refreshBillingStatus,
     clearLastPurchaseEvent,
   } = useAndroidBilling();
@@ -390,14 +416,23 @@ export function MagnifierPurchaseSheet({
   const [billingTrace, setBillingTrace] = useState<BillingTrace | null>(null);
   const [failedGrant, setFailedGrant] = useState<{
     purchaseToken: string;
+    sku?: string;
     productType: "inapp" | "subscription" | "auto";
+    mode?: "grant" | "finalize" | "consume_only" | "acknowledge_only";
     rawEvent: unknown;
   } | null>(null);
+  const failedGrantRef = useRef(failedGrant);
+  failedGrantRef.current = failedGrant;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const initiatedPurchaseRef = useRef(false);
   const processedSeqRef = useRef<number>(0);
   const processedOwnedSeqRef = useRef<number>(0);
   const processedConsumeSeqRef = useRef<number>(0);
   const handledAlreadyOwnedSigRef = useRef<{ sig: string; at: number } | null>(null);
   const handledTokensRef = useRef<Set<string>>(new Set());
+  const autoFinalizeTokensRef = useRef<Set<string>>(new Set());
+  const autoPartialRetryTokensRef = useRef<Set<string>>(new Set());
   const ownedPurchasesRef = useRef<OwnedPurchaseItem[]>(ownedPurchases);
   ownedPurchasesRef.current = ownedPurchases;
   const mergedCatalog = useMemo(
@@ -416,6 +451,8 @@ export function MagnifierPurchaseSheet({
   const toastSeqRef = useRef<number>(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onRefreshQuotaRef = useRef(onRefreshQuota);
+  onRefreshQuotaRef.current = onRefreshQuota;
   const onGrantQuotaRef = useRef(onGrantQuota);
   onGrantQuotaRef.current = onGrantQuota;
 
@@ -470,6 +507,9 @@ export function MagnifierPurchaseSheet({
       setFailedGrant(null);
       setRawOpen(false);
       setEventRawOpen(false);
+      if (purchasingSku === null && !granting) {
+        initiatedPurchaseRef.current = false;
+      }
       if (!SHOW_BILLING_DEBUG_PANEL) {
         setGrantFeedback(null);
       }
@@ -548,6 +588,7 @@ export function MagnifierPurchaseSheet({
 
   const processTokenGrantAndConsume = useCallback(
     async (input: {
+      sku?: string;
       productType?: "inapp" | "subscription" | "auto";
       purchaseToken: string;
       rawEvent: unknown;
@@ -555,12 +596,14 @@ export function MagnifierPurchaseSheet({
       traceFlags?: BillingTraceFlag[];
     }) => {
       const {
+        sku,
         productType = "auto",
         purchaseToken: token,
         rawEvent,
         forceConsumeOnly,
         traceFlags,
       } = input;
+      const resolvedSku = sku || selectedSkuRef.current || undefined;
       const resolvedFlags = (hasAccessToken: boolean): BillingTraceFlag[] =>
         traceFlags ??
         buildTraceFlags({
@@ -572,11 +615,19 @@ export function MagnifierPurchaseSheet({
           hasAccessToken,
           alreadyHandled: handledTokensRef.current.has(token),
         });
-      const runConsumeOrAck = (resolvedType: "inapp" | "subscription" | "auto") => {
+      const runConsumeOrAck = (
+        resolvedType: "inapp" | "subscription" | "auto",
+        targetSku?: string,
+      ) => {
         if (resolvedType === "subscription") {
-          return acknowledgePurchaseToken(token);
+          return acknowledgePurchaseToken(
+            token,
+            targetSku ?? resolvedSku,
+            "subscription",
+            accessTokenRef.current,
+          );
         }
-        return consumePurchaseToken(token);
+        return consumePurchaseToken(token, targetSku ?? resolvedSku, accessTokenRef.current);
       };
 
       if (forceConsumeOnly) {
@@ -681,7 +732,9 @@ export function MagnifierPurchaseSheet({
             : `${reasonText} 지급된 횟수는 안전하게 보존됩니다.`;
           setFailedGrant({
             purchaseToken: token,
+            sku: receipt?.sku ?? resolvedSku,
             productType: resolvedProductType,
+            mode: "grant",
             rawEvent: res,
           });
           setRawOpen(true);
@@ -714,7 +767,7 @@ export function MagnifierPurchaseSheet({
         const consumedOrAcked = finalizedOnServer
           ? true
           : !finalize.hasFinalize
-            ? runConsumeOrAck(resolvedProductType)
+            ? runConsumeOrAck(resolvedProductType, receipt?.sku ?? resolvedSku)
             : false;
 
         if (finalizedOnServer && bridgeAvailable) {
@@ -816,7 +869,9 @@ export function MagnifierPurchaseSheet({
             : null;
         setFailedGrant({
           purchaseToken: token,
+          sku: backendReceipt?.sku ?? resolvedSku,
           productType,
+          mode: "grant",
           rawEvent,
         });
         setRawOpen(true);
@@ -1219,10 +1274,18 @@ export function MagnifierPurchaseSheet({
     [bridgeAvailable, queryOwnedPurchases, showPurchaseToast],
   );
 
-  // Automatically verify purchase with backend (/api/iap/quota/grant) and consume/acknowledge on Android.
+  // Handle purchase results from Android bridge:
+  // 1) requiresAccessToken -> pass latest token & call finalizePurchase()
+  // 2) granted === true -> refresh quota (no duplicate grant), handle partial consume/ack failure or finish
+  // 3) alreadyOwned -> sync existing purchase (legacy APK compatibility)
+  // 4) legacy !granted -> call web grant + consume/ack fallback
   useEffect(() => {
     if (!lastPurchaseEvent) return;
     if (lastPurchaseEvent.seq === processedSeqRef.current) return;
+    if (!openRef.current && !initiatedPurchaseRef.current) {
+      processedSeqRef.current = lastPurchaseEvent.seq;
+      return;
+    }
     processedSeqRef.current = lastPurchaseEvent.seq;
     console.log("[auction-quiz-billing-event received]", lastPurchaseEvent);
 
@@ -1237,6 +1300,11 @@ export function MagnifierPurchaseSheet({
       purchaseToken: lastPurchaseEvent.purchaseToken,
       alreadyOwned: lastPurchaseEvent.alreadyOwned,
       cancelled: lastPurchaseEvent.cancelled,
+      backendSynced: lastPurchaseEvent.backendSynced,
+      granted: lastPurchaseEvent.granted,
+      consumed: lastPurchaseEvent.consumed,
+      acknowledged: lastPurchaseEvent.acknowledged,
+      requiresAccessToken: lastPurchaseEvent.requiresAccessToken,
       status: lastPurchaseEvent.status,
       reason: lastPurchaseEvent.reason,
       responseCode: lastPurchaseEvent.responseCode,
@@ -1244,7 +1312,257 @@ export function MagnifierPurchaseSheet({
       alreadyHandled,
     });
 
+    if (lastPurchaseEvent.requiresAccessToken === true) {
+      const token = lastPurchaseEvent.purchaseToken;
+      const sku = lastPurchaseEvent.sku || selectedSkuRef.current || undefined;
+      const matchedProduct = sku
+        ? productsRef.current.find((item) => item.sku === sku)
+        : undefined;
+      const resolvedProductType: "inapp" | "subscription" | undefined =
+        lastPurchaseEvent.productType ??
+        (matchedProduct?.productType === "subscription"
+          ? "subscription"
+          : matchedProduct
+            ? "inapp"
+            : undefined);
+      const currentToken = accessTokenRef.current;
+
+      if (currentToken && token && !autoFinalizeTokensRef.current.has(token)) {
+        autoFinalizeTokensRef.current.add(token);
+        syncBillingAccessToken(currentToken);
+        const sent = finalizePurchaseToken(token, sku, resolvedProductType, currentToken);
+        if (sent) {
+          setGranting(true);
+          setFailedGrant(null);
+          setBillingTrace({
+            tone: "info",
+            title: "토큰 동기화 후 finalizePurchase 호출",
+            at: formatTraceTime(),
+            message:
+              "requiresAccessToken=true 수신 → setAccessToken 후 finalizePurchase()로 일괄 후처리를 요청했습니다.",
+            calledApi: "window.AuctionQuizBilling.finalizePurchase",
+            flags,
+          });
+          setGrantFeedback({
+            tone: "info",
+            title: "결제 확인 중...",
+            message: "로그인 인증 정보를 동기화해 결제를 마무리하고 있습니다.",
+          });
+          return;
+        }
+        void processTokenGrantAndConsume({
+          sku,
+          productType: resolvedProductType ?? "auto",
+          purchaseToken: token,
+          rawEvent: lastPurchaseEvent.raw,
+          traceFlags: flags,
+        });
+        return;
+      }
+
+      setGranting(false);
+      initiatedPurchaseRef.current = false;
+      if (token) {
+        setFailedGrant({
+          purchaseToken: token,
+          sku,
+          productType: resolvedProductType ?? "auto",
+          mode: currentToken ? "finalize" : "grant",
+          rawEvent: lastPurchaseEvent.raw,
+        });
+      }
+      setBillingTrace({
+        tone: "warn",
+        title: currentToken
+          ? "finalizePurchase 재시도 대기 · requiresAccessToken"
+          : "결제 후처리 대기 · 로그인 토큰 누락",
+        at: formatTraceTime(),
+        message: currentToken
+          ? "finalizePurchase 후에도 requiresAccessToken=true가 반환되어 수동 재시도를 대기합니다."
+          : "accessToken이 없어 Android 결제 후처리를 완료할 수 없습니다.",
+        calledApi: "미호출",
+        flags,
+      });
+      setGrantFeedback({
+        tone: "warn",
+        title: currentToken ? "결제 마무리 필요" : "로그인 필요",
+        message: currentToken
+          ? sanitizeUserErrorMessage(
+              lastPurchaseEvent.message,
+              "인증 확인 후 아래 '이어서 완료하기' 버튼을 눌러 결제를 마무리해 주세요.",
+            )
+          : "결제 검증 및 이용권 지급을 완료하려면 로그인이 필요합니다.",
+        showHistoryLink: true,
+        rawPayload: safeStringify(lastPurchaseEvent.raw),
+      });
+      return;
+    }
+
+    if (lastPurchaseEvent.granted === true) {
+      const token = lastPurchaseEvent.purchaseToken;
+      const grantRes = (lastPurchaseEvent.grantResponse ?? null) as IapQuotaGrantResponse | null;
+      const consumeRes = (lastPurchaseEvent.consumeResponse ?? null) as
+        | Record<string, unknown>
+        | null;
+      const receipt = grantRes
+        ? extractVerifiedReceipt(grantRes, productsRef.current)
+        : null;
+      const sku = lastPurchaseEvent.sku || receipt?.sku || selectedSkuRef.current || undefined;
+      const matchedProduct = sku
+        ? productsRef.current.find((item) => item.sku === sku)
+        : undefined;
+      const resolvedProductType: "inapp" | "subscription" =
+        lastPurchaseEvent.productType ??
+        receipt?.productType ??
+        (matchedProduct?.productType === "subscription" ? "subscription" : "inapp");
+      const isPartialConsumeFail =
+        resolvedProductType === "subscription"
+          ? lastPurchaseEvent.acknowledged === false
+          : lastPurchaseEvent.consumed === false;
+
+      if (token) {
+        handledTokensRef.current.add(token);
+      }
+      void onRefreshQuotaRef.current();
+
+      if (isPartialConsumeFail) {
+        const mode =
+          resolvedProductType === "subscription" ? "acknowledge_only" : "consume_only";
+        const canAutoRetry = Boolean(
+          token && !autoPartialRetryTokensRef.current.has(token),
+        );
+        let retrySent = false;
+        if (canAutoRetry && token) {
+          autoPartialRetryTokensRef.current.add(token);
+          retrySent =
+            resolvedProductType === "subscription"
+              ? acknowledgePurchaseToken(token, sku, "subscription", accessTokenRef.current)
+              : consumePurchaseToken(token, sku, accessTokenRef.current);
+        }
+        setGranting(retrySent);
+        if (!retrySent) {
+          initiatedPurchaseRef.current = false;
+        }
+        if (token) {
+          setFailedGrant({
+            purchaseToken: token,
+            sku,
+            productType: resolvedProductType,
+            mode,
+            rawEvent: lastPurchaseEvent.raw,
+          });
+        }
+        setBillingTrace({
+          tone: "warn",
+          title:
+            resolvedProductType === "subscription"
+              ? "이용권 지급 완료 · 구독 확정만 미완료 (중복 grant 생략)"
+              : "이용권 지급 완료 · 스토어 소모만 미완료 (중복 grant 생략)",
+          at: formatTraceTime(),
+          message: retrySent
+            ? `granted=true 확인 → quota 새로고침 완료. ${
+                resolvedProductType === "subscription"
+                  ? "acknowledgePurchase"
+                  : "consumePurchase"
+              }만 재호출했습니다.`
+            : "granted=true 확인 → quota 새로고침 완료. 아래 버튼으로 스토어 마무리만 재시도할 수 있습니다.",
+          calledApi: retrySent
+            ? resolvedProductType === "subscription"
+              ? "window.AuctionQuizBilling.acknowledgePurchase"
+              : "window.AuctionQuizBilling.consumePurchase"
+            : "미호출 (부분 실패 대기)",
+          flags,
+          responsePayload: safeStringify(grantRes ?? consumeRes ?? lastPurchaseEvent.raw),
+        });
+        setGrantFeedback({
+          tone: "warn",
+          title: retrySent
+            ? "이용 횟수 지급 완료 · 스토어 마무리 중..."
+            : "이용 횟수 지급 완료 · 후처리 확인 필요",
+          message: retrySent
+            ? "이용 횟수 지급이 완료되어 스토어 확인 처리를 마무리하고 있습니다."
+            : sanitizeUserErrorMessage(
+                lastPurchaseEvent.message,
+                "이용 횟수는 안전하게 지급되었습니다. 아래 버튼을 누르거나 결제 내역에서 마무리해 주세요.",
+              ),
+          receipt,
+          showHistoryLink: true,
+          rawPayload: safeStringify(grantRes ?? consumeRes ?? lastPurchaseEvent.raw),
+        });
+        return;
+      }
+
+      setGranting(false);
+      setFailedGrant(null);
+      initiatedPurchaseRef.current = false;
+      clearLastPurchaseEvent();
+
+      const fallbackOptionName = resolveOptionDisplayName(
+        matchedProduct,
+        lastPurchaseEvent.purchaseOptionId ||
+          lastPurchaseEvent.basePlanId ||
+          selectedOptionIdRef.current,
+      );
+      const receiptLabel = receipt
+        ? [receipt.title, receipt.optionLabel, receipt.usageLabel, receipt.price]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+      const fallbackProductLabel = [
+        matchedProduct?.title?.trim(),
+        fallbackOptionName && fallbackOptionName !== matchedProduct?.title?.trim()
+          ? fallbackOptionName
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const productLabel = receiptLabel || fallbackProductLabel;
+      const resolvedOrderId = receipt?.orderId || lastPurchaseEvent.orderId || undefined;
+      const successTitle =
+        resolvedProductType === "subscription" ? "구독 승인완료" : "지급완료";
+
+      setBillingTrace({
+        tone: "ok",
+        title: lastPurchaseEvent.backendSynced
+          ? "안드로이드 네이티브 결제·지급·소모 완료"
+          : "안드로이드 결제 및 지급 완료 확인됨",
+        at: formatTraceTime(),
+        message:
+          "granted=true 수신 → 웹 POST /api/iap/quota/grant 및 consume 중복 호출을 생략하고 이용 횟수만 새로고침했습니다.",
+        calledApi: "안드로이드 백엔드 동기화 완료 (웹 중복 호출 생략)",
+        flags,
+        responsePayload: safeStringify(grantRes ?? consumeRes ?? lastPurchaseEvent.raw),
+      });
+      setGrantFeedback({
+        tone: "ok",
+        title: successTitle,
+        message: receipt
+          ? ""
+          : sanitizeUserErrorMessage(
+              lastPurchaseEvent.message,
+              "결제 검증 및 이용 횟수 지급이 완료되었습니다.",
+            ),
+        receipt,
+        rawPayload: safeStringify(grantRes ?? consumeRes ?? lastPurchaseEvent.raw),
+      });
+      showPurchaseToast({
+        tone: "ok",
+        title:
+          resolvedProductType === "subscription"
+            ? "구독 승인이 완료되었습니다"
+            : "결제와 지급이 완료되었습니다",
+        productLabel: productLabel || undefined,
+        orderId: resolvedOrderId,
+        message: "메뉴의 구매내역에서 언제든 확인하실 수 있습니다.",
+      });
+      if (!SHOW_BILLING_DEBUG_PANEL) {
+        onCloseRef.current();
+      }
+      return;
+    }
+
     if (lastPurchaseEvent.alreadyOwned) {
+      initiatedPurchaseRef.current = false;
       setBillingTrace({
         tone: "warn",
         title: "grant 미호출 · alreadyOwned 분기",
@@ -1268,6 +1586,8 @@ export function MagnifierPurchaseSheet({
     }
 
     if (!lastPurchaseEvent.ok || !lastPurchaseEvent.purchaseToken) {
+      setGranting(false);
+      initiatedPurchaseRef.current = false;
       const reasons: string[] = [];
       if (lastPurchaseEvent.cancelled) reasons.push("cancelled=true (결제 취소)");
       if (!lastPurchaseEvent.ok) reasons.push(`ok=${String(lastPurchaseEvent.ok)}`);
@@ -1285,6 +1605,8 @@ export function MagnifierPurchaseSheet({
 
     const token = lastPurchaseEvent.purchaseToken;
     if (handledTokensRef.current.has(token)) {
+      setGranting(false);
+      initiatedPurchaseRef.current = false;
       setBillingTrace({
         tone: "warn",
         title: "grant 호출 차단됨 · 이미 처리된 토큰",
@@ -1307,17 +1629,31 @@ export function MagnifierPurchaseSheet({
           : "auto");
 
     void processTokenGrantAndConsume({
+      sku,
       productType,
       purchaseToken: token,
       rawEvent: lastPurchaseEvent.raw,
       traceFlags: flags,
     });
-  }, [handleAlreadyOwnedRecovery, lastPurchaseEvent, processTokenGrantAndConsume]);
+  }, [
+    acknowledgePurchaseToken,
+    clearLastPurchaseEvent,
+    consumePurchaseToken,
+    finalizePurchaseToken,
+    handleAlreadyOwnedRecovery,
+    lastPurchaseEvent,
+    processTokenGrantAndConsume,
+    showPurchaseToast,
+  ]);
 
   // Also handle standalone auction-quiz-billing-purchases events with reason: 'item_already_owned'.
   useEffect(() => {
     if (!lastOwnedPurchasesEvent) return;
     if (lastOwnedPurchasesEvent.seq === processedOwnedSeqRef.current) return;
+    if (!openRef.current && !initiatedPurchaseRef.current) {
+      processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
+      return;
+    }
     processedOwnedSeqRef.current = lastOwnedPurchasesEvent.seq;
 
     const flags = buildTraceFlags({
@@ -1372,9 +1708,20 @@ export function MagnifierPurchaseSheet({
   useEffect(() => {
     if (!lastConsumeEvent) return;
     if (lastConsumeEvent.seq === processedConsumeSeqRef.current) return;
+    if (!openRef.current && !initiatedPurchaseRef.current) {
+      processedConsumeSeqRef.current = lastConsumeEvent.seq;
+      return;
+    }
     processedConsumeSeqRef.current = lastConsumeEvent.seq;
 
+    const currentFailed = failedGrantRef.current;
+    const isPartialRecovery =
+      currentFailed?.mode === "consume_only" || currentFailed?.mode === "acknowledge_only";
+    setGranting(false);
+
     if (lastConsumeEvent.ok) {
+      setFailedGrant(null);
+      void onRefreshQuotaRef.current();
       setGrantFeedback((prev) => {
         if (prev?.receipt) {
           return {
@@ -1395,22 +1742,55 @@ export function MagnifierPurchaseSheet({
           rawPayload: safeStringify(lastConsumeEvent.raw),
         };
       });
+      if (isPartialRecovery) {
+        initiatedPurchaseRef.current = false;
+        clearLastPurchaseEvent();
+        showPurchaseToast({
+          tone: "ok",
+          title:
+            lastConsumeEvent.kind === "acknowledge"
+              ? "구독 승인이 완료되었습니다"
+              : "결제와 지급이 완료되었습니다",
+          message: "메뉴의 구매내역에서 언제든 확인하실 수 있습니다.",
+        });
+        if (!SHOW_BILLING_DEBUG_PANEL) {
+          onCloseRef.current();
+        }
+      }
     } else {
+      initiatedPurchaseRef.current = false;
+      if (lastConsumeEvent.purchaseToken && !currentFailed) {
+        setFailedGrant({
+          purchaseToken: lastConsumeEvent.purchaseToken,
+          sku: lastConsumeEvent.sku || selectedSkuRef.current || undefined,
+          productType:
+            lastConsumeEvent.kind === "acknowledge" ? "subscription" : "inapp",
+          mode:
+            lastConsumeEvent.requiresAccessToken
+              ? "finalize"
+              : lastConsumeEvent.kind === "acknowledge"
+                ? "acknowledge_only"
+                : "consume_only",
+          rawEvent: lastConsumeEvent.raw,
+        });
+      }
       setGrantFeedback({
-        tone: "err",
+        tone: isPartialRecovery ? "warn" : "err",
         title:
           lastConsumeEvent.kind === "acknowledge"
             ? "구독 승인에 실패했습니다"
             : "구매 처리에 실패했습니다",
         message: sanitizeUserErrorMessage(
           lastConsumeEvent.message,
-          "처리가 완료되지 않았습니다. 결제 내역 화면에서 다시 시도해 주세요.",
+          isPartialRecovery
+            ? "이용 횟수는 지급되었으나 스토어 마무리 처리가 지연되었습니다. 아래 버튼을 누르거나 결제 내역에서 다시 시도해 주세요."
+            : "처리가 완료되지 않았습니다. 결제 내역 화면에서 다시 시도해 주세요.",
         ),
         showHistoryLink: true,
         rawPayload: safeStringify(lastConsumeEvent.raw),
       });
     }
-  }, [lastConsumeEvent]);
+  }, [clearLastPurchaseEvent, lastConsumeEvent, showPurchaseToast]);
 
   const toastPortal =
     purchaseToast &&
@@ -1711,7 +2091,11 @@ export function MagnifierPurchaseSheet({
                 setGrantFeedback(null);
                 setBillingTrace(null);
                 setFailedGrant(null);
-                purchaseProduct(selectedProduct.sku, {
+                initiatedPurchaseRef.current = true;
+                if (accessTokenRef.current) {
+                  syncBillingAccessToken(accessTokenRef.current);
+                }
+                const started = purchaseProduct(selectedProduct.sku, {
                   productType:
                     selectedProduct.productType === "subscription" ? "subscription" : "inapp",
                   ...(selectedOption?.offerToken ? { offerToken: selectedOption.offerToken } : {}),
@@ -1719,6 +2103,9 @@ export function MagnifierPurchaseSheet({
                     ? { purchaseOptionId: selectedOption.purchaseOptionId }
                     : {}),
                 });
+                if (!started) {
+                  initiatedPurchaseRef.current = false;
+                }
               }}
             >
               {isBusy ? (
@@ -1854,13 +2241,81 @@ export function MagnifierPurchaseSheet({
                     type="button"
                     className="admin-intent-action-btn is-primary"
                     disabled={granting}
-                    onClick={() =>
+                    onClick={() => {
+                      if (failedGrant.mode === "finalize") {
+                        const currentToken = accessTokenRef.current;
+                        if (currentToken) {
+                          syncBillingAccessToken(currentToken);
+                          const resolvedType =
+                            failedGrant.productType === "subscription"
+                              ? "subscription"
+                              : failedGrant.productType === "inapp"
+                                ? "inapp"
+                                : undefined;
+                          setGranting(true);
+                          const sent = finalizePurchaseToken(
+                            failedGrant.purchaseToken,
+                            failedGrant.sku,
+                            resolvedType,
+                            currentToken,
+                          );
+                          if (sent) return;
+                          setGranting(false);
+                        }
+                        void processTokenGrantAndConsume({
+                          sku: failedGrant.sku,
+                          purchaseToken: failedGrant.purchaseToken,
+                          productType: failedGrant.productType,
+                          rawEvent: failedGrant.rawEvent,
+                        });
+                        return;
+                      }
+                      if (failedGrant.mode === "consume_only") {
+                        setGranting(true);
+                        const sent = consumePurchaseToken(
+                          failedGrant.purchaseToken,
+                          failedGrant.sku,
+                          accessTokenRef.current,
+                        );
+                        if (!sent) {
+                          setGranting(false);
+                          void processTokenGrantAndConsume({
+                            sku: failedGrant.sku,
+                            purchaseToken: failedGrant.purchaseToken,
+                            productType: failedGrant.productType,
+                            forceConsumeOnly: true,
+                            rawEvent: failedGrant.rawEvent,
+                          });
+                        }
+                        return;
+                      }
+                      if (failedGrant.mode === "acknowledge_only") {
+                        setGranting(true);
+                        const sent = acknowledgePurchaseToken(
+                          failedGrant.purchaseToken,
+                          failedGrant.sku,
+                          "subscription",
+                          accessTokenRef.current,
+                        );
+                        if (!sent) {
+                          setGranting(false);
+                          void processTokenGrantAndConsume({
+                            sku: failedGrant.sku,
+                            purchaseToken: failedGrant.purchaseToken,
+                            productType: "subscription",
+                            forceConsumeOnly: true,
+                            rawEvent: failedGrant.rawEvent,
+                          });
+                        }
+                        return;
+                      }
                       void processTokenGrantAndConsume({
+                        sku: failedGrant.sku,
                         purchaseToken: failedGrant.purchaseToken,
                         productType: failedGrant.productType,
                         rawEvent: failedGrant.rawEvent,
-                      })
-                    }
+                      });
+                    }}
                   >
                     {granting ? (
                       <LoaderCircle size={13} className="spin" aria-hidden="true" />

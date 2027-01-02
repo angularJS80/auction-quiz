@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import { supabase } from "../hooks/useSupabaseSession";
+import { clearBillingAccessToken } from "../hooks/useAndroidBilling";
 import { apiRequest } from "../api";
 import {
   clearLegacyUnscopedQuizStorage,
@@ -226,6 +227,7 @@ export function LogoutSection({ session, fcmToken, onSignedOut }: LogoutSectionP
       }
     }
     await supabase.auth.signOut();
+    clearBillingAccessToken();
     clearUserQuizStorage(signingOutUserId);
     clearLegacyUnscopedQuizStorage();
     try {

@@ -43,9 +43,25 @@ export interface AuctionQuizBillingBridge {
     purchaseOptionId?: string,
     offerToken?: string,
   ) => void;
-  consumePurchase?: (purchaseToken: string) => void;
-  acknowledgePurchase?: (purchaseToken: string) => void;
+  consumePurchase?: (purchaseToken: string, productId?: string, accessToken?: string) => void;
+  acknowledgePurchase?: (
+    purchaseToken: string,
+    productId?: string,
+    productType?: string,
+    accessToken?: string,
+  ) => void;
+  finalizePurchase?: (
+    purchaseToken: string,
+    productId?: string,
+    productType?: string,
+    accessToken?: string,
+  ) => void;
   queryPurchases?: () => void;
+  setAccessToken?: (accessToken: string) => void;
+  setAuthToken?: (accessToken: string) => void;
+  clearAccessToken?: () => void;
+  hasAccessToken?: () => boolean;
+  getBackendEndpoint?: () => string;
 }
 
 declare global {
@@ -358,6 +374,72 @@ export function readBillingReady(): boolean {
   }
 }
 
+export function syncBillingAccessToken(accessToken?: string | null): boolean {
+  if (typeof window === "undefined") return false;
+  const bridge = window.AuctionQuizBilling;
+  if (!bridge) return false;
+  const trimmed = typeof accessToken === "string" ? accessToken.trim() : "";
+  try {
+    if (trimmed) {
+      if (typeof bridge.setAccessToken === "function") {
+        bridge.setAccessToken(trimmed);
+        return true;
+      }
+      if (typeof bridge.setAuthToken === "function") {
+        bridge.setAuthToken(trimmed);
+        return true;
+      }
+      return false;
+    }
+    if (typeof bridge.clearAccessToken === "function") {
+      bridge.clearAccessToken();
+    }
+    return false;
+  } catch (error) {
+    billingDebugWarn("syncBillingAccessToken error", {
+      hasToken: Boolean(trimmed),
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
+export function clearBillingAccessToken(): void {
+  if (typeof window === "undefined") return;
+  const bridge = window.AuctionQuizBilling;
+  if (!bridge || typeof bridge.clearAccessToken !== "function") return;
+  try {
+    bridge.clearAccessToken();
+  } catch (error) {
+    billingDebugWarn("clearBillingAccessToken error", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+export function hasBillingAccessToken(): boolean | undefined {
+  if (typeof window === "undefined") return undefined;
+  const bridge = window.AuctionQuizBilling;
+  if (!bridge || typeof bridge.hasAccessToken !== "function") return undefined;
+  try {
+    return Boolean(bridge.hasAccessToken());
+  } catch {
+    return undefined;
+  }
+}
+
+export function getBillingBackendEndpoint(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const bridge = window.AuctionQuizBilling;
+  if (!bridge || typeof bridge.getBackendEndpoint !== "function") return undefined;
+  try {
+    const endpoint = bridge.getBackendEndpoint();
+    return typeof endpoint === "string" && endpoint.trim() ? endpoint.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useAndroidBilling() {
   const [bridgeAvailable, setBridgeAvailable] = useState<boolean>(() => isBillingBridgeAvailable());
   const [billingReady, setBillingReady] = useState<boolean>(() => readBillingReady());
@@ -385,6 +467,13 @@ export function useAndroidBilling() {
     ok?: boolean;
     cancelled?: boolean;
     alreadyOwned?: boolean;
+    backendSynced?: boolean;
+    granted?: boolean;
+    consumed?: boolean;
+    acknowledged?: boolean;
+    requiresAccessToken?: boolean;
+    grantResponse?: Record<string, unknown> | null;
+    consumeResponse?: Record<string, unknown> | null;
     message?: string;
     raw: unknown;
   } | null>(null);
@@ -396,7 +485,13 @@ export function useAndroidBilling() {
     eventName: string;
     kind: "consume" | "acknowledge";
     purchaseToken?: string;
+    sku?: string;
     ok: boolean;
+    backendSynced?: boolean;
+    consumed?: boolean;
+    acknowledged?: boolean;
+    requiresAccessToken?: boolean;
+    consumeResponse?: Record<string, unknown> | null;
     message?: string;
     raw: unknown;
   } | null>(null);
@@ -669,8 +764,37 @@ export function useAndroidBilling() {
         (directStringToken && !directStringToken.startsWith("{") && !directStringToken.startsWith("[")
           ? directStringToken
           : undefined);
-      const isConsumeOrAckEvent =
+      const readBool = (keys: string[]): boolean | undefined => {
+        for (const src of [record, nestedPurchase]) {
+          if (!src) continue;
+          for (const key of keys) {
+            if (typeof src[key] === "boolean") return src[key] as boolean;
+          }
+        }
+        return undefined;
+      };
+
+      const backendSynced = readBool(["backendSynced", "backend_synced"]);
+      const granted = readBool(["granted"]);
+      const consumed = readBool(["consumed", "isConsumed", "is_consumed"]);
+      const acknowledged = readBool(["acknowledged", "isAcknowledged", "is_acknowledged"]);
+      const requiresAccessToken = readBool(["requiresAccessToken", "requires_access_token"]);
+      const grantResponse =
+        parseRecordCandidate(record?.grantResponse ?? record?.grant_response) ?? null;
+      const consumeResponse =
+        parseRecordCandidate(
+          record?.consumeResponse ??
+            record?.consume_response ??
+            record?.acknowledgeResponse ??
+            record?.acknowledge_response,
+        ) ?? null;
+
+      const isConsumeOrAckStatus =
         statusText.includes("consume") || statusText.includes("acknowledge");
+      const isConsumeOrAckEvent =
+        isConsumeOrAckStatus &&
+        typeof granted !== "boolean" &&
+        requiresAccessToken !== true;
       const isAlreadyOwnedStatus =
         record?.alreadyOwned === true ||
         responseCode === 7 ||
@@ -686,10 +810,13 @@ export function useAndroidBilling() {
         reason === "query" || reason === "resume_sync" || reason === "item_already_owned";
       const isPurchasesListEvent =
         !isConsumeOrAckEvent &&
+        !isConsumeOrAckStatus &&
         parsedOwned !== null &&
         (eventName === "auction-quiz-billing-purchases" ||
           (eventName === "auction-quiz-billing-event" &&
             !statusText &&
+            typeof granted !== "boolean" &&
+            requiresAccessToken !== true &&
             (isExplicitListReason ||
               (!explicitPurchaseToken && typeof record?.success === "boolean"))));
       const eventSku = readFirstProductId(sources);
@@ -744,8 +871,10 @@ export function useAndroidBilling() {
         !rawError &&
         !isCancelled &&
         !isAlreadyOwned &&
+        requiresAccessToken !== true &&
         (record?.ok === true ||
           record?.success === true ||
+          granted === true ||
           Boolean(purchaseToken) ||
           isPurchasedState(eventPurchaseState) ||
           statusText.includes("success") ||
@@ -761,6 +890,11 @@ export function useAndroidBilling() {
         isAlreadyOwned,
         isCancelled,
         isSuccess,
+        backendSynced,
+        granted,
+        consumed,
+        acknowledged,
+        requiresAccessToken,
         hasPurchaseToken: Boolean(purchaseToken),
         ownedCount: parsedOwned?.length ?? null,
       });
@@ -794,10 +928,18 @@ export function useAndroidBilling() {
         }
       }
 
-      if (isConsumeOrAckEvent) {
-        const consumeOk = !rawError && record?.ok !== false && !statusText.includes("error") && !statusText.includes("fail");
-        const kind: "consume" | "acknowledge" = statusText.includes("acknowledge") ? "acknowledge" : "consume";
-        if (consumeOk && purchaseToken) {
+      if (isConsumeOrAckStatus && !isPurchasesListEvent) {
+        const consumeOk =
+          !rawError &&
+          requiresAccessToken !== true &&
+          record?.ok !== false &&
+          !statusText.includes("error") &&
+          !statusText.includes("fail");
+        const kind: "consume" | "acknowledge" =
+          statusText.includes("acknowledge") || productType === "subscription"
+            ? "acknowledge"
+            : "consume";
+        if (consumeOk && purchaseToken && kind === "consume") {
           setOwnedPurchases((prev) => prev.filter((item) => item.purchaseToken !== purchaseToken));
         }
         consumeSeqRef.current += 1;
@@ -806,11 +948,22 @@ export function useAndroidBilling() {
           eventName,
           kind,
           purchaseToken,
+          sku: resolvedSku,
           ok: consumeOk,
+          backendSynced,
+          consumed,
+          acknowledged,
+          requiresAccessToken,
+          consumeResponse,
           message: rawError || readStr(["message"]),
           raw: detail,
         });
       }
+
+      const hasPurchaseSyncState =
+        typeof backendSynced === "boolean" ||
+        typeof granted === "boolean" ||
+        requiresAccessToken === true;
 
       if (
         !isConsumeOrAckEvent &&
@@ -818,6 +971,7 @@ export function useAndroidBilling() {
         (purchaseToken ||
           isCancelled ||
           isAlreadyOwned ||
+          hasPurchaseSyncState ||
           statusText.includes("purchase") ||
           statusText.includes("error"))
       ) {
@@ -825,7 +979,7 @@ export function useAndroidBilling() {
           .map((item) => item.purchaseToken)
           .sort()
           .join(",");
-        const sig = `${statusText}|${reason ?? ""}|${resolvedSku ?? ""}|${purchaseToken ?? ""}|${isAlreadyOwned}|${isCancelled}|${responseCode ?? ""}|${tokenSig}`;
+        const sig = `${statusText}|${reason ?? ""}|${resolvedSku ?? ""}|${purchaseToken ?? ""}|${isAlreadyOwned}|${isCancelled}|${responseCode ?? ""}|${String(backendSynced)}|${String(granted)}|${String(consumed)}|${String(acknowledged)}|${String(requiresAccessToken)}|${tokenSig}`;
         const now = Date.now();
         const prevDedup = lastPurchaseEventDedupRef.current;
         if (!prevDedup || prevDedup.sig !== sig || now - prevDedup.at > 1200) {
@@ -849,6 +1003,13 @@ export function useAndroidBilling() {
             ok: isSuccess,
             cancelled: isCancelled,
             alreadyOwned: isAlreadyOwned,
+            backendSynced,
+            granted,
+            consumed,
+            acknowledged,
+            requiresAccessToken,
+            grantResponse,
+            consumeResponse,
             message: rawError || readStr(["message"]),
             raw: detail,
           });
@@ -1184,45 +1345,184 @@ export function useAndroidBilling() {
     [refreshBillingStatus],
   );
 
-  const consumePurchaseToken = useCallback((purchaseToken: string) => {
-    const token = purchaseToken.trim();
-    if (!token) return false;
-    const bridge = window.AuctionQuizBilling;
-    if (!bridge || typeof bridge.consumePurchase !== "function") {
-      billingDebugWarn("consumePurchase unavailable");
-      return false;
-    }
-    try {
-      billingDebugLog("bridge.consumePurchase()");
-      bridge.consumePurchase(token);
-      return true;
-    } catch (error) {
-      billingDebugWarn("bridge.consumePurchase error", {
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return false;
-    }
-  }, []);
+  const consumePurchaseToken = useCallback(
+    (purchaseToken: string, productId?: string, accessToken?: string) => {
+      const token = purchaseToken.trim();
+      if (!token) return false;
+      const bridge = window.AuctionQuizBilling;
+      if (!bridge || typeof bridge.consumePurchase !== "function") {
+        billingDebugWarn("consumePurchase unavailable");
+        return false;
+      }
+      const cleanProductId = productId?.trim();
+      const cleanAccessToken = accessToken?.trim();
+      if (cleanAccessToken) {
+        syncBillingAccessToken(cleanAccessToken);
+      }
+      try {
+        if (cleanAccessToken) {
+          try {
+            billingDebugLog("bridge.consumePurchase(token, productId, accessToken)", {
+              productId: cleanProductId ?? null,
+              hasAccessToken: true,
+            });
+            bridge.consumePurchase(token, cleanProductId ?? "", cleanAccessToken);
+            return true;
+          } catch {
+            // Fall through to 2-arg / 1-arg overload for legacy bridge compatibility.
+          }
+        }
+        if (cleanProductId) {
+          try {
+            billingDebugLog("bridge.consumePurchase(token, productId)", {
+              productId: cleanProductId,
+            });
+            bridge.consumePurchase(token, cleanProductId);
+            return true;
+          } catch {
+            // Fall through to 1-arg overload for legacy bridge compatibility.
+          }
+        }
+        billingDebugLog("bridge.consumePurchase(token)");
+        bridge.consumePurchase(token);
+        return true;
+      } catch (error) {
+        billingDebugWarn("bridge.consumePurchase error", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      }
+    },
+    [],
+  );
 
-  const acknowledgePurchaseToken = useCallback((purchaseToken: string) => {
-    const token = purchaseToken.trim();
-    if (!token) return false;
-    const bridge = window.AuctionQuizBilling;
-    if (!bridge || typeof bridge.acknowledgePurchase !== "function") {
-      billingDebugWarn("acknowledgePurchase unavailable");
-      return false;
-    }
-    try {
-      billingDebugLog("bridge.acknowledgePurchase()");
-      bridge.acknowledgePurchase(token);
-      return true;
-    } catch (error) {
-      billingDebugWarn("bridge.acknowledgePurchase error", {
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return false;
-    }
-  }, []);
+  const acknowledgePurchaseToken = useCallback(
+    (
+      purchaseToken: string,
+      productId?: string,
+      productType: "inapp" | "subscription" = "subscription",
+      accessToken?: string,
+    ) => {
+      const token = purchaseToken.trim();
+      if (!token) return false;
+      const bridge = window.AuctionQuizBilling;
+      if (!bridge || typeof bridge.acknowledgePurchase !== "function") {
+        billingDebugWarn("acknowledgePurchase unavailable");
+        return false;
+      }
+      const cleanProductId = productId?.trim();
+      const cleanAccessToken = accessToken?.trim();
+      if (cleanAccessToken) {
+        syncBillingAccessToken(cleanAccessToken);
+      }
+      try {
+        if (cleanAccessToken) {
+          try {
+            billingDebugLog("bridge.acknowledgePurchase(token, productId, productType, accessToken)", {
+              productId: cleanProductId ?? null,
+              productType,
+              hasAccessToken: true,
+            });
+            bridge.acknowledgePurchase(token, cleanProductId ?? "", productType, cleanAccessToken);
+            return true;
+          } catch {
+            // Fall through to fewer args.
+          }
+        }
+        try {
+          billingDebugLog("bridge.acknowledgePurchase(token, productId, productType)", {
+            productId: cleanProductId ?? null,
+            productType,
+          });
+          bridge.acknowledgePurchase(token, cleanProductId ?? "", productType);
+          return true;
+        } catch {
+          // Fall through to 2-arg / 1-arg.
+        }
+        if (cleanProductId) {
+          try {
+            bridge.acknowledgePurchase(token, cleanProductId);
+            return true;
+          } catch {
+            // Fall through to 1-arg.
+          }
+        }
+        billingDebugLog("bridge.acknowledgePurchase(token)");
+        bridge.acknowledgePurchase(token);
+        return true;
+      } catch (error) {
+        billingDebugWarn("bridge.acknowledgePurchase error", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      }
+    },
+    [],
+  );
+
+  const finalizePurchaseToken = useCallback(
+    (
+      purchaseToken: string,
+      productId?: string,
+      productType?: "inapp" | "subscription",
+      accessToken?: string,
+    ) => {
+      const token = purchaseToken.trim();
+      if (!token) return false;
+      const bridge = window.AuctionQuizBilling;
+      if (!bridge || typeof bridge.finalizePurchase !== "function") {
+        billingDebugWarn("finalizePurchase unavailable");
+        return false;
+      }
+      const cleanProductId = productId?.trim();
+      const cleanAccessToken = accessToken?.trim();
+      if (cleanAccessToken) {
+        syncBillingAccessToken(cleanAccessToken);
+      }
+      try {
+        if (cleanAccessToken) {
+          try {
+            billingDebugLog("bridge.finalizePurchase(token, productId, productType, accessToken)", {
+              productId: cleanProductId ?? null,
+              productType: productType ?? null,
+              hasAccessToken: true,
+            });
+            bridge.finalizePurchase(token, cleanProductId ?? "", productType ?? "inapp", cleanAccessToken);
+            return true;
+          } catch {
+            // Fall through to 3-arg / 2-arg / 1-arg.
+          }
+        }
+        try {
+          billingDebugLog("bridge.finalizePurchase(token, productId, productType)", {
+            productId: cleanProductId ?? null,
+            productType: productType ?? null,
+          });
+          bridge.finalizePurchase(token, cleanProductId ?? "", productType ?? "inapp");
+          return true;
+        } catch {
+          // Fall through to 2-arg / 1-arg.
+        }
+        if (cleanProductId) {
+          try {
+            bridge.finalizePurchase(token, cleanProductId);
+            return true;
+          } catch {
+            // Fall through to 1-arg.
+          }
+        }
+        billingDebugLog("bridge.finalizePurchase(token)");
+        bridge.finalizePurchase(token);
+        return true;
+      } catch (error) {
+        billingDebugWarn("bridge.finalizePurchase error", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      }
+    },
+    [],
+  );
 
   const queryOwnedPurchases = useCallback(() => {
     clearOwnedTimeout();
@@ -1278,6 +1578,7 @@ export function useAndroidBilling() {
     purchaseProduct,
     consumePurchaseToken,
     acknowledgePurchaseToken,
+    finalizePurchaseToken,
     clearLastResult,
     clearLastPurchaseEvent,
   };
