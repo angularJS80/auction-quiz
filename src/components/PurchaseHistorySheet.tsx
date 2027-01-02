@@ -1313,9 +1313,6 @@ export function PurchaseHistorySheet({
                   <span className="admin-billing-state-tag">실패 {failedCount}</span>
                 )}
               </div>
-              <span className="glossary-sheet-sub">
-                승인완료 · 지급완료
-              </span>
             </div>
           </div>
           <div className="purchase-history-head-actions">

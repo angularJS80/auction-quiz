@@ -426,9 +426,14 @@ export function BillingProductSyncCard({
       await fetchRules();
       setRuleMessage({ tone: "ok", text: `${sku} 지급 규칙을 저장했습니다.` });
     } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : "지급 규칙 저장에 실패했습니다.";
+      const isRtdnNotDeployed =
+        ruleGrantType === "rtdn" && /granttype|grant_type|unlimited_forever|enum|허용/i.test(rawMessage);
       setRuleMessage({
         tone: "err",
-        text: error instanceof Error ? error.message : "지급 규칙 저장에 실패했습니다.",
+        text: isRtdnNotDeployed
+          ? "현재 배포된 백엔드 서버가 grantType 'rtdn'을 아직 허용하지 않습니다. 백엔드 배포 후 다시 시도해 주세요."
+          : rawMessage,
       });
     } finally {
       setRuleBusySku(null);
