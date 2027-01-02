@@ -44,8 +44,11 @@ import {
 import type { LeaderboardResponse, LeaderboardUser } from "../../types";
 import { parseMagnifierCountFromProductId } from "../../hooks/useAndroidBilling";
 import {
+  extractBasePlanOptions,
   getPlayFinalizeState,
   isExplicitlyUnacknowledged,
+  isRtdnSourced,
+  isSameIapKey,
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
@@ -75,6 +78,7 @@ type NormalizedIapProduct = {
   active: boolean | null;
   magnifierCount: number | null;
   purchaseOptions: PublicIapPurchaseOption[];
+  basePlans: PublicIapPurchaseOption[];
   defaultPurchaseOptionId: string | null;
   raw: AdminIapProductRecord;
 };
@@ -252,6 +256,7 @@ function extractProducts(payload: unknown): NormalizedIapProduct[] {
             : undefined;
 
       const purchaseOptions = Array.isArray(item.purchaseOptions) ? item.purchaseOptions : [];
+      const basePlans = extractBasePlanOptions(item.basePlans);
       const defaultPurchaseOptionId =
         typeof item.defaultPurchaseOptionId === "string" ? item.defaultPurchaseOptionId : null;
 
@@ -263,6 +268,7 @@ function extractProducts(payload: unknown): NormalizedIapProduct[] {
         active,
         magnifierCount: parseMagnifierCountFromProductId(productId),
         purchaseOptions,
+        basePlans,
         defaultPurchaseOptionId,
         raw: item,
       };
@@ -739,7 +745,9 @@ export function BillingProductSyncCard({
   const orderEntries = useMemo(() => {
     return unconsumedItems.map((item, idx) => {
       const sku = item.sku ?? item.productId ?? "";
-      const catalogMatch = sku ? products.find((p) => p.productId === sku) : undefined;
+      const catalogMatch = sku
+        ? products.find((p) => p.productId === sku) ?? products.find((p) => isSameIapKey(p.productId, sku))
+        : undefined;
       const rawOrderTitle = [
         item.productTitle,
         item.product?.title,
@@ -833,6 +841,7 @@ export function BillingProductSyncCard({
                 sku: catalogMatch.productId,
                 title: catalogMatch.title,
                 purchaseOptions: catalogMatch.purchaseOptions,
+                basePlans: catalogMatch.basePlans,
               }
             : null,
           rawOptionId,
@@ -880,7 +889,11 @@ export function BillingProductSyncCard({
                 ? { label: "지급 대기", tone: "warn" }
                 : { label: "미지급", tone: "warn" };
 
-      const extraBadges: Array<{ label: string; tone: "warn" | "off" }> = [];
+      const isFromRtdn = isRtdnSourced(item);
+      const extraBadges: Array<{ label: string; tone: "ok" | "warn" | "off" }> = [];
+      if (isFromRtdn) {
+        extraBadges.push({ label: "실시간 알림(RTDN)", tone: "ok" });
+      }
       if (isFinalizeFailed) {
         extraBadges.push({
           label: `지급 실패${finalize.retryCount > 0 ? ` (${finalize.retryCount}회)` : ""}`,
@@ -1456,6 +1469,11 @@ export function BillingProductSyncCard({
                             옵션 {product.purchaseOptions.length}
                           </span>
                         )}
+                        {product.basePlans.length > 0 && (
+                          <span className="admin-billing-state-tag">
+                            요금제 {product.basePlans.length}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="admin-billing-product-meta">
@@ -1484,16 +1502,26 @@ export function BillingProductSyncCard({
                       )}
                     </div>
                   </div>
-                  {product.purchaseOptions.length > 0 && (
+                  {(product.purchaseOptions.length > 0 || product.basePlans.length > 0) && (
                     <div className="admin-billing-suboptions">
-                      {product.purchaseOptions.map((opt, idx) => {
-                        const optId = opt.purchaseOptionId || opt.purchase_option_id || `opt-${idx}`;
+                      {(product.purchaseOptions.length > 0
+                        ? product.purchaseOptions
+                        : product.basePlans
+                      ).map((opt, idx) => {
+                        const optId =
+                          opt.purchaseOptionId ||
+                          opt.purchase_option_id ||
+                          opt.basePlanId ||
+                          `opt-${idx}`;
                         const optName = [opt.title, opt.name, opt.label].find(
                           (v): v is string =>
-                            typeof v === "string" && v.trim().length > 0 && v.trim() !== optId,
+                            typeof v === "string" && v.trim().length > 0 && !isSameIapKey(v, optId),
                         );
                         const state = String(opt.state ?? opt.status ?? "").toUpperCase();
-                        const isDefault = product.defaultPurchaseOptionId === optId;
+                        const isDefault = Boolean(
+                          product.defaultPurchaseOptionId &&
+                            isSameIapKey(product.defaultPurchaseOptionId, optId),
+                        );
                         const price =
                           typeof opt.formattedPrice === "string" && opt.formattedPrice.trim()
                             ? opt.formattedPrice
@@ -1501,7 +1529,7 @@ export function BillingProductSyncCard({
                         return (
                           <div key={optId} className="admin-billing-suboption-row">
                             <span className="admin-billing-product-id">
-                              {optName?.trim() || `옵션 ${idx + 1}`}
+                              {optName?.trim() || optId}
                               {isDefault ? " · 기본" : ""}
                               {state && state !== "ACTIVE" ? ` · ${state}` : ""}
                             </span>
@@ -1536,7 +1564,9 @@ export function BillingProductSyncCard({
                         : grantType === "unlimited_days"
                           ? `${unlimitedDays ?? 0}일 무제한`
                           : `${grantCount ?? 0}회 지급`;
-                    const matchedProduct = products.find((p) => p.productId === rule.sku);
+                    const matchedProduct =
+                      products.find((p) => p.productId === rule.sku) ??
+                      products.find((p) => isSameIapKey(p.productId, rule.sku));
                     const ruleDisplayName =
                       matchedProduct?.title ||
                       (typeof rule.description === "string" && rule.description.trim()) ||
@@ -2752,6 +2782,14 @@ export function BillingProductSyncCard({
                                 <code>playFinalizeError</code>:{" "}
                                 <strong className={rawPlayFinalizeError ? "is-err" : ""}>
                                   {rawPlayFinalizeError ?? "-"}
+                                </strong>
+                              </span>
+                              <span>
+                                <code>RTDN / source</code>:{" "}
+                                <strong>
+                                  {item.isFromRtdn === true || item.rtdnProcessed === true
+                                    ? `RTDN (${item.rtdnEventType ?? item.source ?? "processed"})`
+                                    : (item.source ?? "-")}
                                 </strong>
                               </span>
                             </div>

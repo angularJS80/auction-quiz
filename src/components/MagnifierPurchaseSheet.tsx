@@ -29,12 +29,16 @@ import {
 } from "../hooks/useAndroidBilling";
 import type { ParsedIapQuota } from "../hooks/useIapQuota";
 import {
+  extractBasePlanOptions,
   extractVerifiedReceipt,
+  formatSubscriptionStatusLabel,
   getPlayFinalizeState,
+  isSameIapKey,
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
   mergeCatalogWithNativeProducts,
+  normalizeIapKey,
   resolveOptionDisplayName,
   safeStringify,
   type VerifiedReceiptSummary,
@@ -184,9 +188,46 @@ type DisplayOption = {
   isDefault: boolean;
 };
 
+function isActivePurchaseOption(opt: PublicIapPurchaseOption): boolean {
+  const state = String(opt.state ?? opt.status ?? "").trim().toUpperCase();
+  if (state && state !== "ACTIVE") return false;
+  const avail = String(opt.availability ?? "").trim().toUpperCase();
+  if (avail && avail !== "AVAILABLE") return false;
+  return true;
+}
+
 function isPurchasableProduct(product: PublicIapProduct): boolean {
   const status = String(product.status ?? "").trim().toLowerCase();
   if (status && status !== "active") return false;
+
+  const explicitBasePlans = Array.isArray(product.basePlans)
+    ? extractBasePlanOptions(product.basePlans)
+    : null;
+  const explicitOptions = Array.isArray(product.purchaseOptions)
+    ? product.purchaseOptions
+    : Array.isArray(product.offers)
+      ? product.offers
+      : null;
+
+  const hasActiveOption = explicitOptions ? explicitOptions.some(isActivePurchaseOption) : false;
+  const hasActiveBasePlan = explicitBasePlans
+    ? explicitBasePlans.some(isActivePurchaseOption)
+    : false;
+
+  if (product.productType === "subscription") {
+    if (explicitBasePlans !== null && !hasActiveBasePlan && !hasActiveOption) {
+      return false;
+    }
+  }
+  if (
+    explicitOptions !== null &&
+    explicitOptions.length > 0 &&
+    !hasActiveOption &&
+    !hasActiveBasePlan
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -221,14 +262,30 @@ function parseOptionCountHint(label?: string, metaId?: string): number | null {
   return null;
 }
 
+function formatSubscriptionPlanFallback(metaId?: string): string | undefined {
+  const norm = normalizeIapKey(metaId);
+  if (!norm) return undefined;
+  if (norm.includes("prepaid") || norm.includes("선불")) return "선불 이용권";
+  if (norm.includes("year") || norm.includes("annual") || norm.includes("연")) return "연간 정기구독";
+  if (norm.includes("month") || norm.includes("월")) return "월간 정기구독";
+  if (norm.includes("week") || norm.includes("주")) return "주간 정기구독";
+  if (norm.includes("installment") || norm.includes("분할")) return "분할 정기구독";
+  return undefined;
+}
+
 function resolveOptionLabel(
   productTitle: string | undefined,
   explicitLabel: string | undefined,
   metaId: string | undefined,
   countHint: number | null,
   fallbackIndex: number,
+  productType?: string,
 ): string {
-  if (explicitLabel && explicitLabel !== metaId) return explicitLabel;
+  if (explicitLabel && !isSameIapKey(explicitLabel, metaId)) return explicitLabel;
+  if (productType === "subscription") {
+    const subFallback = formatSubscriptionPlanFallback(metaId);
+    if (subFallback) return subFallback;
+  }
   if (countHint !== null) {
     const base = productTitle?.trim() || "돋보기";
     return `${base} ${countHint}회`;
@@ -244,12 +301,11 @@ function matchNativeOption(
 ): BillingPurchaseOption | undefined {
   if (nativeOpts.length === 0) return undefined;
   if (purchaseOptionId) {
-    const target = purchaseOptionId.toLowerCase();
     const byId = nativeOpts.find(
       (n) =>
-        n.purchaseOptionId?.toLowerCase() === target ||
-        n.offerId?.toLowerCase() === target ||
-        n.basePlanId?.toLowerCase() === target,
+        isSameIapKey(n.purchaseOptionId, purchaseOptionId) ||
+        isSameIapKey(n.offerId, purchaseOptionId) ||
+        isSameIapKey(n.basePlanId, purchaseOptionId),
     );
     if (byId) return byId;
   }
@@ -268,19 +324,15 @@ function buildOptionsForProduct(
   product: PublicIapProduct,
   nativeOpts: BillingPurchaseOption[],
 ): DisplayOption[] {
-  const backendList: PublicIapPurchaseOption[] = Array.isArray(product.purchaseOptions)
-    ? product.purchaseOptions
-    : Array.isArray(product.offers)
-      ? product.offers
-      : [];
+  const basePlanOpts = extractBasePlanOptions(product.basePlans);
+  const backendList: PublicIapPurchaseOption[] =
+    Array.isArray(product.purchaseOptions) && product.purchaseOptions.length > 0
+      ? product.purchaseOptions
+      : Array.isArray(product.offers) && product.offers.length > 0
+        ? product.offers
+        : basePlanOpts;
 
-  const activeBackend = backendList.filter((opt) => {
-    const state = String(opt.state ?? opt.status ?? "").trim().toUpperCase();
-    if (state && state !== "ACTIVE") return false;
-    const avail = String(opt.availability ?? "").trim().toUpperCase();
-    if (avail && avail !== "AVAILABLE") return false;
-    return true;
-  });
+  const activeBackend = backendList.filter(isActivePurchaseOption);
 
   if (activeBackend.length > 0) {
     const mapped: DisplayOption[] = activeBackend.map((opt, idx) => {
@@ -301,7 +353,7 @@ function buildOptionsForProduct(
       const nativeMatch = matchNativeOption(nativeOpts, metaId, priceMicros, formattedPrice);
       const nativeLabel =
         nativeMatch?.label &&
-        nativeMatch.label !== metaId &&
+        !isSameIapKey(nativeMatch.label, metaId) &&
         !/^옵션\s*\d+$/.test(nativeMatch.label)
           ? nativeMatch.label
           : undefined;
@@ -320,7 +372,14 @@ function buildOptionsForProduct(
         ruleLabel ||
         resolveOptionDisplayName(product, metaId);
       const countHint = parseOptionCountHint(explicitLabel, metaId);
-      const label = resolveOptionLabel(product.title, explicitLabel, metaId, countHint, idx);
+      const label = resolveOptionLabel(
+        product.title,
+        explicitLabel,
+        metaId,
+        countHint,
+        idx,
+        product.productType,
+      );
       const offerToken = opt.offerToken || opt.offer_token || nativeMatch?.offerToken;
 
       return {
@@ -332,7 +391,9 @@ function buildOptionsForProduct(
         currency,
         offerToken,
         countHint,
-        isDefault: Boolean(product.defaultPurchaseOptionId && metaId === product.defaultPurchaseOptionId),
+        isDefault: Boolean(
+          product.defaultPurchaseOptionId && isSameIapKey(metaId, product.defaultPurchaseOptionId),
+        ),
       };
     });
 
@@ -346,7 +407,14 @@ function buildOptionsForProduct(
       return {
         id: opt.id,
         purchaseOptionId: metaId,
-        label: resolveOptionLabel(product.title, opt.label, metaId, countHint, idx),
+        label: resolveOptionLabel(
+          product.title,
+          opt.label,
+          metaId,
+          countHint,
+          idx,
+          product.productType,
+        ),
         formattedPrice:
           opt.formattedPrice || formatPriceMicros(opt.priceAmountMicros, opt.priceCurrencyCode),
         priceMicros: opt.priceAmountMicros,
@@ -398,6 +466,7 @@ export function MagnifierPurchaseSheet({
     consumePurchaseToken,
     acknowledgePurchaseToken,
     finalizePurchaseToken,
+    openPlayStoreSubscriptions,
     refreshBillingStatus,
     clearLastPurchaseEvent,
   } = useAndroidBilling();
@@ -485,11 +554,17 @@ export function MagnifierPurchaseSheet({
       setProducts(filtered);
       const preferredSku = targetSku || initialSku;
       setSelectedSku((prev) => {
-        if (preferredSku && filtered.some((item) => item.sku === preferredSku)) {
-          return preferredSku;
+        const preferredMatch = preferredSku
+          ? filtered.find((item) => isSameIapKey(item.sku, preferredSku))
+          : undefined;
+        if (preferredMatch) {
+          return preferredMatch.sku;
         }
-        if (prev && filtered.some((item) => item.sku === prev)) {
-          return prev;
+        const prevMatch = prev
+          ? filtered.find((item) => isSameIapKey(item.sku, prev))
+          : undefined;
+        if (prevMatch) {
+          return prevMatch.sku;
         }
         return filtered[0]?.sku ?? "";
       });
@@ -550,14 +625,17 @@ export function MagnifierPurchaseSheet({
   const optionsBySku = useMemo(() => {
     const map: Record<string, DisplayOption[]> = {};
     for (const product of products) {
-      const nativeMatch = nativeProducts.find((item) => item.productId === product.sku);
+      const nativeMatch = nativeProducts.find((item) => isSameIapKey(item.productId, product.sku));
       map[product.sku] = buildOptionsForProduct(product, nativeMatch?.purchaseOptions ?? []);
     }
     return map;
   }, [nativeProducts, products]);
 
   const selectedProduct = useMemo(
-    () => products.find((item) => item.sku === selectedSku) ?? null,
+    () =>
+      products.find((item) => item.sku === selectedSku) ??
+      products.find((item) => isSameIapKey(item.sku, selectedSku)) ??
+      null,
     [products, selectedSku],
   );
 
@@ -572,8 +650,11 @@ export function MagnifierPurchaseSheet({
       return;
     }
     setSelectedOptionId((prev) => {
-      if (initialOptionId && selectedProductOptions.some((opt) => opt.id === initialOptionId)) {
-        return initialOptionId;
+      if (initialOptionId) {
+        const initMatch = selectedProductOptions.find(
+          (opt) => isSameIapKey(opt.id, initialOptionId) || isSameIapKey(opt.purchaseOptionId, initialOptionId),
+        );
+        if (initMatch) return initMatch.id;
       }
       if (selectedProductOptions.some((opt) => opt.id === prev)) return prev;
       const defaultOpt = selectedProductOptions.find((opt) => opt.isDefault);
@@ -922,9 +1003,9 @@ export function MagnifierPurchaseSheet({
         (targetSku
           ? candidates.find(
               (c) =>
-                c.sku === targetSku &&
-                (!optionHint || !c.purchaseOptionId || c.purchaseOptionId === optionHint),
-            ) ?? candidates.find((c) => c.sku === targetSku)
+                isSameIapKey(c.sku, targetSku) &&
+                (!optionHint || !c.purchaseOptionId || isSameIapKey(c.purchaseOptionId, optionHint)),
+            ) ?? candidates.find((c) => isSameIapKey(c.sku, targetSku))
           : undefined) ??
         (candidates.length === 1 ? candidates[0] : undefined);
 
@@ -961,11 +1042,15 @@ export function MagnifierPurchaseSheet({
       }
       handledAlreadyOwnedSigRef.current = { sig, at: now };
 
-      if (targetSku && productsRef.current.some((p) => p.sku === targetSku)) {
-        setSelectedSku(targetSku);
+      const targetCatalogMatch = targetSku
+        ? productsRef.current.find((p) => isSameIapKey(p.sku, targetSku))
+        : undefined;
+      if (targetCatalogMatch) {
+        setSelectedSku(targetCatalogMatch.sku);
       }
-      const matchedProduct = (matchedOwned?.sku || targetSku)
-        ? productsRef.current.find((item) => item.sku === (matchedOwned?.sku || targetSku))
+      const ownedLookupSku = matchedOwned?.sku || targetSku;
+      const matchedProduct = ownedLookupSku
+        ? productsRef.current.find((item) => isSameIapKey(item.sku, ownedLookupSku))
         : undefined;
       const fallbackOptionName = resolveOptionDisplayName(
         matchedProduct,
@@ -1316,7 +1401,7 @@ export function MagnifierPurchaseSheet({
       const token = lastPurchaseEvent.purchaseToken;
       const sku = lastPurchaseEvent.sku || selectedSkuRef.current || undefined;
       const matchedProduct = sku
-        ? productsRef.current.find((item) => item.sku === sku)
+        ? productsRef.current.find((item) => isSameIapKey(item.sku, sku))
         : undefined;
       const resolvedProductType: "inapp" | "subscription" | undefined =
         lastPurchaseEvent.productType ??
@@ -1409,7 +1494,7 @@ export function MagnifierPurchaseSheet({
         : null;
       const sku = lastPurchaseEvent.sku || receipt?.sku || selectedSkuRef.current || undefined;
       const matchedProduct = sku
-        ? productsRef.current.find((item) => item.sku === sku)
+        ? productsRef.current.find((item) => isSameIapKey(item.sku, sku))
         : undefined;
       const resolvedProductType: "inapp" | "subscription" =
         lastPurchaseEvent.productType ??
@@ -1619,7 +1704,9 @@ export function MagnifierPurchaseSheet({
       return;
     }
     const sku = lastPurchaseEvent.sku || undefined;
-    const matchedProduct = sku ? productsRef.current.find((item) => item.sku === sku) : undefined;
+    const matchedProduct = sku
+      ? productsRef.current.find((item) => isSameIapKey(item.sku, sku))
+      : undefined;
     const productType: "inapp" | "subscription" | "auto" =
       lastPurchaseEvent.productType ??
       (matchedProduct?.productType === "subscription"
@@ -1937,6 +2024,59 @@ export function MagnifierPurchaseSheet({
           {noticeMessage && (
             <div className="magnifier-store-notice" role="status">
               {noticeMessage}
+            </div>
+          )}
+
+          {quota?.isSubscribed && (
+            <div
+              className={`admin-intent-result ${quota.willCancelAtExpiry ? "is-warn" : "is-ok"}`}
+              role="status"
+            >
+              <div className="admin-intent-result-meta">
+                <strong>
+                  {formatSubscriptionStatusLabel(
+                    quota.subscriptionStatus,
+                    quota.willCancelAtExpiry,
+                  ) || "구독 이용 중"}
+                </strong>
+                {(() => {
+                  const exp =
+                    quota.unlimitedUntil ??
+                    quota.subscription?.expiryTime ??
+                    quota.subscription?.expiry_time;
+                  if (!exp) return null;
+                  const dt = new Date(exp);
+                  if (Number.isNaN(dt.getTime())) return null;
+                  return (
+                    <span>
+                      만료{" "}
+                      {dt.toLocaleDateString("ko-KR", {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                      })}
+                    </span>
+                  );
+                })()}
+              </div>
+              <p>구독 기간 동안 일회성 상품 횟수 차감 없이 무제한 이용할 수 있습니다.</p>
+              {bridgeAvailable && (
+                <div className="admin-intent-actions">
+                  <button
+                    type="button"
+                    className="admin-intent-action-btn"
+                    onClick={() =>
+                      openPlayStoreSubscriptions(
+                        quota.subscription?.sku ||
+                          quota.subscription?.productId ||
+                          "quiz_item_pass",
+                      )
+                    }
+                  >
+                    <span>구독 관리</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

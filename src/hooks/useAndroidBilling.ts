@@ -95,7 +95,12 @@ export const BILLING_EVENT_NAMES = [
   "auction-quiz-billing-deeplink",
 ] as const;
 
-export type BillingSyncReason = "item_already_owned" | "query" | "resume_sync" | (string & {});
+export type BillingSyncReason =
+  | "startup_sync"
+  | "item_already_owned"
+  | "query"
+  | "resume_sync"
+  | (string & {});
 
 export type OwnedPurchaseItem = {
   sku?: string;
@@ -103,6 +108,8 @@ export type OwnedPurchaseItem = {
   purchaseToken: string;
   orderId?: string;
   isAcknowledged?: boolean;
+  autoRenewing?: boolean;
+  expiryTime?: string;
   purchaseState?: number | string;
   purchaseOptionId?: string;
   offerId?: string;
@@ -545,6 +552,59 @@ export function useAndroidBilling() {
       setProducts(initialGlobalProducts);
     }
 
+    const snapshot = window.__AUCTION_QUIZ_BILLING__?.lastPurchasesSync;
+    if (snapshot?.success && Array.isArray(snapshot.purchases)) {
+      const hydrated: OwnedPurchaseItem[] = snapshot.purchases
+        .map((entry): OwnedPurchaseItem | null => {
+          if (!entry || typeof entry !== "object") return null;
+          const obj = entry as Record<string, unknown>;
+          const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
+          if (!tok) return null;
+          const rawType = String(obj.productType ?? obj.product_type ?? "").toLowerCase();
+          const expRaw = obj.expiryTime ?? obj.expiry_time ?? obj.expiryTimeMillis;
+          const expiryTime =
+            typeof expRaw === "string" && expRaw.trim()
+              ? expRaw.trim()
+              : typeof expRaw === "number" && Number.isFinite(expRaw) && expRaw > 0
+                ? new Date(expRaw).toISOString()
+                : undefined;
+          return {
+            sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
+            productType:
+              rawType === "subscription" || rawType === "subs"
+                ? "subscription"
+                : rawType === "inapp"
+                  ? "inapp"
+                  : undefined,
+            purchaseToken: tok,
+            orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
+            isAcknowledged:
+              typeof obj.isAcknowledged === "boolean"
+                ? obj.isAcknowledged
+                : typeof obj.acknowledged === "boolean"
+                  ? obj.acknowledged
+                  : undefined,
+            autoRenewing:
+              typeof obj.autoRenewing === "boolean"
+                ? obj.autoRenewing
+                : typeof obj.isAutoRenewing === "boolean"
+                  ? obj.isAutoRenewing
+                  : typeof obj.autoRenewEnabled === "boolean"
+                    ? obj.autoRenewEnabled
+                    : undefined,
+            expiryTime,
+            purchaseOptionId:
+              String(obj.purchaseOptionId ?? obj.purchase_option_id ?? "").trim() || undefined,
+            offerId: String(obj.offerId ?? obj.offer_id ?? "").trim() || undefined,
+            basePlanId: String(obj.basePlanId ?? obj.base_plan_id ?? "").trim() || undefined,
+            offerToken: String(obj.offerToken ?? obj.offer_token ?? "").trim() || undefined,
+            raw: obj,
+          };
+        })
+        .filter((item): item is OwnedPurchaseItem => item !== null);
+      setOwnedPurchases(hydrated);
+    }
+
     const handleBillingEvent = (event: Event) => {
       const eventName = event.type;
       const rawDetail = (event as CustomEvent<unknown>).detail;
@@ -690,6 +750,13 @@ export function useAndroidBilling() {
               }
               return undefined;
             };
+            const expRaw = obj.expiryTime ?? obj.expiry_time ?? obj.expiryTimeMillis;
+            const expiryTime =
+              typeof expRaw === "string" && expRaw.trim()
+                ? expRaw.trim()
+                : typeof expRaw === "number" && Number.isFinite(expRaw) && expRaw > 0
+                  ? new Date(expRaw).toISOString()
+                  : undefined;
             items.push({
               sku: readFirstProductId([obj]),
               productType:
@@ -706,6 +773,15 @@ export function useAndroidBilling() {
                   : typeof obj.acknowledged === "boolean"
                     ? obj.acknowledged
                     : undefined,
+              autoRenewing:
+                typeof obj.autoRenewing === "boolean"
+                  ? obj.autoRenewing
+                  : typeof obj.isAutoRenewing === "boolean"
+                    ? obj.isAutoRenewing
+                    : typeof obj.autoRenewEnabled === "boolean"
+                      ? obj.autoRenewEnabled
+                      : undefined,
+              expiryTime,
               purchaseState:
                 typeof obj.purchaseState === "number" || typeof obj.purchaseState === "string"
                   ? obj.purchaseState
@@ -818,7 +894,10 @@ export function useAndroidBilling() {
         rawError.includes("이미") ||
         rawError.includes("보유");
       const isExplicitListReason =
-        reason === "query" || reason === "resume_sync" || reason === "item_already_owned";
+        reason === "startup_sync" ||
+        reason === "query" ||
+        reason === "resume_sync" ||
+        reason === "item_already_owned";
       const isPurchasesListEvent =
         !isConsumeOrAckEvent &&
         !isConsumeOrAckStatus &&
@@ -1057,13 +1136,15 @@ export function useAndroidBilling() {
             ? record.success
             : record?.ok !== false && !rawError;
         const reasonLabel =
-          reason === "item_already_owned"
-            ? " (이미 보유 감지)"
-            : reason === "resume_sync"
-              ? " (앱 복귀 동기화)"
-              : reason === "query"
-                ? " (스토어 조회)"
-                : "";
+          reason === "startup_sync"
+            ? " (앱 시작 동기화)"
+            : reason === "item_already_owned"
+              ? " (이미 보유 감지)"
+              : reason === "resume_sync"
+                ? " (앱 복귀 동기화)"
+                : reason === "query"
+                  ? " (스토어 조회)"
+                  : "";
         setLastResult({
           eventName,
           at: formatNowTime(),
@@ -1647,47 +1728,69 @@ export function useAndroidBilling() {
   }, []);
 
   const getCachedPurchases = useCallback((): OwnedPurchaseItem[] => {
+    const parseArray = (arr: unknown[]): OwnedPurchaseItem[] =>
+      arr
+        .map((item): OwnedPurchaseItem | null => {
+          if (!item || typeof item !== "object") return null;
+          const obj = item as Record<string, unknown>;
+          const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
+          if (!tok) return null;
+          const rawType = String(obj.productType ?? obj.product_type ?? "").toLowerCase();
+          const expRaw = obj.expiryTime ?? obj.expiry_time ?? obj.expiryTimeMillis;
+          const expiryTime =
+            typeof expRaw === "string" && expRaw.trim()
+              ? expRaw.trim()
+              : typeof expRaw === "number" && Number.isFinite(expRaw) && expRaw > 0
+                ? new Date(expRaw).toISOString()
+                : undefined;
+          return {
+            sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
+            productType:
+              rawType === "subscription" || rawType === "subs"
+                ? "subscription"
+                : rawType === "inapp"
+                  ? "inapp"
+                  : undefined,
+            purchaseToken: tok,
+            orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
+            isAcknowledged:
+              typeof obj.isAcknowledged === "boolean"
+                ? obj.isAcknowledged
+                : typeof obj.acknowledged === "boolean"
+                  ? obj.acknowledged
+                  : undefined,
+            autoRenewing:
+              typeof obj.autoRenewing === "boolean"
+                ? obj.autoRenewing
+                : typeof obj.isAutoRenewing === "boolean"
+                  ? obj.isAutoRenewing
+                  : typeof obj.autoRenewEnabled === "boolean"
+                    ? obj.autoRenewEnabled
+                    : undefined,
+            expiryTime,
+            purchaseOptionId:
+              String(obj.purchaseOptionId ?? obj.purchase_option_id ?? "").trim() || undefined,
+            offerId: String(obj.offerId ?? obj.offer_id ?? "").trim() || undefined,
+            basePlanId: String(obj.basePlanId ?? obj.base_plan_id ?? "").trim() || undefined,
+            offerToken: String(obj.offerToken ?? obj.offer_token ?? "").trim() || undefined,
+            raw: obj,
+          };
+        })
+        .filter((item): item is OwnedPurchaseItem => item !== null);
+
     const bridge = window.AuctionQuizBilling;
     if (bridge && typeof bridge.getCachedPurchases === "function") {
       try {
         const raw = bridge.getCachedPurchases();
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (Array.isArray(parsed)) {
-          return parsed
-            .map((item) => {
-              if (!item || typeof item !== "object") return null;
-              const obj = item as Record<string, unknown>;
-              const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
-              if (!tok) return null;
-              return {
-                sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
-                productType: String(obj.productType ?? obj.product_type ?? "").toLowerCase() === "subscription" ? "subscription" : "inapp",
-                purchaseToken: tok,
-                orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
-                raw: obj,
-              } as OwnedPurchaseItem;
-            })
-            .filter((item): item is OwnedPurchaseItem => item !== null);
+          return parseArray(parsed);
         }
       } catch {}
     }
     const globalSync = window.__AUCTION_QUIZ_BILLING__?.lastPurchasesSync;
     if (globalSync && Array.isArray(globalSync.purchases)) {
-      return globalSync.purchases
-        .map((item) => {
-          if (!item || typeof item !== "object") return null;
-          const obj = item as Record<string, unknown>;
-          const tok = String(obj.purchaseToken ?? obj.purchase_token ?? obj.token ?? "").trim();
-          if (!tok) return null;
-          return {
-            sku: String(obj.sku ?? obj.productId ?? obj.product_id ?? "").trim() || undefined,
-            productType: String(obj.productType ?? obj.product_type ?? "").toLowerCase() === "subscription" ? "subscription" : "inapp",
-            purchaseToken: tok,
-            orderId: String(obj.orderId ?? obj.order_id ?? "").trim() || undefined,
-            raw: obj,
-          } as OwnedPurchaseItem;
-        })
-        .filter((item): item is OwnedPurchaseItem => item !== null);
+      return parseArray(globalSync.purchases);
     }
     return [];
   }, []);

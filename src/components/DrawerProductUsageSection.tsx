@@ -12,6 +12,7 @@ import {
   useIapQuota,
   type ParsedIapQuota,
 } from "../hooks/useIapQuota";
+import { formatSubscriptionStatusLabel } from "../utils/iapPurchase";
 import { MagnifierStatusIcon } from "./MagnifierStatusIcon";
 
 type DrawerProductUsageSectionProps = {
@@ -65,8 +66,10 @@ export function DrawerProductUsageSection({
   } = useIapQuota(accessToken);
 
   const {
+    bridgeAvailable,
     products: nativeProducts,
     queryProductDetails,
+    openPlayStoreSubscriptions,
     refreshBillingStatus,
   } = useAndroidBilling();
 
@@ -106,6 +109,12 @@ export function DrawerProductUsageSection({
     if ((loading || detailLoading) && !primaryQuota) {
       return { label: "조회 중...", tone: "" as const };
     }
+    if (primaryQuota?.isSubscribed) {
+      return {
+        label: primaryQuota.willCancelAtExpiry ? "해지 예정 · 무제한" : "구독 무제한",
+        tone: "is-ready" as const,
+      };
+    }
     if (primaryQuota?.unlimited) {
       return { label: "무제한", tone: "is-ready" as const };
     }
@@ -123,6 +132,24 @@ export function DrawerProductUsageSection({
     }
     return { label: "확인하기", tone: "" as const };
   }, [accessToken, detailLoading, loading, primaryQuota]);
+
+  const subscriptionStatusLabel = useMemo(
+    () =>
+      primaryQuota
+        ? formatSubscriptionStatusLabel(
+            primaryQuota.subscriptionStatus,
+            primaryQuota.willCancelAtExpiry,
+          )
+        : "",
+    [primaryQuota],
+  );
+  const subscriptionExpiryText = useMemo(() => {
+    const raw =
+      primaryQuota?.unlimitedUntil ??
+      primaryQuota?.subscription?.expiryTime ??
+      primaryQuota?.subscription?.expiry_time;
+    return raw ? formatShortDateTime(raw) : "";
+  }, [primaryQuota]);
 
   const logs = useMemo(() => {
     const rawLogs = detail?.logs ?? [];
@@ -198,11 +225,13 @@ export function DrawerProductUsageSection({
                           {resolveQuotaAreaLabel(area.quotaKey)}
                         </span>
                         <span className={`drawer-usage-count-badge${isAvailable ? " is-ok" : " is-bad"}`}>
-                          {area.unlimited
-                            ? "무제한"
-                            : area.remaining !== null
-                              ? `${area.remaining.toLocaleString("ko-KR")}회`
-                              : "-"}
+                          {area.isSubscribed
+                            ? "무제한 (차감 면제)"
+                            : area.unlimited
+                              ? "무제한"
+                              : area.remaining !== null
+                                ? `${area.remaining.toLocaleString("ko-KR")}회`
+                                : "-"}
                         </span>
                         {accessToken && (
                           <button
@@ -232,6 +261,30 @@ export function DrawerProductUsageSection({
                         </button>
                       )}
                     </div>
+                    {index === 0 && subscriptionStatusLabel && (
+                      <div className="drawer-usage-product-meta">
+                        <span className="drawer-usage-empty-hint">
+                          {subscriptionStatusLabel}
+                          {subscriptionExpiryText ? ` · 만료 ${subscriptionExpiryText}` : ""}
+                          {area.isSubscribed ? " · 횟수 차감 면제" : ""}
+                        </span>
+                        {bridgeAvailable && (
+                          <button
+                            type="button"
+                            className="drawer-usage-inline-charge-btn"
+                            onClick={() =>
+                              openPlayStoreSubscriptions(
+                                primaryQuota?.subscription?.sku ||
+                                  primaryQuota?.subscription?.productId ||
+                                  "quiz_item_pass",
+                              )
+                            }
+                          >
+                            구독 관리
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })

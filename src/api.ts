@@ -339,6 +339,22 @@ export type IapQuotaResponse = {
   isUnlimited?: boolean;
   unlimitedUntil?: string | null;
   unlimited_until?: string | null;
+  isSubscribed?: boolean;
+  subscriptionStatus?:
+    | "none"
+    | "active"
+    | "canceled_active"
+    | "in_grace_period"
+    | "on_hold"
+    | "paused"
+    | "pending"
+    | "expired"
+    | (string & {});
+  willCancelAtExpiry?: boolean;
+  autoRenewEnabled?: boolean | null;
+  subscription?: IapSubscriptionItem | null;
+  subscriptions?: IapSubscriptionItem[];
+  subscriptionLastSyncedAt?: string | null;
   quota?: Record<string, unknown>;
   quotas?: Array<Record<string, unknown>>;
   products?: PublicIapProduct[];
@@ -456,6 +472,9 @@ export type IapQuotaConsumeRequest = {
 export type IapQuotaConsumeResponse = {
   ok?: boolean;
   unlimited?: boolean;
+  isSubscribed?: boolean;
+  subscriptionStatus?: string;
+  exemptedBySubscription?: boolean;
   deducted?: number;
   remaining?: number;
   quota?: Record<string, unknown>;
@@ -573,6 +592,11 @@ export type IapUnconsumedPurchaseItem = IapPurchaseDetails & {
   refundStatus?: string | null;
   refundIneligibleReason?: string | null;
   refundMessage?: string | null;
+  isFromRtdn?: boolean;
+  rtdnProcessed?: boolean;
+  rtdnEventType?: string | null;
+  rtdnReceivedAt?: string | null;
+  source?: string | null;
   ok?: boolean;
   error?: string | null;
   message?: string | null;
@@ -837,12 +861,22 @@ export type IapSubscriptionItem = {
   productId?: string;
   orderId?: string;
   productType?: string;
+  basePlanId?: string;
+  offerId?: string;
   autoRenewing?: boolean;
   autoRenewEnabled?: boolean;
+  willCancelAtExpiry?: boolean;
   expiryTime?: string;
   expiry_time?: string;
   status?: string;
+  subscriptionStatus?: string;
   isSubscribed?: boolean;
+  isFromRtdn?: boolean;
+  rtdnProcessed?: boolean;
+  rtdnEventType?: string | null;
+  rtdnReceivedAt?: string | null;
+  source?: string | null;
+  lastSyncedAt?: string | null;
   [key: string]: unknown;
 };
 
@@ -851,7 +885,8 @@ export type IapSubscriptionsResponse = {
   isSubscribed?: boolean;
   subscriptionStatus?: string;
   willCancelAtExpiry?: boolean;
-  autoRenewEnabled?: boolean;
+  autoRenewEnabled?: boolean | null;
+  subscriptionLastSyncedAt?: string | null;
   subscription?: IapSubscriptionItem | null;
   subscriptions?: IapSubscriptionItem[];
   message?: string;

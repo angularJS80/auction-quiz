@@ -25,11 +25,15 @@ import {
 } from "../api";
 import { useBackAction } from "../hooks/useAndroidBackHandler";
 import { syncBillingAccessToken, useAndroidBilling } from "../hooks/useAndroidBilling";
+import { fetchAndBroadcastQuota } from "../hooks/useIapQuota";
 import {
   extractUnconsumedItems,
   extractVerifiedReceipt,
+  formatSubscriptionStatusLabel,
   getPlayFinalizeState,
   isExplicitlyUnacknowledged,
+  isRtdnSourced,
+  isSameIapKey,
   isStateAcknowledged,
   isStateCanceled,
   isStateConsumed,
@@ -156,6 +160,7 @@ export function PurchaseHistorySheet({
   const manualCacheQueryRef = useRef<boolean>(false);
   const processedConsumeSeqRef = useRef<number>(0);
   const batchRunningRef = useRef<boolean>(false);
+  const lastSubSyncSigRef = useRef<string>("");
 
   useBackAction(120, open, () => {
     onClose();
@@ -332,41 +337,108 @@ export function PurchaseHistorySheet({
 
   // Subscription state reconciliation sync with backend (/api/iap/subscriptions/sync)
   useEffect(() => {
-    if (!open || !accessToken || ownedPurchases.length === 0) return;
+    if (!open || !accessToken || !bridgeAvailable) return;
+    const hasAuthoritativeDeviceList =
+      ownedPurchases.length > 0 ||
+      Boolean(lastOwnedPurchasesEvent?.success) ||
+      Boolean(window.__AUCTION_QUIZ_BILLING__?.lastPurchasesSync?.success);
+    if (!hasAuthoritativeDeviceList) return;
+
     const subPurchases = ownedPurchases.filter(
-      (item) => item.productType === "subscription" || item.raw?.productType === "subscription",
+      (item) =>
+        item.productType === "subscription" ||
+        item.raw?.productType === "subscription" ||
+        typeof item.autoRenewing === "boolean" ||
+        isSameIapKey(item.sku, "quiz_item_pass"),
     );
+    const sig = subPurchases
+      .map((p) => `${p.purchaseToken}:${p.orderId ?? ""}:${String(p.autoRenewing)}:${p.expiryTime ?? ""}`)
+      .sort()
+      .join("|");
+    if (lastSubSyncSigRef.current === `${accessToken.slice(-12)}:${sig}`) return;
+
+    let cancelled = false;
     void getIapSubscriptions(accessToken)
       .then(async (res) => {
+        if (cancelled) return;
         const backendSubs = res.subscriptions ?? (res.subscription ? [res.subscription] : []);
-        const backendTokens = new Set(backendSubs.map((s) => s.purchaseToken).filter(Boolean));
-        let needsSync = subPurchases.length !== backendSubs.length;
-        if (!needsSync) {
+        const activeBackend = backendSubs.filter((s) => {
+          const st = String(s.subscriptionStatus ?? s.status ?? "").trim().toLowerCase();
+          return s.purchaseToken && st !== "expired" && st !== "none" && st !== "on_hold" && st !== "paused";
+        });
+        const backendByToken = new Map(
+          activeBackend.filter((s) => s.purchaseToken).map((s) => [s.purchaseToken!, s]),
+        );
+
+        let needsSync =
+          subPurchases.length === 0
+            ? Boolean(res.isSubscribed) || activeBackend.length > 0
+            : subPurchases.length !== activeBackend.length;
+
+        if (!needsSync && subPurchases.length > 0) {
           for (const p of subPurchases) {
-            if (!backendTokens.has(p.purchaseToken)) {
+            const back = backendByToken.get(p.purchaseToken);
+            if (!back) {
+              needsSync = true;
+              break;
+            }
+            if (p.orderId && back.orderId && p.orderId !== back.orderId) {
+              needsSync = true;
+              break;
+            }
+            const backRenew =
+              typeof back.autoRenewEnabled === "boolean"
+                ? back.autoRenewEnabled
+                : typeof back.autoRenewing === "boolean"
+                  ? back.autoRenewing
+                  : undefined;
+            if (
+              typeof p.autoRenewing === "boolean" &&
+              typeof backRenew === "boolean" &&
+              p.autoRenewing !== backRenew
+            ) {
               needsSync = true;
               break;
             }
           }
         }
-        if (needsSync || subPurchases.length === 0) {
-          await syncIapSubscriptions(accessToken, {
-            purchases: subPurchases.map((p) => ({
-              purchaseToken: p.purchaseToken,
-              sku: p.sku,
-              orderId: p.orderId,
-              productType: "subscription",
-            })),
-            reconcileMissing: true,
-            autoAcknowledge: true,
-            source: "app_launch_sync",
-            reason: subPurchases.length > 0 ? "web_state_change_detected" : "no_active_subs_on_device",
-          });
-          void loadHistory(true, { offset: 0, append: false });
+
+        lastSubSyncSigRef.current = `${accessToken.slice(-12)}:${sig}`;
+        if (needsSync) {
+          await syncIapSubscriptions(
+            accessToken,
+            subPurchases.length > 0
+              ? {
+                  purchases: subPurchases.map((p) => ({
+                    purchaseToken: p.purchaseToken,
+                    ...(p.sku ? { sku: p.sku } : {}),
+                    ...(p.orderId ? { orderId: p.orderId } : {}),
+                    productType: "subscription",
+                  })),
+                  reconcileMissing: true,
+                  autoAcknowledge: true,
+                  source: "app_launch_sync",
+                  reason: "web_state_change_detected",
+                }
+              : {
+                  purchases: [],
+                  reconcileMissing: true,
+                  source: "app_launch_sync",
+                  reason: "no_active_subs_on_device",
+                },
+          );
+          if (!cancelled) {
+            void fetchAndBroadcastQuota(accessToken);
+            void loadHistory(true, { offset: 0, append: false });
+          }
         }
       })
       .catch(() => {});
-  }, [accessToken, loadHistory, open, ownedPurchases]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, bridgeAvailable, lastOwnedPurchasesEvent?.seq, lastOwnedPurchasesEvent?.success, loadHistory, open, ownedPurchases]);
 
   const handleRefund = useCallback(
     async (input: {
@@ -406,6 +478,7 @@ export function PurchaseHistorySheet({
           rawPayload: safeStringify(res),
         });
         if (bridgeAvailable) queryOwnedPurchases();
+        void fetchAndBroadcastQuota(accessToken);
         await loadHistory(tab === "all");
       } catch (caught) {
         const message =
@@ -890,6 +963,7 @@ export function PurchaseHistorySheet({
             rawPayload: safeStringify(res),
           });
           if (bridgeAvailable) queryOwnedPurchases();
+          void fetchAndBroadcastQuota(accessToken);
           await loadHistory(tab === "all");
         } catch (caught) {
           const message =
@@ -972,6 +1046,7 @@ export function PurchaseHistorySheet({
             rawPayload: safeStringify(res),
           });
           if (bridgeAvailable) queryOwnedPurchases();
+          void fetchAndBroadcastQuota(accessToken);
           await loadHistory(tab === "all");
         } else {
           try {
@@ -1187,6 +1262,7 @@ export function PurchaseHistorySheet({
             : undefined,
       });
       if (bridgeAvailable) queryOwnedPurchases();
+      void fetchAndBroadcastQuota(accessToken);
       await loadHistory(tab === "all");
     } finally {
       batchRunningRef.current = false;
@@ -1402,6 +1478,24 @@ export function PurchaseHistorySheet({
                 const alreadyGranted = Boolean(
                   verifiedData?.alreadyGranted ?? verifiedData?.alreadyProcessed,
                 );
+                const isRtdn = isRtdnSourced(verifiedData ?? row.serverItem ?? row.raw);
+                const rowSubStatus =
+                  (typeof verifiedData?.subscriptionStatus === "string"
+                    ? verifiedData.subscriptionStatus
+                    : undefined) ??
+                  (typeof row.serverItem?.subscriptionStatus === "string"
+                    ? row.serverItem.subscriptionStatus
+                    : undefined);
+                const rowSubLabel =
+                  isSub && !isCanceled && rowSubStatus
+                    ? formatSubscriptionStatusLabel(
+                        rowSubStatus,
+                        Boolean(
+                          (verifiedData as Record<string, unknown> | undefined)?.willCancelAtExpiry ??
+                            (row.serverItem as Record<string, unknown> | undefined)?.willCancelAtExpiry,
+                        ),
+                      )
+                    : "";
                 const displayTitle = receipt?.title || "결제 상품";
                 const optionSummary = [
                   receipt?.optionLabel,
@@ -1424,7 +1518,7 @@ export function PurchaseHistorySheet({
                           <span className="admin-billing-state-tag">취소·환불됨</span>
                         ) : isDone ? (
                           <span className="admin-billing-count-tag">
-                            {isSub ? "구독 승인완료" : "지급완료"}
+                            {rowSubLabel || (isSub ? "구독 승인완료" : "지급완료")}
                           </span>
                         ) : isFailedRetry ? (
                           <span className="admin-billing-state-tag">실패 · 재시도 필요</span>
@@ -1446,6 +1540,9 @@ export function PurchaseHistorySheet({
                                   ? "미지급"
                                   : "결제 확인 · 지급 대기"}
                           </span>
+                        )}
+                        {isRtdn && (
+                          <span className="admin-billing-state-tag">실시간 반영</span>
                         )}
                       </div>
                       {optionSummary && (

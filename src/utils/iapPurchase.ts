@@ -34,6 +34,153 @@ function asObj(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+/**
+ * Normalizes product / basePlan / option identifiers across hyphen, underscore,
+ * whitespace, and case variations (e.g. `quiz-item-pass-monthly` vs `quiz_item_pass_monthly`).
+ */
+export function normalizeIapKey(value: string | null | undefined): string {
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, "_")
+    .replace(/_+/g, "_");
+}
+
+export function isSameIapKey(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  const trimmedA = a.trim().toLowerCase();
+  const trimmedB = b.trim().toLowerCase();
+  if (!trimmedA || !trimmedB) return false;
+  if (trimmedA === trimmedB) return true;
+  return normalizeIapKey(trimmedA) === normalizeIapKey(trimmedB);
+}
+
+export function formatSubscriptionStatusLabel(
+  status?: string | null,
+  willCancelAtExpiry?: boolean,
+): string {
+  const norm = (status ?? "").trim().toLowerCase();
+  if (norm === "canceled_active" || (norm === "active" && willCancelAtExpiry)) {
+    return "해지 예정 (이용 가능)";
+  }
+  if (norm === "active") return "구독 이용 중";
+  if (norm === "in_grace_period") return "결제 유예 (이용 가능)";
+  if (norm === "on_hold") return "결제 보류";
+  if (norm === "paused") return "구독 일시정지";
+  if (norm === "pending") return "결제 대기 중";
+  if (norm === "expired") return "구독 만료";
+  return "";
+}
+
+export function isRtdnSourced(source: unknown): boolean {
+  const rec = asObj(source);
+  if (!rec) return false;
+  const pd = asObj(rec.purchaseDetails);
+  return (
+    rec.isFromRtdn === true ||
+    rec.rtdnProcessed === true ||
+    String(rec.source ?? "").trim().toLowerCase() === "rtdn" ||
+    pd?.isFromRtdn === true ||
+    pd?.rtdnProcessed === true
+  );
+}
+
+export function extractBasePlanOptions(
+  basePlans: unknown,
+): PublicIapPurchaseOption[] {
+  if (!Array.isArray(basePlans)) return [];
+  const results: PublicIapPurchaseOption[] = [];
+  for (const rawPlan of basePlans) {
+    const plan = asObj(rawPlan);
+    if (!plan) continue;
+    const basePlanId =
+      typeof plan.basePlanId === "string" && plan.basePlanId.trim()
+        ? plan.basePlanId.trim()
+        : typeof plan.base_plan_id === "string" && plan.base_plan_id.trim()
+          ? plan.base_plan_id.trim()
+          : typeof plan.id === "string" && plan.id.trim()
+            ? plan.id.trim()
+            : undefined;
+    const state =
+      typeof plan.state === "string"
+        ? plan.state
+        : typeof plan.status === "string"
+          ? plan.status
+          : undefined;
+
+    const regionalPricing = Array.isArray(plan.regionalConfigs)
+      ? (plan.regionalConfigs
+          .map((c) => asObj(c))
+          .find((c) => String(c?.regionCode ?? "").toUpperCase() === "KR") ??
+        asObj(plan.regionalConfigs[0]))
+      : null;
+
+    const nestedOffers = Array.isArray(plan.offers)
+      ? plan.offers.map((o) => asObj(o)).filter((o): o is Record<string, unknown> => o !== null)
+      : [];
+    const activeNestedOffer =
+      nestedOffers.find((o) => String(o.state ?? o.status ?? "ACTIVE").toUpperCase() === "ACTIVE") ??
+      nestedOffers[0] ??
+      null;
+
+    const priceObj = asObj(plan.price) ?? asObj(regionalPricing?.price);
+    const priceMicros =
+      typeof plan.priceMicros === "number"
+        ? plan.priceMicros
+        : typeof plan.priceAmountMicros === "number"
+          ? plan.priceAmountMicros
+          : typeof activeNestedOffer?.priceMicros === "number"
+            ? activeNestedOffer.priceMicros
+            : typeof priceObj?.units === "string" || typeof priceObj?.units === "number"
+              ? Number(priceObj.units) * 1_000_000 + Number(priceObj.nanos ?? 0) / 1_000
+              : undefined;
+    const currency =
+      (typeof plan.currency === "string" && plan.currency) ||
+      (typeof plan.priceCurrencyCode === "string" && plan.priceCurrencyCode) ||
+      (typeof priceObj?.currencyCode === "string" && priceObj.currencyCode) ||
+      undefined;
+    const formattedPrice =
+      (typeof plan.formattedPrice === "string" && plan.formattedPrice.trim()) ||
+      (typeof plan.formatted_price === "string" && plan.formatted_price.trim()) ||
+      (typeof activeNestedOffer?.formattedPrice === "string" && activeNestedOffer.formattedPrice.trim()) ||
+      undefined;
+
+    results.push({
+      basePlanId,
+      purchaseOptionId:
+        (typeof plan.purchaseOptionId === "string" && plan.purchaseOptionId.trim()) || basePlanId,
+      offerId:
+        (typeof plan.offerId === "string" && plan.offerId.trim()) ||
+        (typeof activeNestedOffer?.offerId === "string" && activeNestedOffer.offerId.trim()) ||
+        undefined,
+      offerToken:
+        (typeof plan.offerToken === "string" && plan.offerToken.trim()) ||
+        (typeof activeNestedOffer?.offerToken === "string" && activeNestedOffer.offerToken.trim()) ||
+        undefined,
+      title:
+        (typeof plan.title === "string" && plan.title.trim()) ||
+        (typeof plan.name === "string" && plan.name.trim()) ||
+        (typeof plan.label === "string" && plan.label.trim()) ||
+        undefined,
+      state,
+      availability:
+        typeof plan.availability === "string" ? plan.availability : undefined,
+      priceMicros:
+        typeof priceMicros === "number" && Number.isFinite(priceMicros) ? priceMicros : undefined,
+      currency,
+      formattedPrice,
+      offerTags: Array.isArray(plan.offerTags)
+        ? plan.offerTags.map((t) => String(t))
+        : undefined,
+    });
+  }
+  return results;
+}
+
 export function isStateConsumed(
   isConsumed: unknown,
   consumptionState: unknown,
@@ -318,14 +465,19 @@ export function mergeCatalogWithNativeProducts(
 ): PublicIapProduct[] {
   if (!nativeProducts || nativeProducts.length === 0) return backendProducts;
   const nativeById = new Map<string, BillingProductDetail>();
+  const nativeByNormalizedId = new Map<string, BillingProductDetail>();
   for (const item of nativeProducts) {
-    if (item.productId) nativeById.set(item.productId, item);
+    if (item.productId) {
+      nativeById.set(item.productId, item);
+      nativeByNormalizedId.set(normalizeIapKey(item.productId), item);
+    }
   }
 
   const seenSkus = new Set<string>();
   const merged: PublicIapProduct[] = backendProducts.map((product) => {
-    seenSkus.add(product.sku);
-    const nativeMatch = nativeById.get(product.sku);
+    seenSkus.add(normalizeIapKey(product.sku));
+    const nativeMatch =
+      nativeById.get(product.sku) ?? nativeByNormalizedId.get(normalizeIapKey(product.sku));
     if (!nativeMatch) return product;
 
     const nativeTitle = [nativeMatch.title, nativeMatch.name].find(
@@ -346,11 +498,11 @@ export function mergeCatalogWithNativeProducts(
         opt.offerId ||
         opt.offer_id ||
         opt.basePlanId;
-      const optTarget = typeof optId === "string" ? optId.trim().toLowerCase() : "";
+      const optTarget = typeof optId === "string" ? optId.trim() : "";
       const nativeOpt = nativeOpts.find((n) => {
         if (optTarget) {
-          const idMatches = [n.purchaseOptionId, n.offerId, n.basePlanId].some(
-            (id) => typeof id === "string" && id.trim().toLowerCase() === optTarget,
+          const idMatches = [n.purchaseOptionId, n.offerId, n.basePlanId].some((id) =>
+            isSameIapKey(id, optTarget),
           );
           if (idMatches) return true;
         }
@@ -405,7 +557,7 @@ export function mergeCatalogWithNativeProducts(
   });
 
   for (const nativeItem of nativeProducts) {
-    if (!nativeItem.productId || seenSkus.has(nativeItem.productId)) continue;
+    if (!nativeItem.productId || seenSkus.has(normalizeIapKey(nativeItem.productId))) continue;
     const nativeTitle = [nativeItem.title, nativeItem.name].find(
       (v): v is string =>
         typeof v === "string" && v.trim().length > 0 && v.trim() !== nativeItem.productId,
@@ -443,6 +595,7 @@ export function resolveOptionDisplayName(
   const lists = [
     Array.isArray(product.purchaseOptions) ? product.purchaseOptions : [],
     Array.isArray(product.offers) ? product.offers : [],
+    extractBasePlanOptions(product.basePlans),
   ];
   for (const list of lists) {
     for (const opt of list) {
@@ -455,9 +608,7 @@ export function resolveOptionDisplayName(
         opt.offer_id,
         opt.basePlanId,
       ];
-      const matched = candidates.some(
-        (c) => typeof c === "string" && c.trim().toLowerCase() === target,
-      );
+      const matched = candidates.some((c) => isSameIapKey(c, target));
       if (!matched) continue;
       const grantRuleObj = asObj(optRec.grantRule);
       const usageLimitObj = asObj(optRec.usageLimit);
@@ -473,7 +624,7 @@ export function resolveOptionDisplayName(
         usageLimitObj?.label,
       ].find(
         (v): v is string =>
-          typeof v === "string" && v.trim().length > 0 && v.trim().toLowerCase() !== target,
+          typeof v === "string" && v.trim().length > 0 && !isSameIapKey(v, target),
       );
       if (name) return name.trim();
     }
@@ -511,7 +662,9 @@ export function extractVerifiedReceipt(
         ? "inapp"
         : undefined;
 
-  const catalogMatch = sku ? catalog.find((p) => p.sku === sku) : undefined;
+  const catalogMatch = sku
+    ? catalog.find((p) => p.sku === sku) ?? catalog.find((p) => isSameIapKey(p.sku, sku))
+    : undefined;
   const rawTitleCandidates = [
     typeof productObj?.title === "string" ? productObj.title.trim() : "",
     typeof pd?.productTitle === "string" ? pd.productTitle.trim() : "",

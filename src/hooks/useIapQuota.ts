@@ -10,13 +10,16 @@ import {
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
   type IapQuotaResponse,
+  type IapSubscriptionItem,
   type IapUnconsumedPurchaseItem,
   type PublicIapProduct,
   type PublicIapRuleItem,
 } from "../api";
 import type { BillingProductDetail } from "../hooks/useAndroidBilling";
 import {
+  extractBasePlanOptions,
   extractUnconsumedItems,
+  isSameIapKey,
   mergeCatalogWithNativeProducts,
   resolveOptionDisplayName,
 } from "../utils/iapPurchase";
@@ -26,6 +29,13 @@ export type ParsedIapQuota = {
   remaining: number | null;
   unlimited: boolean;
   unlimitedUntil: string | null;
+  isSubscribed: boolean;
+  subscriptionStatus: string;
+  willCancelAtExpiry: boolean;
+  autoRenewEnabled: boolean | null;
+  subscription: IapSubscriptionItem | null;
+  subscriptions: IapSubscriptionItem[];
+  subscriptionLastSyncedAt: string | null;
   initialLimitCount?: number | null;
   usedCount?: number | null;
   totalGranted?: number | null;
@@ -129,6 +139,19 @@ function readStringFromSources(
   return null;
 }
 
+function readBooleanFromSources(
+  sources: Array<Record<string, unknown> | null>,
+  keys: string[],
+): boolean | undefined {
+  for (const src of sources) {
+    if (!src) continue;
+    for (const key of keys) {
+      if (typeof src[key] === "boolean") return src[key] as boolean;
+    }
+  }
+  return undefined;
+}
+
 function parseSingleQuotaRecord(
   sources: Array<Record<string, unknown> | null>,
   fallbackKey = DEFAULT_QUOTA_KEY,
@@ -140,12 +163,6 @@ function parseSingleQuotaRecord(
     "remaining_count",
     "count",
     "credits",
-  ]);
-  const unlimitedUntil = readStringFromSources(sources, [
-    "unlimitedUntil",
-    "unlimited_until",
-    "expiresAt",
-    "expires_at",
   ]);
   const initialLimitCount = readNumberFromSources(sources, [
     "initialLimitCount",
@@ -174,6 +191,75 @@ function parseSingleQuotaRecord(
   ]);
   const updatedAt = readStringFromSources(sources, ["updatedAt", "updated_at", "lastUsedAt"]);
 
+  let subscription: IapSubscriptionItem | null = null;
+  for (const src of sources) {
+    if (!src) continue;
+    const subObj = asRecord(src.subscription);
+    if (subObj) {
+      subscription = subObj as IapSubscriptionItem;
+      break;
+    }
+  }
+
+  let subscriptions: IapSubscriptionItem[] = [];
+  for (const src of sources) {
+    if (!src) continue;
+    if (Array.isArray(src.subscriptions)) {
+      subscriptions = src.subscriptions.filter(
+        (item): item is IapSubscriptionItem => Boolean(item && typeof item === "object"),
+      );
+      break;
+    }
+  }
+  if (!subscription && subscriptions.length > 0) {
+    subscription = subscriptions[0];
+  } else if (subscription && subscriptions.length === 0) {
+    subscriptions = [subscription];
+  }
+
+  const subscriptionStatus =
+    readStringFromSources(sources, ["subscriptionStatus", "subscription_status"]) ??
+    readStringFromSources([asRecord(subscription)], ["subscriptionStatus", "status"]) ??
+    "none";
+
+  const normalizedSubStatus = subscriptionStatus.trim().toLowerCase();
+  const explicitSubscribed = readBooleanFromSources(sources, ["isSubscribed", "is_subscribed"]);
+  const isSubscribed =
+    explicitSubscribed ??
+    (normalizedSubStatus === "active" ||
+      normalizedSubStatus === "canceled_active" ||
+      normalizedSubStatus === "in_grace_period");
+
+  const willCancelAtExpiry =
+    readBooleanFromSources([...sources, asRecord(subscription)], [
+      "willCancelAtExpiry",
+      "will_cancel_at_expiry",
+    ]) ?? normalizedSubStatus === "canceled_active";
+
+  const explicitAutoRenew = readBooleanFromSources([...sources, asRecord(subscription)], [
+    "autoRenewEnabled",
+    "auto_renew_enabled",
+    "autoRenewing",
+  ]);
+  const autoRenewEnabled =
+    typeof explicitAutoRenew === "boolean" ? explicitAutoRenew : null;
+
+  const subscriptionLastSyncedAt = readStringFromSources(
+    [...sources, asRecord(subscription)],
+    ["subscriptionLastSyncedAt", "subscription_last_synced_at", "lastSyncedAt"],
+  );
+
+  const unlimitedUntil =
+    readStringFromSources(sources, [
+      "unlimitedUntil",
+      "unlimited_until",
+      "expiresAt",
+      "expires_at",
+    ]) ??
+    (isSubscribed
+      ? readStringFromSources([asRecord(subscription)], ["expiryTime", "expiry_time"])
+      : null);
+
   let unlimited = false;
   for (const src of sources) {
     if (!src) continue;
@@ -182,6 +268,9 @@ function parseSingleQuotaRecord(
       unlimited = u;
       break;
     }
+  }
+  if (!unlimited && isSubscribed) {
+    unlimited = true;
   }
   if (!unlimited && unlimitedUntil) {
     const exp = new Date(unlimitedUntil).getTime();
@@ -198,6 +287,13 @@ function parseSingleQuotaRecord(
     remaining,
     unlimited,
     unlimitedUntil,
+    isSubscribed,
+    subscriptionStatus,
+    willCancelAtExpiry,
+    autoRenewEnabled,
+    subscription,
+    subscriptions,
+    subscriptionLastSyncedAt,
     initialLimitCount,
     usedCount,
     totalGranted,
@@ -404,9 +500,9 @@ function resolveGrantOptionAndProductTitle(
     const trimmedReason = log.rawReason.trim();
     const matchedRule = rules.find(
       (r) =>
-        r.optionId === trimmedReason ||
-        r.sku === trimmedReason ||
-        String(r.matchedKey ?? "") === trimmedReason,
+        isSameIapKey(typeof r.optionId === "string" ? r.optionId : undefined, trimmedReason) ||
+        isSameIapKey(r.sku, trimmedReason) ||
+        isSameIapKey(typeof r.matchedKey === "string" ? r.matchedKey : undefined, trimmedReason),
     );
     if (matchedRule) {
       optionId =
@@ -433,7 +529,9 @@ function resolveGrantOptionAndProductTitle(
     return purchaseOptionTitle.trim();
   }
 
-  const catalogBySku = sku ? catalogProducts.find((p) => p.sku === sku) : undefined;
+  const catalogBySku = sku
+    ? catalogProducts.find((p) => isSameIapKey(p.sku, sku))
+    : undefined;
   if (optionId) {
     if (catalogBySku) {
       const resolved = resolveOptionDisplayName(catalogBySku, optionId);
@@ -445,9 +543,9 @@ function resolveGrantOptionAndProductTitle(
     }
     const ruleMatch = rules.find(
       (r) =>
-        r.optionId === optionId ||
-        r.sku === optionId ||
-        String(r.matchedKey ?? "") === optionId,
+        isSameIapKey(typeof r.optionId === "string" ? r.optionId : undefined, optionId) ||
+        isSameIapKey(r.sku, optionId) ||
+        isSameIapKey(typeof r.matchedKey === "string" ? r.matchedKey : undefined, optionId),
     );
     if (ruleMatch && isMeaningfulTitle(ruleMatch.label, idsToIgnore)) {
       return ruleMatch.label!.trim();
@@ -461,6 +559,7 @@ function resolveGrantOptionAndProductTitle(
       const opts = [
         ...(Array.isArray(product.purchaseOptions) ? product.purchaseOptions : []),
         ...(Array.isArray(product.offers) ? product.offers : []),
+        ...extractBasePlanOptions(product.basePlans),
       ];
       for (const opt of opts) {
         const optRec = asRecord(opt);
@@ -485,7 +584,7 @@ function resolveGrantOptionAndProductTitle(
 
     const matchingRule = rules.find((r) => {
       const parentSku = typeof r.parentSku === "string" ? r.parentSku : undefined;
-      if (sku && r.sku !== sku && parentSku !== sku) return false;
+      if (sku && !isSameIapKey(r.sku, sku) && !isSameIapKey(parentSku, sku)) return false;
       const gCount = typeof r.grantCount === "number" ? r.grantCount : r.limitCount;
       return gCount === log.delta;
     });
@@ -496,7 +595,7 @@ function resolveGrantOptionAndProductTitle(
       const parentProd =
         catalogBySku ??
         (typeof matchingRule.parentSku === "string"
-          ? catalogProducts.find((p) => p.sku === matchingRule.parentSku)
+          ? catalogProducts.find((p) => isSameIapKey(p.sku, matchingRule.parentSku as string))
           : undefined);
       const fromParent = ruleOptId ? resolveOptionDisplayName(parentProd, ruleOptId) : undefined;
       if (isMeaningfulTitle(fromParent, [...idsToIgnore, ruleOptId])) {
@@ -730,7 +829,7 @@ function parseQuotaDetail(
     : [];
 
   let parsedQuotas: ParsedIapQuota[] = quotasArr.map((area) => {
-    const parsed = parseSingleQuotaRecord([area], fallbackKey);
+    const parsed = parseSingleQuotaRecord([area, root], fallbackKey);
     if (parsed.initialLimitCount === null && resolvedInitial !== null) {
       parsed.initialLimitCount = resolvedInitial;
     }
@@ -760,6 +859,21 @@ function parseQuotaDetail(
     logs: parseQuotaLogs(res?.logs, rawProducts, rules, purchases),
     syncedAt: readStringFromSources([root], ["syncedAt", "updatedAt"]),
   };
+}
+
+export async function fetchAndBroadcastQuota(
+  accessToken: string,
+  quotaKey = DEFAULT_QUOTA_KEY,
+): Promise<ParsedIapQuota | null> {
+  if (!accessToken) return null;
+  try {
+    const res = await getIapQuota(accessToken, { quotaKey });
+    const parsed = parseQuotaSnapshot(res, quotaKey);
+    broadcastQuotaSnapshot(accessToken, quotaKey, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function makeIdempotencyKey(prefix: string): string {
@@ -917,11 +1031,32 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
           idempotencyKey: options?.idempotencyKey ?? makeIdempotencyKey("glossary"),
         });
         const parsed = parseQuotaSnapshot(res, quotaKey);
+        const exempted = Boolean(
+          res.exemptedBySubscription || res.isSubscribed || (res.deducted === 0 && res.unlimited),
+        );
         setQuota((prev) => {
+          const isSubscribed = parsed.isSubscribed || exempted || Boolean(prev?.isSubscribed);
           const merged: ParsedIapQuota = {
             quotaKey: parsed.quotaKey || prev?.quotaKey || quotaKey,
-            unlimited: parsed.unlimited || Boolean(res.unlimited),
+            unlimited: parsed.unlimited || Boolean(res.unlimited) || isSubscribed,
             unlimitedUntil: parsed.unlimitedUntil ?? prev?.unlimitedUntil ?? null,
+            isSubscribed,
+            subscriptionStatus:
+              parsed.subscriptionStatus && parsed.subscriptionStatus !== "none"
+                ? parsed.subscriptionStatus
+                : (prev?.subscriptionStatus ?? "none"),
+            willCancelAtExpiry:
+              parsed.subscriptionStatus && parsed.subscriptionStatus !== "none"
+                ? parsed.willCancelAtExpiry
+                : Boolean(prev?.willCancelAtExpiry),
+            autoRenewEnabled: parsed.autoRenewEnabled ?? prev?.autoRenewEnabled ?? null,
+            subscription: parsed.subscription ?? prev?.subscription ?? null,
+            subscriptions:
+              parsed.subscriptions.length > 0
+                ? parsed.subscriptions
+                : (prev?.subscriptions ?? []),
+            subscriptionLastSyncedAt:
+              parsed.subscriptionLastSyncedAt ?? prev?.subscriptionLastSyncedAt ?? null,
             initialLimitCount: parsed.initialLimitCount ?? prev?.initialLimitCount ?? null,
             usedCount: parsed.usedCount ?? prev?.usedCount ?? null,
             totalGranted: parsed.totalGranted ?? prev?.totalGranted ?? null,
@@ -929,7 +1064,7 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
             remaining:
               parsed.remaining !== null
                 ? parsed.remaining
-                : res.unlimited
+                : res.unlimited || isSubscribed || exempted
                   ? (prev?.remaining ?? null)
                   : prev?.remaining !== null && prev?.remaining !== undefined
                     ? Math.max(0, prev.remaining - amount)
@@ -940,7 +1075,7 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
         });
         return {
           ok: true,
-          unlimited: Boolean(res.unlimited) || parsed.unlimited,
+          unlimited: Boolean(res.unlimited) || parsed.unlimited || exempted,
           remaining: parsed.remaining,
         };
       } catch (caught) {
@@ -955,6 +1090,13 @@ export function useIapQuota(accessToken?: string, quotaKey = DEFAULT_QUOTA_KEY) 
             quotaKey,
             unlimited: false,
             unlimitedUntil: null,
+            isSubscribed: false,
+            subscriptionStatus: "none",
+            willCancelAtExpiry: false,
+            autoRenewEnabled: null,
+            subscription: null,
+            subscriptions: [],
+            subscriptionLastSyncedAt: null,
             remaining: 0,
           };
           setQuota((prev) => ({

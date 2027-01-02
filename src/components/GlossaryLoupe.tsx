@@ -403,14 +403,16 @@ export function GlossaryLoupe({
     !accessToken ||
     Boolean(
       quota?.unlimited ||
+        quota?.isSubscribed ||
         (quota?.remaining !== null && quota?.remaining !== undefined && quota.remaining > 0),
     );
 
-  const quotaChipLabel = quota?.unlimited
-    ? "∞"
-    : quota?.remaining !== null && quota?.remaining !== undefined
-      ? String(quota.remaining)
-      : null;
+  const quotaChipLabel =
+    quota?.unlimited || quota?.isSubscribed
+      ? "∞"
+      : quota?.remaining !== null && quota?.remaining !== undefined
+        ? String(quota.remaining)
+        : null;
 
   const activeHighlightRects = dragState?.dragging ? (liveHit?.rects ?? []) : pinnedRects;
 
@@ -571,7 +573,11 @@ export function GlossaryLoupe({
                       <>
                         <span aria-hidden="true">·</span>
                         <span>
-                          잔여 {quota?.unlimited ? "무제한" : `${quotaChipLabel}회`}
+                          {quota?.isSubscribed
+                            ? quota.willCancelAtExpiry
+                              ? "해지 예정 · 무제한"
+                              : "구독 무제한"
+                            : `잔여 ${quota?.unlimited ? "무제한" : `${quotaChipLabel}회`}`}
                         </span>
                       </>
                     )}

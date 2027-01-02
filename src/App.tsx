@@ -67,6 +67,7 @@ import { useLeaderboard } from "./hooks/useLeaderboard";
 import { useSubmitAnswers } from "./hooks/useSubmitAnswers";
 import { useResetUserActivity } from "./hooks/useResetUserActivity";
 import { useAndroidFcm } from "./hooks/useAndroidFcm";
+import { useAndroidSubscriptionSync } from "./hooks/useAndroidSubscriptionSync";
 import { useDayProgress } from "./hooks/useDayProgress";
 import { useAuctionQuizAds } from "./hooks/useAuctionQuizAds";
 import { useNetworkStatus } from "./hooks/useNetworkStatus";
@@ -316,6 +317,10 @@ export default function App() {
       !isAnonymousNicknameConfirmed(session),
   );
   const canAccessQuiz = authReady && hasAccessToken && !needsOnboardingNickname;
+  useAndroidSubscriptionSync({
+    accessToken: session?.access_token,
+    enabled: canAccessQuiz,
+  });
   const requireAuth = authReady && !anonIssuing && !canAccessQuiz;
   const userKey = session?.user.id ?? anonymousUserKey;
   const activeUserKey = session?.user.id ?? "";
