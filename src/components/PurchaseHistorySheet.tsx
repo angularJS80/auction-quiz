@@ -13,7 +13,9 @@ import {
   consumeIapPurchase,
   getIapPurchases,
   getPublicIapProducts,
+  getIapSubscriptions,
   refundIapPurchase,
+  syncIapSubscriptions,
   verifyUnconsumedIapPurchases,
   type IapQuotaGrantRequest,
   type IapQuotaGrantResponse,
@@ -327,6 +329,44 @@ export function PurchaseHistorySheet({
       window.removeEventListener("auction-quiz-billing-purchases", handleStartupEvent);
     };
   }, [accessToken, getCachedPurchases, loadHistory, open]);
+
+  // Subscription state reconciliation sync with backend (/api/iap/subscriptions/sync)
+  useEffect(() => {
+    if (!open || !accessToken || ownedPurchases.length === 0) return;
+    const subPurchases = ownedPurchases.filter(
+      (item) => item.productType === "subscription" || item.raw?.productType === "subscription",
+    );
+    void getIapSubscriptions(accessToken)
+      .then(async (res) => {
+        const backendSubs = res.subscriptions ?? (res.subscription ? [res.subscription] : []);
+        const backendTokens = new Set(backendSubs.map((s) => s.purchaseToken).filter(Boolean));
+        let needsSync = subPurchases.length !== backendSubs.length;
+        if (!needsSync) {
+          for (const p of subPurchases) {
+            if (!backendTokens.has(p.purchaseToken)) {
+              needsSync = true;
+              break;
+            }
+          }
+        }
+        if (needsSync || subPurchases.length === 0) {
+          await syncIapSubscriptions(accessToken, {
+            purchases: subPurchases.map((p) => ({
+              purchaseToken: p.purchaseToken,
+              sku: p.sku,
+              orderId: p.orderId,
+              productType: "subscription",
+            })),
+            reconcileMissing: true,
+            autoAcknowledge: true,
+            source: "app_launch_sync",
+            reason: subPurchases.length > 0 ? "web_state_change_detected" : "no_active_subs_on_device",
+          });
+          void loadHistory(true, { offset: 0, append: false });
+        }
+      })
+      .catch(() => {});
+  }, [accessToken, loadHistory, open, ownedPurchases]);
 
   const handleRefund = useCallback(
     async (input: {

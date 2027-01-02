@@ -831,6 +831,70 @@ export function acknowledgeIapPurchase(
   });
 }
 
+export type IapSubscriptionItem = {
+  purchaseToken?: string;
+  sku?: string;
+  productId?: string;
+  orderId?: string;
+  productType?: string;
+  autoRenewing?: boolean;
+  autoRenewEnabled?: boolean;
+  expiryTime?: string;
+  expiry_time?: string;
+  status?: string;
+  isSubscribed?: boolean;
+  [key: string]: unknown;
+};
+
+export type IapSubscriptionsResponse = {
+  ok?: boolean;
+  isSubscribed?: boolean;
+  subscriptionStatus?: string;
+  willCancelAtExpiry?: boolean;
+  autoRenewEnabled?: boolean;
+  subscription?: IapSubscriptionItem | null;
+  subscriptions?: IapSubscriptionItem[];
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+export type IapSubscriptionSyncPayload = {
+  purchases?: Array<{
+    purchaseToken?: string;
+    sku?: string;
+    productId?: string;
+    orderId?: string;
+    productType?: string;
+    [key: string]: unknown;
+  }>;
+  reconcileMissing?: boolean;
+  autoAcknowledge?: boolean;
+  source?: string;
+  reason?: string;
+  [key: string]: unknown;
+};
+
+export function getIapSubscriptions(accessToken: string): Promise<IapSubscriptionsResponse> {
+  return apiRequest<IapSubscriptionsResponse>("/api/iap/subscriptions", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function syncIapSubscriptions(
+  accessToken: string,
+  payload: IapSubscriptionSyncPayload,
+): Promise<IapSubscriptionsResponse> {
+  return apiRequest<IapSubscriptionsResponse>("/api/iap/subscriptions/sync", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 export type IapPurchaseSyncPayload = {
   purchaseToken: string;
   purchase_token?: string;
